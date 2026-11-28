@@ -293,13 +293,15 @@ check가 없는 pull request는 merge합니다. CI가 도는지는 pull request�
 
 **유예 시간.** pull request가 막 열린 직후에는 GitHub가 한동안 check가 없다고 답합니다. 그래서 "no checks"는 [`ciGraceMinutes`](./configuration.md#ci)가 지난 뒤에야 인정합니다. `ciGraceMinutes: 0`이면 늦게 등록되는 check run을 기다리지 않고 pull request를 merge합니다.
 
-**돌 수 있는 워크플로가 없으면 유예 시간도 없습니다.** 기다리기 전에 Run은 pull request의 branch에 있는 `.github/workflows/`의 워크플로 파일을 읽고, 그중 어느 것도 이 pull request에서 돌 수 없으면 `ciGraceMinutes`를 건너뜁니다. 첫 확인에 이미 등록된 check는 그대로 기다립니다. 워크플로 파일이 없는 Target은 돌 수 있는 워크플로가 없는 Target입니다. 워크플로의 이벤트가 모두 아래 중 하나이면 그 워크플로는 돌 수 없습니다.
+**돌 수 있는 워크플로가 없으면 유예 시간도 없습니다.** 기다리기 전에 Run은 pull request의 branch에 있는 `.github/workflows/`의 워크플로 파일과 그 옆에서 GitHub가 알려 주는 상태를 읽고, 그중 어느 것도 이 pull request에서 돌 수 없으면 `ciGraceMinutes`를 건너뜁니다. 첫 확인에 이미 등록된 check는 그대로 기다립니다. 워크플로 파일이 없는 Target은 돌 수 있는 워크플로가 없는 Target입니다. 워크플로의 이벤트가 모두 아래 중 하나이면 그 워크플로는 돌 수 없습니다.
 
 | 이벤트 | pull request에서 돌 수 없는 경우 |
 |---|---|
 | `schedule`, `workflow_dispatch`, `repository_dispatch`, `workflow_call` | 언제나 |
 | `pull_request` | `branches`나 `branches-ignore`가 base branch를 제외하거나, `paths`나 `paths-ignore`가 바뀐 파일을 모두 제외할 때. 이름이 바뀐 파일은 옛 경로와 새 경로를 모두 셈 |
 | `push` | `branches`나 `branches-ignore`가 pull request의 branch를 제외할 때 |
+
+GitHub가 알려 주는 상태도 이벤트와 상관없이 워크플로를 제외합니다. GitHub가 꺼져 있다고(`disabled_manually`, `disabled_inactivity`, `disabled_fork`) 알려 주는 워크플로, 그리고 저장소에서 Actions가 꺼져 있을 때의 모든 워크플로가 그렇습니다. 꺼진 워크플로는 파일은 남아 있어도 어떤 이벤트에서도 돌지 않습니다. `active`나 `deleted` 같은 그 밖의 상태, 그리고 branch가 새로 더한 파일처럼 GitHub가 워크플로를 알려 주지 않는 파일은 파일 자체로 판단합니다. Run이 읽지 못한 상태는 읽지 못한 파일처럼 유예 시간을 남깁니다. GitHub가 워크플로 목록을 주지 않으면 모든 파일을 그 자체로 판단하고, Administration 읽기 권한이 있는 토큰이 있어야 알 수 있는 Actions가 켜져 있는지를 GitHub가 알려 주지 않으면 Actions는 켜져 있다고 보고 워크플로 상태는 그대로 씁니다. 여기서 실패한 읽기는 다른 어떤 것도 실패시키지 않습니다.
 
 패턴은 셸 glob이 아니라 GitHub의 filter pattern cheat sheet대로 읽습니다. `**.js`는 `src/js/app.js`와 맞습니다. 확실히 제외할 수 없는 것은 모두 돌 수 있는 워크플로로 치고 유예 시간을 줍니다. 파싱되지 않는 파일, 그 밖의 이벤트, 읽지 않는 필터(`types`, `push`의 `paths`, `tags`)가 있는데 읽는 필터가 이벤트를 제외하지 않을 때, `?`, `+`, `[]`, 맨 앞의 `!`가 든 패턴, `/`나 `./`로 시작하거나 `/`로 끝나는 경로, `.`으로 시작하는 이름에 맞아야 하는 wildcard가 그렇습니다. 이쪽으로 틀리면 유예 시간만 쓰지만, 반대로 틀리면 CI가 등록되기 전에 pull request가 merge되기 때문입니다.
 

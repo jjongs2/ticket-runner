@@ -1617,6 +1617,26 @@ describe("CI", () => {
       expect(tracker.ciWaits).toEqual([expect.objectContaining({ workflowsCanRun: false })]);
     });
 
+    it("rules out a workflow GitHub lists as disabled, though the permissions cannot be read", async () => {
+      workspace.workflows = [{ path: ".github/workflows/ci.yml", contents: "on: pull_request" }];
+      tracker.workflowStatesAnswer = [{ path: ".github/workflows/ci.yml", state: "disabled_manually" }];
+      tracker.actionsEnabledAnswer = new Error("gh: Resource not accessible by integration (HTTP 403)");
+      tracker.ci = { state: "none" };
+
+      expect(await run()).toMatchObject({ outcome: "merged" });
+      expect(tracker.ciWaits).toEqual([expect.objectContaining({ workflowsCanRun: false })]);
+      expect(progressTable()).toMatch(/^\| ci \| ⚠️ no workflow runs \|/m);
+    });
+
+    it("rules out every workflow when GitHub reports Actions off", async () => {
+      workspace.workflows = [{ path: ".github/workflows/ci.yml", contents: "on: pull_request" }];
+      tracker.actionsEnabledAnswer = false;
+      tracker.ci = { state: "none" };
+
+      expect(await run()).toMatchObject({ outcome: "merged" });
+      expect(tracker.ciWaits).toEqual([expect.objectContaining({ workflowsCanRun: false })]);
+    });
+
     it("reads the base branch the Run resolved and the Ticket's own branch", async () => {
       workspace.workflows = [{ path: ".github/workflows/ci.yml", contents: `on:\n  push:\n    branches: ['${BRANCH}']` }];
 
@@ -1643,6 +1663,23 @@ describe("CI", () => {
       expect(await run()).toMatchObject({ outcome: "merged" });
       expect(tracker.ciWaits).toEqual([expect.objectContaining({ workflowsCanRun: true })]);
       expect(progressTable()).toMatch(/^\| ci \| ⚠️ no checks \|/m);
+    });
+
+    it("gives it its grace, and neither hands off nor releases, when GitHub fails the workflow list", async () => {
+      workspace.workflows = [{ path: ".github/workflows/ci.yml", contents: "on: pull_request" }];
+      tracker.workflowStatesAnswer = new OutsideFault(
+        "github",
+        "gh api --paginate --method GET repos/{owner}/{repo}/actions/workflows -F per_page=100",
+        "gh: Bad Gateway (HTTP 502)",
+        "x",
+      );
+      tracker.actionsEnabledAnswer = new Error("gh: Resource not accessible by integration (HTTP 403)");
+      tracker.ci = { state: "none" };
+
+      expect(await run()).toMatchObject({ outcome: "merged" });
+      expect(tracker.ciWaits).toEqual([expect.objectContaining({ workflowsCanRun: true })]);
+      expect(progressTable()).toMatch(/^\| ci \| ⚠️ no checks \|/m);
+      expect(tracker.calls).toContain("squashMerge:100");
     });
 
     it("gives it its grace when the workflow files cannot be read at all", async () => {

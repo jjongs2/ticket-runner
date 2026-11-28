@@ -52,7 +52,7 @@ import type {
   Workspace,
   WorktreeFromRemote,
 } from "../ports/workspace.js";
-import type { WorkflowFile } from "../workflows.js";
+import type { WorkflowFile, WorkflowState } from "../workflows.js";
 import { Hold } from "./hold.js";
 
 export interface FakePullRequest extends CreatePullRequest {
@@ -130,6 +130,13 @@ export class FakeTracker implements Tracker {
   /** Fires after a squash merge, for tests where merging unblocks something. */
   onSquashMerge: ((pullRequest: number) => void) | undefined;
   ciWaits: { pullRequest: number; timeoutMs: number; workflowsCanRun: boolean }[] = [];
+  /**
+   * The workflows GitHub lists for the Target and their states, or what that
+   * read fails with. None by default.
+   */
+  workflowStatesAnswer: WorkflowState[] | Error = [];
+  /** Whether Actions is enabled for the Target, or what that read fails with. On by default. */
+  actionsEnabledAnswer: boolean | Error = true;
   calls: string[] = [];
   private nextCommentId = 1;
   /** Where {@link waitForCi} parks, once a test has asked it to; see {@link holdsCi}. */
@@ -383,6 +390,18 @@ export class FakeTracker implements Tracker {
     const hold = new Hold();
     this.ciHold = hold;
     return hold;
+  }
+
+  // Not in `calls`: a read, asked before every wait for CI.
+  async workflowStates(): Promise<WorkflowState[]> {
+    if (this.workflowStatesAnswer instanceof Error) throw this.workflowStatesAnswer;
+    return [...this.workflowStatesAnswer];
+  }
+
+  // Not in `calls`: a read, asked before every wait for CI.
+  async actionsEnabled(): Promise<boolean> {
+    if (this.actionsEnabledAnswer instanceof Error) throw this.actionsEnabledAnswer;
+    return this.actionsEnabledAnswer;
   }
 
   async waitForCi(number: number, timeoutMs: number, { workflowsCanRun }: CiWait): Promise<CiOutcome> {

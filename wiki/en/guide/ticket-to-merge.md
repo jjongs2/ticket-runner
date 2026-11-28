@@ -293,13 +293,15 @@ A pull request with no checks merges: whether one runs CI is a fact about it, su
 
 **The grace period.** Right after a pull request opens, GitHub reports no checks for a while, so "no checks" counts only after [`ciGraceMinutes`](./configuration.md#ci). Under `ciGraceMinutes: 0`, a pull request merges before a slow check run registers.
 
-**No grace when no workflow can run.** Before the wait, the Run reads the workflow files in `.github/workflows/` as the pull request's branch has them, and the wait skips `ciGraceMinutes` when none of them can run on the pull request. Checks already registered at the first reading are still waited for. A Target with no workflow file is one where none can run. A workflow cannot run when each of its events is one of these:
+**No grace when no workflow can run.** Before the wait, the Run reads the workflow files in `.github/workflows/` as the pull request's branch has them, and what GitHub reports beside them, and the wait skips `ciGraceMinutes` when none of them can run on the pull request. Checks already registered at the first reading are still waited for. A Target with no workflow file is one where none can run. A workflow cannot run when each of its events is one of these:
 
 | Event | Cannot run on the pull request when |
 |---|---|
 | `schedule`, `workflow_dispatch`, `repository_dispatch`, `workflow_call` | always |
 | `pull_request` | `branches` or `branches-ignore` excludes the base branch, or `paths` or `paths-ignore` excludes every changed file, a renamed file counting under both paths |
 | `push` | `branches` or `branches-ignore` excludes the pull request's branch |
+
+GitHub's report rules a workflow out too, whatever its events say: a workflow GitHub lists as disabled (`disabled_manually`, `disabled_inactivity` or `disabled_fork`), and every workflow when Actions is turned off for the repository. A disabled workflow keeps its file but runs on no event. Any other state, such as `active` or `deleted`, and a file GitHub lists no workflow for, such as one the branch adds, leave the file's own reading. A state the Run cannot read keeps the grace, as an unreadable file does: when GitHub does not give the workflow list, every file is read on its own, and when it does not say whether Actions is on, which takes a token with Administration read, Actions counts as on and the workflow states still apply. A read that fails here fails nothing else.
 
 Patterns are read as GitHub's filter pattern cheat sheet reads them, not as shell globs: `**.js` matches `src/js/app.js`. Anything the Run cannot rule out for certain counts as a workflow that can run, and the grace applies: a file that does not parse, any other event, a filter it does not read (`types`, a `push` `paths`, `tags`) unless one it reads rules the event out, a pattern with `?`, `+`, `[]` or a leading `!`, a path written from `/` or `./` or ending in `/`, and a wildcard that would have to match a name starting with `.`. Wrong that way, it costs the grace; wrong the other way, a pull request would merge before its CI registers.
 

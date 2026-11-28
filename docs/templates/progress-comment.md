@@ -151,7 +151,9 @@ no criterion has evidence to merge on.
 
 `⚠️ no workflow runs` is the `ci` row for a pull request with no checks at the
 wait's first reading when none of the workflow files on its branch can run on
-it, so the wait gave it no grace. It merges too, on the same terms.
+it, as the files and GitHub's report of disabled workflows and of Actions say
+(the "From Ticket to merge" guide's section on the CI wait), so the wait gave
+it no grace. It merges too, on the same terms.
 
 `❌ conflicting` is the `ci` row for a pull request GitHub reports as
 conflicting with the base branch, which has moved since the rebase — a human
