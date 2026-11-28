@@ -388,6 +388,36 @@ describe("commitSubjects", () => {
     ]);
   });
 
+  describe("on a checkout whose base branch lags the remote's", () => {
+    beforeEach(() => {
+      // Another clone moves the remote's main on, as a merge elsewhere does,
+      // and this checkout's main is left where it was: only a Landing pulls it.
+      const other = mkdtempSync(join(tmpdir(), "ticket-runner-other-"));
+      created.push(other);
+      git(other, "clone", remote, ".");
+      git(other, "config", "user.email", "human@example.com");
+      git(other, "config", "user.name", "human");
+      commit(other, "elsewhere.txt", "x\n", "feat: elsewhere (#1)");
+      git(other, "push", "origin", "main");
+    });
+
+    it("lists no commit for a branch made from the remote's base with none of its own", async () => {
+      const path = join(repo, ".worktrees", "ticket-2");
+      await workspace.createWorktree({ path, branch: "agent/2-x" }, "main");
+
+      expect(git(repo, "log", "--format=%s", "main..agent/2-x")).toBe("feat: elsewhere (#1)");
+      expect(await workspace.commitSubjects("agent/2-x", "main")).toEqual([]);
+    });
+
+    it("lists exactly the branch's own subject for one with one commit", async () => {
+      const path = join(repo, ".worktrees", "ticket-2");
+      await workspace.createWorktree({ path, branch: "agent/2-x" }, "main");
+      commit(path, "a.txt", "a\n", "feat: a (#2)");
+
+      expect(await workspace.commitSubjects("agent/2-x", "main")).toEqual(["feat: a (#2)"]);
+    });
+  });
+
   it("collects each co-author once, in the order first seen, ignoring the key's case", async () => {
     const path = join(repo, ".worktrees", "ticket-2");
     await workspace.createWorktree({ path, branch: "agent/2-x" }, "main");
@@ -678,6 +708,9 @@ describe("rebase", () => {
     await workspace.createWorktree({ path, branch: "agent/2-x" }, "main");
     commit(path, "a.txt", "a\n", "feat: a (#2)");
     commit(repo, "main.txt", "main\n", "feat: main moved (#1)");
+    // On the remote too, as a merge moves it: the branch's own commits are
+    // counted against the remote's base branch.
+    git(repo, "push", "origin", "main");
 
     const result = await workspace.rebase(path, "main");
 
@@ -1280,6 +1313,7 @@ describe("a Target whose base branch is not main", () => {
     await master.createWorktree({ path, branch: "agent/2-x" }, BASE);
     commit(path, "a.txt", "a\n", "feat: a (#2)");
     commit(masterRepo, "master.txt", "master\n", "feat: master moved (#1)");
+    git(masterRepo, "push", "origin", BASE);
 
     const result = await master.rebase(path, BASE);
 

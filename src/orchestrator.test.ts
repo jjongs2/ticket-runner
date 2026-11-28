@@ -610,7 +610,7 @@ describe("the pull request title and the squash commit", () => {
   });
 
   it("titles a draft pull request the hand-off opens with the Ticket title when the state file holds none", async () => {
-    workspace.commits = [];
+    runner.queue("implement", { ok: false, failure: "nonzero-exit" });
 
     const outcome = await run();
 
@@ -1696,11 +1696,13 @@ describe("failures the pipeline did not expect", () => {
 });
 
 describe("hand-off", () => {
-  beforeEach(() => {
-    workspace.commits = [];
-  });
+  /** An implement Stage that committed and was then stopped: handed off with commits. */
+  const stoppedAfterCommitting = () =>
+    runner.queue("implement", { ok: false, failure: "nonzero-exit" });
 
   it("opens a draft pull request, comments, relabels and unassigns", async () => {
+    stoppedAfterCommitting();
+
     await run();
 
     expect(tracker.pullRequest(100).draft).toBe(true);
@@ -1714,6 +1716,8 @@ describe("hand-off", () => {
   });
 
   it("keeps the worktree and the branch for a human to pick up", async () => {
+    stoppedAfterCommitting();
+
     await run();
 
     expect(workspace.worktrees.get(worktree)).toBe(BRANCH);
@@ -1732,6 +1736,7 @@ describe("hand-off", () => {
   });
 
   it("still relabels when the draft pull request cannot be opened", async () => {
+    stoppedAfterCommitting();
     workspace.push = async () => {
       throw new Error("remote rejected");
     };
@@ -1747,6 +1752,7 @@ describe("hand-off", () => {
     // What the fake does to an unknown path is what git does: a working
     // directory that is not on disk is an ENOENT, not a push that quietly
     // works. Here a human removed the worktree while the Stage was running.
+    stoppedAfterCommitting();
     runner.leaves("implement", () => workspace.worktrees.delete(worktree));
 
     const outcome = await run();
@@ -1761,10 +1767,84 @@ describe("hand-off", () => {
   });
 
   it("never merges a handed-off Ticket", async () => {
+    stoppedAfterCommitting();
+
     await run();
 
     expect(tracker.pullRequest(100).merged).toBe(false);
     expect(workspace.pulledBase).toEqual([]);
+  });
+
+  it("still pushes and opens the draft for a branch with one commit of its own", async () => {
+    workspace.commits = ["feat(cli): do the thing (#2)"];
+    stoppedAfterCommitting();
+
+    await run();
+
+    // Once behind the Stage that committed, and once more by the hand-off.
+    expect(workspace.calls.filter((call) => call === `push:${BRANCH}`)).toHaveLength(2);
+    expect(tracker.calls).toContain("createPullRequest:100:draft");
+  });
+
+  describe("a branch with no commit of its own", () => {
+    beforeEach(() => {
+      workspace.commits = [];
+    });
+
+    it("pushes nothing and opens no draft pull request, and says nothing of one", async () => {
+      const outcome = await run();
+
+      expect(outcome).toMatchObject({ outcome: "handed-off", stage: "implement" });
+      expect(workspace.calls).not.toContain(`push:${BRANCH}`);
+      expect(tracker.calls.some((call) => call.startsWith("createPullRequest"))).toBe(false);
+      expect(logged.some((line) => line.includes("draft pull request"))).toBe(false);
+      expect(tracker.issue(TICKET).labels).toEqual(["ready-for-human"]);
+      expect(handoffBody()).not.toContain("PR #");
+      // Its state stays, for the Run a human hands the Ticket back to.
+      expect(workspace.states.has(TICKET)).toBe(true);
+    });
+
+    it("leaves a copy of the branch already on the remote as it is", async () => {
+      workspace.remoteBranches.add(BRANCH);
+
+      await run();
+
+      expect(workspace.calls).not.toContain(`push:${BRANCH}`);
+      expect(workspace.remoteBranches.has(BRANCH)).toBe(true);
+    });
+
+    it("is cut short when the remote fails on its own side while it asks", async () => {
+      const count = workspace.commitSubjects.bind(workspace);
+      let asked = 0;
+      // The implement Stage's own count goes through; the hand-off's meets the fault.
+      workspace.commitSubjects = async (branch, base) => {
+        asked += 1;
+        if (asked > 1) throw unreachable();
+        return await count(branch, base);
+      };
+
+      const outcome = await run();
+
+      expect(outcome).toMatchObject({ outcome: "released", stage: "implement", cause: "remote" });
+      expect(workspace.calls).not.toContain(`push:${BRANCH}`);
+      expect(tracker.issue(TICKET).labels).toContain("in-progress");
+    });
+
+    it("goes ahead and tries when asking fails any other way", async () => {
+      const count = workspace.commitSubjects.bind(workspace);
+      let asked = 0;
+      workspace.commitSubjects = async (branch, base) => {
+        asked += 1;
+        if (asked > 1) throw new Error("fatal: bad revision");
+        return await count(branch, base);
+      };
+
+      const outcome = await run();
+
+      expect(outcome).toMatchObject({ outcome: "handed-off", stage: "implement" });
+      expect(workspace.calls).toContain(`push:${BRANCH}`);
+      expect(tracker.calls).toContain("createPullRequest:100:draft");
+    });
   });
 });
 

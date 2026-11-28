@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { API_KEY_ENV_VAR, type Credential } from "../credential.js";
 import {
   type AgentPreflight,
@@ -192,6 +192,11 @@ export class ClaudeAgentRunner implements AgentRunner {
         extraEnv: env,
         unsetEnv: unsetEnv(request.credential),
         mark: session,
+        // On standard input rather than as an argument, so the Check commands,
+        // the Ticket's URL and the guidance it quotes are not on the session's
+        // command line, where a pattern kill aimed at any of them on the Host
+        // would find every Stage.
+        input: request.prompt,
         onStdout: log.appendStdout,
         onStderr: log.appendStderr,
       });
@@ -204,11 +209,12 @@ export class ClaudeAgentRunner implements AgentRunner {
     const args = buildArgs(request, join(this.home, ".claude", "CLAUDE.md"));
     const session = { name: SESSION_ENV_VAR, value: randomUUID() };
     const env = this.stageEnv(request, session);
-    const commandLine = quoteCommand(request.credential, env, this.binary, args);
+    const promptPath = stagePromptPath(request);
+    const commandLine = quoteCommand(request.credential, env, this.binary, args, promptPath);
     const startedAt = Date.now();
 
     // Started before the child, so a Run killed mid-Stage still leaves the
-    // command line and everything printed so far behind.
+    // command line, its prompt and everything printed so far behind.
     const log = startStageLog(request, commandLine, process.env[API_KEY_ENV_VAR]);
     const execution = await this.spawn(request, args, env, session, log);
 
@@ -376,6 +382,19 @@ function unsetEnv(credential: Credential): string[] {
     : [PLUGIN_DIRS_ENV_VAR];
 }
 
+/**
+ * Where a Stage's prompt is written, by its absolute path: the command line
+ * reads it from there, and is pasted in the Stage's worktree, not its log's.
+ */
+function stagePromptPath(request: StageRequest): string {
+  return resolve(request.logDir, `${request.stage}.prompt`);
+}
+
+/**
+ * The Stage's arguments, the prompt not among them: `claude --print` given
+ * none reads it from standard input, and still expands a `/plugin:skill` it
+ * starts with.
+ */
 function buildArgs(
   request: StageRequest,
   /** The Host user's own `CLAUDE.md`, by its absolute path. */
@@ -383,7 +402,6 @@ function buildArgs(
 ): string[] {
   const args = [
     "--print",
-    request.prompt,
     "--output-format",
     "stream-json",
     "--verbose",
@@ -422,7 +440,7 @@ function buildArgs(
   return args;
 }
 
-/** The Stage's three files, written from the moment the Stage starts. */
+/** The Stage's files, written from the moment the Stage starts. */
 interface StageLog {
   transcriptPath: string;
   appendStdout: (chunk: string) => void;
@@ -439,10 +457,12 @@ interface StageLog {
 const REDACTED_KEY = `<${API_KEY_ENV_VAR}>`;
 
 /**
- * Put the Stage's command line on disk and empty its output files, before
- * anything is spawned. Chunks are appended as they arrive rather than saved at
- * the end, so the files hold what the session printed even when nobody is left
- * alive to write them (#12). Standard output goes to the transcript, once and
+ * Put the Stage's command line and its prompt on disk and empty its output
+ * files, before anything is spawned. The prompt is written exactly, as the
+ * session reads it, so the command line rerun from a terminal reads the same.
+ * Chunks are appended as they arrive rather than saved at the end, so the
+ * files hold what the session printed even when nobody is left alive to write
+ * them (#12). Standard output goes to the transcript, once and
  * as printed: the CLI's own escapes, a line that is not JSON and a line cut off
  * mid-way all stay as they were.
  */
@@ -460,6 +480,7 @@ function startStageLog(
     key === undefined || key === "" ? text : text.replaceAll(key, REDACTED_KEY);
 
   writeFileSync(path("command"), `${commandLine}\n`);
+  writeFileSync(path("prompt"), request.prompt);
   // Emptied up front, so a Stage never appends to output from an earlier one.
   writeFileSync(files.stdout, "");
   writeFileSync(files.stderr, "");
@@ -703,7 +724,9 @@ function structuredOutputOf(result: ResultEvent): unknown {
 
 /**
  * Shell-quote the command so a human can paste it back into a terminal, with
- * the Stage's environment in front of it so the reproduction is exact.
+ * the Stage's environment in front of it so the reproduction is exact, and
+ * standard input redirected from the Stage's prompt file, which is how the
+ * session was given its prompt.
  *
  * How the environment differed from the Host's leads it: `env -u` removes
  * again what the Stage ran without, the plugin directories always and the
@@ -716,13 +739,19 @@ function quoteCommand(
   extraEnv: Record<string, string>,
   binary: string,
   args: string[],
+  /** The Stage's prompt file, by its absolute path. */
+  promptPath: string,
 ): string {
   const assignments = Object.entries(extraEnv).map(([name, value]) => `${name}=${value}`);
   const removed = unsetEnv(credential).map((name) => `-u ${name}`);
   const kept = credential === "api-key" ? [`${API_KEY_ENV_VAR}="$${API_KEY_ENV_VAR}"`] : [];
   const differed = ["env", ...removed, ...kept].join(" ");
-  const quoted = [...assignments, binary, ...args]
-    .map((part) => (/^[\w./:=-]+$/.test(part) ? part : `'${part.replaceAll("'", `'\\''`)}'`))
-    .join(" ");
-  return `${differed} ${quoted}`;
+  const quoted = [...assignments, binary, ...args].map(shellQuoted).join(" ");
+  // A redirect, outside the quoting: quoted, `<` would be one more argument.
+  return `${differed} ${quoted} < ${shellQuoted(promptPath)}`;
+}
+
+/** One word of a command line, quoted for the shell where it needs to be. */
+function shellQuoted(part: string): string {
+  return /^[\w./:=-]+$/.test(part) ? part : `'${part.replaceAll("'", `'\\''`)}'`;
 }

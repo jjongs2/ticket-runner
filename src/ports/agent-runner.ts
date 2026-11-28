@@ -60,7 +60,7 @@ export interface StageRequest {
    * kept out of its environment, or that key.
    */
   credential: Credential;
-  /** Where the command line, the transcript of stdout, and stderr are written. */
+  /** Where the command line, the prompt, the transcript of stdout, and stderr are written. */
   logDir: string;
   /**
    * Where {@link SKILLS_PLUGIN} is installed on the Host, as the Run's
@@ -87,7 +87,10 @@ export interface StageResult {
   failure?: StageFailure;
   /** The structured output, present only when `jsonSchema` was requested. */
   result?: unknown;
-  /** The exact command line, reproducible by hand. */
+  /**
+   * The exact command line, reproducible by hand: it reads the prompt from the
+   * Stage's prompt file, as the session read it on standard input.
+   */
   commandLine: string;
   transcriptPath: string;
   /**

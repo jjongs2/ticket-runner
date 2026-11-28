@@ -371,7 +371,10 @@ export interface Workspace {
    */
   mergeBase(cwd: string, base: string): Promise<string>;
   /**
-   * Subjects of the commits on `branch` that `base` does not have, oldest first.
+   * Subjects of the commits on `branch` that `base` does not have, oldest first,
+   * `base` as the remote holds it, fetched first, as a worktree is branched
+   * from it: the checkout's own can lag the remote's. Every count of a
+   * branch's own commits is this one.
    *
    * The order is the port's promise, not an accident of git's default: the
    * first subject names the whole Ticket, and a squash commit with no solution
@@ -516,7 +519,7 @@ export interface Workspace {
    */
   removeState(ticket: number): Promise<void>;
   /**
-   * Keep the command lines and transcripts of the Stages Run `runId` ran for
+   * Keep the command lines, prompts and transcripts of the Stages Run `runId` ran for
    * `ticket` beside its state, where a human can still read them once this
    * Host is gone. Asked of a hand-off, and nothing else: a Ticket nobody has to
    * look into leaves nothing behind.

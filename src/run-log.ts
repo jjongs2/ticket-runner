@@ -7,7 +7,7 @@ export function runLogDir(repoRoot: string, runId: string): string {
 }
 
 /**
- * Where a Stage's command line, transcript and stderr are written:
+ * Where a Stage's command line, prompt, transcript and stderr are written:
  * one directory per Run, per Ticket, under the gitignored run directory.
  */
 export function stageLogDir(repoRoot: string, runId: string, ticket: number): string {
@@ -53,11 +53,12 @@ export function writeRunVersion(repoRoot: string, runId: string, version: string
 }
 
 /**
- * What of a Stage's files a hand-off keeps: its command line, to reproduce it
- * by hand, and its transcript, the session's output as it printed it, to read
- * why it did what it did. Its stderr is the CLI's own.
+ * What of a Stage's files a hand-off keeps: its command line and the prompt it
+ * reads on standard input, to reproduce it by hand, and its transcript, the
+ * session's output as it printed it, to read why it did what it did. Its
+ * stderr is the CLI's own.
  */
-const KEPT_SUFFIXES = [".command", ".transcript.jsonl"];
+const KEPT_SUFFIXES = [".command", ".prompt", ".transcript.jsonl"];
 
 /** One file a hand-off keeps: its name under the Ticket's, and where it is on disk. */
 export interface TranscriptFile {
@@ -68,8 +69,8 @@ export interface TranscriptFile {
 
 /**
  * The files Run `runId` wrote for `ticket` that a hand-off keeps, in name
- * order: every Stage's command line and transcript, the retries' in `retry/`
- * and `added-criteria/`, and the version the Run was, so they still name the pipeline that wrote them
+ * order: every Stage's command line, prompt and transcript, the retries' in
+ * `retry/` and `added-criteria/`, and the version the Run was, so they still name the pipeline that wrote them
  * once they are somewhere else. None when the Run wrote nothing for the Ticket.
  */
 export function transcriptFiles(

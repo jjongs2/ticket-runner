@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -182,11 +183,28 @@ describe("the command line", () => {
 
     expect(calls[0]?.command).toBe("claude");
     expect(args).toContain("--print");
-    expect(args).toContain("/mattpocock-skills:implement https://example.com/issues/2");
     expect(args.join(" ")).toContain("--permission-prompts none");
     expect(args.join(" ")).toContain("--permission-mode auto");
     expect(args.join(" ")).toContain("--model claude-opus-5-5");
     expect(args.join(" ")).toContain("--effort high");
+  });
+
+  it("passes the prompt on standard input, and no part of it as an argument", async () => {
+    // What a prompt quotes that a pattern kill elsewhere on the Host may aim at.
+    const url = "https://example.com/issues/2";
+    const check = "npm run typecheck";
+    const prompt = `/mattpocock-skills:implement ${url}\n\nThe Checks are \`npm test\`, \`${check}\`.`;
+
+    await runner(execution({ stdout: SUCCESS })).run(request({ prompt }));
+    const args = calls[0]?.args ?? [];
+
+    for (const arg of args) {
+      expect(arg).not.toContain(url);
+      expect(arg).not.toContain(check);
+      expect(arg).not.toContain("mattpocock-skills:implement");
+    }
+    expect(args[args.indexOf("--print") + 1]).toBe("--output-format");
+    expect(calls[0]?.options.input).toBe(prompt);
   });
 
   it("leaves the wall-clock limit the session's only one", async () => {
@@ -333,7 +351,8 @@ describe("the command line", () => {
     expect(result.commandLine).toMatch(
       /^env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_PLUGIN_DIRS TICKET_RUNNER_STAGE=implement TICKET_RUNNER_SESSION=[0-9a-f-]{36} CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 CLAUDE_CODE_SHELL=\/bin\/bash claude --print/,
     );
-    expect(result.commandLine).toContain("'/mattpocock-skills:implement https://example.com/issues/2'");
+    expect(result.commandLine).not.toContain("/mattpocock-skills:implement");
+    expect(result.commandLine).toMatch(/ < '?[^ ]*\/implement\.prompt'?$/);
     expect(result.commandLine).toContain(
       ` --setting-sources 'project,local' --settings '{"claudeMdExcludes":["/home/host/.claude/CLAUDE.md"]}' --plugin-dir ${PLUGIN_DIR} `,
     );
@@ -566,6 +585,7 @@ describe("saved logs", () => {
 
     expect(readdirSync(logDir).sort()).toEqual([
       "implement.command",
+      "implement.prompt",
       "implement.stderr",
       "implement.transcript.jsonl",
     ]);
@@ -582,6 +602,26 @@ describe("saved logs", () => {
     const result = await runner(execution({ stdout: printed })).run(request());
 
     expect(readFileSync(result.transcriptPath, "utf8")).toBe(printed);
+  });
+});
+
+describe("rerunning a Stage from its command file", () => {
+  it("feeds the session the prompt again from the prompt file", async () => {
+    // A stand-in for `claude` that prints what it was given on standard input.
+    const bin = mkdtempSync(join(tmpdir(), "ticket-runner-bin-"));
+    const binary = join(bin, "claude");
+    writeFileSync(binary, "#!/bin/sh\ncat\n");
+    chmodSync(binary, 0o755);
+    const prompt = "/mattpocock-skills:implement https://example.com/issues/2\n\nIt's `npm test` and $HOME.\n";
+
+    await new ClaudeAgentRunner({ binary, home: HOME, run: async () => execution({ stdout: SUCCESS }) }).run(
+      request({ prompt }),
+    );
+    const rerun = spawnSync("bash", [stageFile("command")], { cwd: bin, encoding: "utf8" });
+
+    expect(rerun.status).toBe(0);
+    expect(rerun.stdout).toBe(prompt);
+    rmSync(bin, { recursive: true, force: true });
   });
 });
 
@@ -607,6 +647,17 @@ describe("logs written while the Stage runs", () => {
     }).run(request());
 
     expect(onDisk).toContain("claude --print");
+  });
+
+  it("has the prompt on disk before the child is spawned, exactly as the Stage was given it", async () => {
+    const prompt = "/mattpocock-skills:implement https://example.com/issues/2\n\nIt's `npm test`.\n";
+    let onDisk: string | undefined;
+
+    await inspectMidRun(() => {
+      onDisk = readFileSync(stageFile("prompt"), "utf8");
+    }).run(request({ prompt }));
+
+    expect(onDisk).toBe(prompt);
   });
 
   it("appends the transcript and stderr as the child prints them, not after it exits", async () => {

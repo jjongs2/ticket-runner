@@ -57,15 +57,18 @@ adapter를 만드는 곳은 CLI 하나뿐입니다. `start.ts`부터 아래는 �
 [`ClaudeAgentRunner`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/claude-agent-runner.ts)는 Stage 하나를 자식 프로세스 하나로 실행합니다. `--json-schema`는 답할 스키마가 있는 Stage에만 붙습니다.
 
 ```text
-claude --print <prompt> --output-format stream-json --verbose \
+claude --print --output-format stream-json --verbose \
   --permission-prompts none --permission-mode … \
   --strict-mcp-config \
   --setting-sources project,local \
   --settings '{"claudeMdExcludes":["<home>/.claude/CLAUDE.md"]}' \
   --plugin-dir <installPath of mattpocock-skills> \
   --disallowedTools CronCreate CronDelete RemoteTrigger PushNotification ScheduleWakeup Workflow \
-  --model … --effort … [--json-schema …]
+  --model … --effort … [--json-schema …] \
+  < <prompt>
 ```
+
+- `--print` 뒤에는 아무것도 오지 않습니다. prompt는 표준 입력으로 끝까지 쓴 뒤 닫고, `claude --print`는 거기서 prompt를 읽으며, 맨 앞의 `/plugin:skill`도 그대로 펼칩니다. 어느 인자도 prompt를 싣지 않으므로, prompt가 인용하는 Check 명령이나 Ticket URL, 지침을 겨냥한 `pkill -f`나 `pgrep -f`가 Host의 모든 Stage에 걸리지 않습니다.
 
 - `--strict-mcp-config`로 세션에 MCP 서버를 하나도 주지 않습니다. Host 사용자 계정의 claude.ai connector도 빠집니다. `--disallowedTools`는 worktree와 세션 밖에서 일하는 도구를 막습니다.
 - 세션은 Host 사용자 자신의 scope에서 아무것도 불러오지 않습니다. Target 자체의 설정, 스킬, hook, `CLAUDE.md`와 CLI에 내장된 플러그인은 그대로 불러옵니다.

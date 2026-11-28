@@ -22,8 +22,9 @@ remote has the branch: one the pipeline refused to branch over at `setup` is
 usually a human's and only on this Host, and a Ticket that never committed has
 pushed nothing.
 
-The transcripts line names where the hand-off kept the command line and
-transcript of each Stage this Run ran for the Ticket, with those of the fix
+The transcripts line names where the hand-off kept the command line, the
+prompt it reads on standard input and the transcript of each Stage this Run
+ran for the Ticket, with those of the fix
 Stage the fix budget bought and the pass behind it under `retry/`, those of the
 fix for criteria added since the last hand-off and its pass under
 `added-criteria/`, and the Run's `version.txt`. Where
