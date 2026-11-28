@@ -90,32 +90,46 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          # A dispatch names no tag and deploys the latest, in the order /cut-a-version
-          # reads them; it never deploys main.
-          if [ -z "$TAG" ]; then
-            TAG="$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
-          fi
-          if [ -z "$TAG" ]; then
+          # The latest tag, in the order /cut-a-version reads them, read here inside
+          # the group. A dispatch names no tag and deploys it; it never deploys main.
+          latest="$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
+          if [ -z "$latest" ]; then
             echo "No version's tag exists to deploy."
             exit 1
+          fi
+          # A cut names its own tag. One a later version has overtaken, as when an
+          # older cut's failed jobs are re-run, deploys nothing rather than roll the
+          # site back.
+          if [ -z "$TAG" ]; then
+            TAG="$latest"
+          elif [ "$TAG" != "$latest" ]; then
+            echo "$latest is newer than $TAG, so the site keeps the newer version's wiki."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           git checkout --detach "refs/tags/$TAG"
           echo "Deploying the wiki of $TAG."
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v7
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
+      - if: steps.tag.outputs.deploy == 'true'
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: wiki/package-lock.json
-      - run: npm ci
+      - if: steps.tag.outputs.deploy == 'true'
+        run: npm ci
         working-directory: wiki
       - name: Build for the tag
+        if: steps.tag.outputs.deploy == 'true'
         working-directory: wiki
         env:
           WIKI_TAG: ${{ steps.tag.outputs.tag }}
         run: npm run build
-      - uses: actions/upload-pages-artifact@v5
+      - if: steps.tag.outputs.deploy == 'true'
+        uses: actions/upload-pages-artifact@v5
         with:
           path: wiki/.vitepress/dist
       - id: deployment
+        if: steps.tag.outputs.deploy == 'true'
         uses: actions/deploy-pages@v5

@@ -25,9 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.version.outputs.tag }}
-      # `true` only once this run's GitHub Release step has succeeded, so a run whose
-      # step failed or was skipped deploys no wiki, and neither does a push that cuts
-      # nothing, whatever it changed under wiki/.
+      # `true` only once this run's GitHub Release step has succeeded.
       deploy-wiki: ${{ steps.release.outputs.deploy-wiki }}
     steps:
       - uses: actions/checkout@v7
