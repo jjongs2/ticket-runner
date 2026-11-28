@@ -298,6 +298,7 @@ The full records are in [`docs/adr/`](https://github.com/jjongs2/ticket-runner/t
 - **Decision**: A human cuts a version by merging a release PR; the tag workflow publishes it to npm, and installs come from there. An unreleased commit runs from a clone installed globally, which reports its commit; nothing installs from GitHub.
 - **Why**: When to cut is a Planning decision. A number is only a useful stamp if two machines with it run the same code, and a copy installed from GitHub reports a published number for code that version does not have; npm 12 refuses such an install anyway.
 - **Cost**: Release notes are written by hand, with an agent's help.
+- **Amendment**: The wiki is deployed when a version is cut, built from its tag with its links into this repository pinned to that tag, so the site describes what npm installs; a manual dispatch redeploys the latest tag, never `main`. A development branch was turned down because a closing keyword works only on a pull request into the default branch, a preview of `main` because it doubles every route, and a redeploy on every push for its build and deploy per merge. A wiki fix waits for a cut, or for a patch that costs every Target an `init`, and a failed deploy is healed by hand.
 
 ### [ADR-0008: A cloud Host is a Claude Code cloud session, and the Run lock lives on GitHub](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0008-a-cloud-host-is-a-claude-code-cloud-session.md) {#adr-0008}
 

@@ -8,8 +8,10 @@ disable-model-invocation: true
 
 A version is cut by merging a **release PR** (ADR-0007): it raises the number in
 `package.json` and the lock file, and adds that version's section to
-`CHANGELOG.md`. The push to `main` does the rest — the tag, and a GitHub Release
-whose body is the section.
+`CHANGELOG.md`. The push to `main` does the rest — the tag, a GitHub Release
+whose body is the section, and then the wiki, deployed from the tag. That deploy
+is the only one: what `main` changed under `wiki/` since the last cut reaches the
+site with this version.
 
 Work in a worktree when a Run may be active, as `CONTRIBUTING.md` asks: one is
 when `git show origin/ticket-runner/lock:lock.json` reads `"held": true` for a
