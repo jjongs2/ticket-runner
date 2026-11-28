@@ -5,6 +5,7 @@ import { defineConfig, type DefaultTheme } from "vitepress";
 import { withMermaid } from "vitepress-plugin-mermaid";
 import { alternates, neutralPaths, neutralStub } from "./languages";
 import { fonts, mermaidTheme, paletteCss } from "./palette";
+import { deployTag, pinTree } from "./pin";
 
 const repo = "https://github.com/jjongs2/ticket-runner";
 const editPattern = `${repo}/edit/main/wiki/:path`;
@@ -12,6 +13,11 @@ const glossary = `${repo}/blob/main/GLOSSARY.md`;
 const origin = "https://jjongs2.github.io";
 const base = "/ticket-runner/";
 const langsWrapper = fileURLToPath(new URL("./theme/langs.ts", import.meta.url));
+// A deploy build names the version's tag it is built from in WIKI_TAG, and every link into
+// this repository's main branch is pointed at that tag once the build has written its
+// files, so a reader of a version's pages opens that version's GLOSSARY, ADRs and source.
+// Every other build keeps them on main, as the page sources write them.
+const tag = deployTag(process.env);
 
 type Page = { link: string; en: string; ko: string };
 type Section = { en: string; ko: string; pages: Page[] };
@@ -91,7 +97,10 @@ export default withMermaid(
       ["style", {}, paletteCss],
     ],
     transformHead: ({ pageData }) => alternates(origin, base, pageData.relativePath),
-    buildEnd: ({ outDir }) => writeNeutralStubs(outDir),
+    buildEnd: ({ outDir }) => {
+      writeNeutralStubs(outDir);
+      if (tag !== undefined) pinTree(outDir, tag);
+    },
     // The theme's language menu links a broken URL on a not-found page; theme/langs.ts
     // wraps the composable every menu takes its links from. The theme's components import
     // it by this relative path, which only they use.

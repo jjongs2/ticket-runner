@@ -298,6 +298,7 @@ Run과 `init`은 파이프라인 자신의 저장소에서 공개된 가장 높�
 - **결정**: 버전은 사람이 릴리스 PR을 merge해서 끊고, tag 워크플로가 npm에 올리며, 설치는 npm에서 합니다. 릴리스 전 commit은 전역으로 설치한 clone으로 돌리며, 이 clone은 commit을 알려 줍니다. GitHub에서는 설치하지 않습니다.
 - **이유**: 언제 끊을지는 Planning의 결정입니다. 같은 번호의 두 머신이 같은 코드를 돌려야 번호가 쓸모 있는 표시가 되는데, GitHub에서 설치한 사본은 그 버전에 없는 코드에 공개된 번호를 붙입니다. 게다가 npm 12는 그런 설치를 거절합니다.
 - **비용**: 릴리스 노트는 에이전트의 도움을 받아 손으로 씁니다.
+- **개정**: 위키는 버전을 끊을 때 그 tag에서 빌드해 배포하고, 이 저장소로 가는 링크도 그 tag에 고정하니, 사이트는 npm이 설치하는 것을 설명합니다. 수동 실행은 가장 최근 tag를 다시 배포하고, `main`은 배포하지 않습니다. 개발용 branch는 닫는 키워드가 기본 branch로 가는 pull request에서만 듣기 때문에, `main` 미리보기는 모든 경로를 두 벌로 만들기 때문에, push마다 다시 배포하는 방식은 merge마다 빌드와 배포를 한 번씩 치르기 때문에 채택하지 않았습니다. 위키 수정은 다음 버전을 기다리거나, 모든 Target에 `init`을 치르게 하는 패치를 기다리고, 실패한 배포는 사람이 고칩니다.
 
 ### [ADR-0008: A cloud Host is a Claude Code cloud session, and the Run lock lives on GitHub](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0008-a-cloud-host-is-a-claude-code-cloud-session.md) {#adr-0008}
 

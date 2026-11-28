@@ -1,5 +1,9 @@
 name: Version tag
 
+# Cuts the version package.json names when a push to main finds it missing: tags
+# the commit, publishes it to npm, publishes its GitHub Release, and then deploys
+# the wiki built from the tag. A push that finds the version whole cuts nothing
+# and deploys no wiki, whatever it changed under wiki/.
 on:
   push:
     branches: [main]
@@ -19,6 +23,12 @@ concurrency:
 jobs:
   version-tag:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      # `true` only once this run's GitHub Release step has succeeded, so a run whose
+      # step failed or was skipped deploys no wiki, and neither does a push that cuts
+      # nothing, whatever it changed under wiki/.
+      deploy-wiki: ${{ steps.release.outputs.deploy-wiki }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,7 +37,9 @@ jobs:
       # A version is three things, the tag, the same version on npm and its
       # GitHub Release, so each is read and a push makes whichever is missing,
       # in that order. A re-run of a job that went red halfway therefore heals
-      # the version, and so does the next push, whatever it carries.
+      # the version, and so does the next push, whatever it carries. The wiki
+      # deploy that follows the GitHub Release is a job of its own, which the
+      # next push does not heal: it finds the version whole and deploys nothing.
       - id: version
         name: What this version is missing
         env:
@@ -102,7 +114,8 @@ jobs:
       # After npm, and skipped when publishing there failed, so a GitHub Release
       # exists only for a version npm has: the newer-version line a Run prints
       # reads GitHub Releases and names the npm install.
-      - name: Publish the GitHub Release
+      - id: release
+        name: Publish the GitHub Release
         if: steps.version.outputs.missing-release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -118,3 +131,20 @@ jobs:
           else
             gh release create "$TAG" --title "$TAG" --generate-notes
           fi
+          echo "deploy-wiki=true" >> "$GITHUB_OUTPUT"
+
+  # The cut version's wiki, built from its tag. A job of its own, so re-running
+  # this run's failed jobs deploys again with the outputs above, without reading
+  # again what the version was missing; re-running all of them finds the version
+  # whole and deploys nothing, and a manual dispatch of the wiki workflow is the
+  # other way to heal a failed deploy.
+  wiki:
+    needs: version-tag
+    if: needs.version-tag.outputs.deploy-wiki == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/wiki.yml
+    with:
+      tag: ${{ needs.version-tag.outputs.tag }}

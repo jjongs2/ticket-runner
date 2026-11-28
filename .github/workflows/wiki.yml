@@ -1,28 +1,34 @@
 name: Wiki
 
-# Builds the wiki on a pull request that touches it, and deploys it to GitHub Pages from main.
+# Builds the wiki on a pull request that touches it and deploys nothing. The wiki is
+# deployed to GitHub Pages only from a version's tag, so the site describes what npm
+# installs: the version tag workflow calls this one once it has published a cut
+# version's GitHub Release, and a manual dispatch from main deploys the latest tag, the
+# way to heal a deploy that failed, since the next push does not. A change merged into
+# main reaches the site at the next cut.
 on:
   pull_request:
     paths:
       - "wiki/**"
       - ".github/workflows/wiki.yml"
-  push:
-    branches: [main]
-    paths:
-      - "wiki/**"
-      - ".github/workflows/wiki.yml"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: The version's tag to build and deploy.
+        type: string
+        required: true
 
 permissions:
   contents: read
 
-concurrency:
-  group: wiki-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   build:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    concurrency:
+      group: wiki-build-${{ github.ref }}
+      cancel-in-progress: false
     defaults:
       run:
         working-directory: wiki
@@ -37,21 +43,79 @@ jobs:
           cache-dependency-path: wiki/package-lock.json
       - run: npm ci
       - run: npm run build
-      - if: github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: wiki/.vitepress/dist
+      # Built again as a deploy build is, for a tag no version has, so a link into main
+      # that the rewrite misses fails here rather than on the site.
+      - name: Build as for a sample tag
+        env:
+          WIKI_TAG: v0.0.0
+        run: npm run build
+      - name: Check that no link into main is left
+        run: |
+          set -euo pipefail
+          left="$(grep -rlF \
+            -e 'https://github.com/jjongs2/ticket-runner/blob/main/' \
+            -e 'https://github.com/jjongs2/ticket-runner/tree/main/' \
+            .vitepress/dist || true)"
+          if [ -n "$left" ]; then
+            echo "A build for a tag still links into main in:"
+            echo "$left"
+            exit 1
+          fi
 
   deploy:
-    needs: build
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    # The cut's deploy and a dispatch share this group and resolve their tag inside it,
+    # so a dispatch that read an older tag cannot finish after a cut and roll the site
+    # back.
+    concurrency:
+      group: wiki-deploy
+      cancel-in-progress: false
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # Every tag and the whole history, so each page's last-updated date is the last
+      # commit that touched it up to the tag, not the pushed commit.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: tag
+        name: Check out the version's tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          # A dispatch names no tag and deploys the latest, in the order /cut-a-version
+          # reads them; it never deploys main.
+          if [ -z "$TAG" ]; then
+            TAG="$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
+          fi
+          if [ -z "$TAG" ]; then
+            echo "No version's tag exists to deploy."
+            exit 1
+          fi
+          git checkout --detach "refs/tags/$TAG"
+          echo "Deploying the wiki of $TAG."
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: wiki/package-lock.json
+      - run: npm ci
+        working-directory: wiki
+      - name: Build for the tag
+        working-directory: wiki
+        env:
+          WIKI_TAG: ${{ steps.tag.outputs.tag }}
+        run: npm run build
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: wiki/.vitepress/dist
       - id: deployment
         uses: actions/deploy-pages@v5
