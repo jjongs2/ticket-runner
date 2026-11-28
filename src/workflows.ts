@@ -38,7 +38,7 @@ export interface PullRequestPush {
   changed: string[];
 }
 
-/** One workflow GitHub lists for the repository, by the path of its file. */
+/** One workflow GitHub lists for the Target, by the path of its file. */
 export interface WorkflowState {
   path: string;
   /** As GitHub reports it: `active`, `disabled_manually`, `deleted`, and so on. */
@@ -46,13 +46,13 @@ export interface WorkflowState {
 }
 
 /**
- * What GitHub reports about the repository's workflows, each read on its own:
+ * What GitHub reports about the Target's workflows, each read on its own:
  * nothing where that read failed, which rules nothing out.
  */
 export interface ActionsReport {
   /** Each listed workflow's `state` by its file's path. */
   states: ReadonlyMap<string, string> | undefined;
-  /** Whether Actions is enabled for the repository. */
+  /** Whether Actions is enabled for the Target. */
   enabled: boolean | undefined;
 }
 
@@ -79,10 +79,10 @@ export function isWorkflowPath(path: string): boolean {
  * can, and none can while GitHub reports Actions off. A file GitHub lists as
  * disabled is ruled out whatever its events say.
  */
-export function anyWorkflowCanRun(files: WorkflowFile[], pr: PullRequestPush, github: ActionsReport): boolean {
-  if (github.enabled === false) return false;
+export function anyWorkflowCanRun(files: WorkflowFile[], pr: PullRequestPush, report: ActionsReport): boolean {
+  if (report.enabled === false) return false;
   return files.some((file) => {
-    const state = github.states?.get(file.path);
+    const state = report.states?.get(file.path);
     return !(state !== undefined && DISABLED.has(state)) && workflowCanRun(file.contents, pr);
   });
 }

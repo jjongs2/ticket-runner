@@ -160,7 +160,7 @@ sequenceDiagram
 | [`landing.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/landing.ts) | Landing: rebase부터 pull까지 한 번에 한 Lane, 도착 순서대로 |
 | [`lifecycle.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/lifecycle.ts) | Ticket이 어디서 실패했는지, fix Stage가 고칠 수 있는 실패는 무엇인지 |
 | [`failing-base.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/failing-base.ts) | CI가 실패하면 merge-base에서 Check를 Run마다 commit마다 한 번 돌리고, 그 Note를 한 번 올림 |
-| [`workflows.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/workflows.ts) | pull request의 branch에 있는 워크플로 중 그 pull request에서 돌 수 있는 것이 있는지. CI 유예 시간을 정함 |
+| [`workflows.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/workflows.ts) | pull request의 branch에 있는 워크플로 중 그 pull request에서 돌 수 있는 것이 있는지를 파일과 GitHub가 알려 주는 상태로 판단. CI 유예 시간을 정함 |
 | [`base-branch.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/base-branch.ts) | Run마다 한 번 base branch를 정함 |
 | [`branch.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/branch.ts) | `agent/<n>`, implement Stage의 slug로 이름 붙인 `agent/<n>-<slug>`, `.worktrees/ticket-<n>`, `.worktrees/base-<commit>` |
 | [`stranded.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/stranded.ts) | Stranded Ticket을 찾는 sweep |

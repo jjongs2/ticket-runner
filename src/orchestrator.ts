@@ -2469,10 +2469,10 @@ async function requireGreenCi(
  */
 async function workflowsCanRunOn(pipeline: Pipeline, worktree: string, branch: string): Promise<boolean> {
   const [states, enabled] = await Promise.all([
-    pipeline.tracker.workflowStates().then(
-      (listed) => new Map(listed.map(({ path, state }) => [path, state])),
-      () => undefined,
-    ),
+    pipeline.tracker
+      .workflowStates()
+      .then((listed) => new Map(listed.map(({ path, state }) => [path, state])))
+      .catch(() => undefined),
     pipeline.tracker.actionsEnabled().catch(() => undefined),
   ]);
   try {
