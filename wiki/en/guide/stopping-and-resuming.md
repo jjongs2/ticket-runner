@@ -46,7 +46,7 @@ A Hand-off leaves you:
 - a draft pull request of the branch's work, where there is work to push; a pull request already open goes back into draft, except [when nothing failed](#when-nothing-failed)
 - the hand-off comment below, saying where the Ticket failed and why; [when nothing failed](#when-nothing-failed), only if a criterion was unverifiable
 - `ready-for-human` in place of `in-progress`, and no assignee
-- each Stage's command line and transcript, kept on the `ticket-runner/state` branch or on the Host, as [`keepTranscripts`](./configuration.md#keeptranscripts) decides ([What stays where](#what-stays-where))
+- each Stage's command line, the prompt it read and its transcript, kept on the `ticket-runner/state` branch or on the Host, as [`keepTranscripts`](./configuration.md#keeptranscripts) decides ([What stays where](#what-stays-where))
 
 Its state file is kept, so a relabel resumes the Ticket ([Handing a Ticket back](#handing-a-ticket-back)), except where no Stage of this Run could have left work (below). It records the branch's head too, so the Run that takes the Ticket back can tell whether you committed on it.
 
@@ -87,14 +87,15 @@ The Failure line says what stopped the Ticket. What it asks of you:
 
 ### When a Hand-off does less
 
-A Hand-off at `setup` pushes nothing: there is either nothing to push, or what is in the way may be a human's work or another Host's.
+A Hand-off at `setup` pushes nothing: there is either nothing to push, or what is in the way may be a human's work or another Host's. Nor does a later one whose branch has no commit of its own beyond the remote's base branch, since GitHub opens no pull request for it.
 
 | Case | Draft pull request | State file |
 |---|---|---|
 | Started fresh, with nothing to resume, and failed before its worktree existed | none: nothing to push | **removed**: nothing was branched |
 | Started fresh, and a local branch of that name exists | none | **removed**: no Stage of this Run worked there |
 | Resumed, this Host's branch has parted from the remote's | none opened; an open one goes to draft | kept: both copies are the pipeline's |
-| Any failure after the worktree was ready | opened, or an open one back to draft | kept |
+| A failure after the worktree was ready, on a branch with no commit beyond the base branch | none: nothing pushed, and a copy already on the remote left as it is | kept |
+| Any other failure after the worktree was ready | opened, or an open one back to draft | kept |
 
 The comment names a worktree wherever there is one: this Run's, or the one the branch in the way is checked out in. The failure line says what to do, for example `delete it with git branch -D <branch> if the work on it is abandoned, or finish it by hand, then relabel the Ticket ready-for-agent`.
 
@@ -131,7 +132,7 @@ The Host a Ticket was worked on may be gone by the time a human looks, for examp
 | Handed-off Stages' transcripts, kept on the remote | `ticket-<n>/<runId>/` on `ticket-runner/state` | the state file goes |
 | Handed-off Stages' transcripts, kept off it | `.ticket-runner/runs/<runId>/<n>/` on that Host | a human deletes it, or the cloud Host's VM goes |
 | Worktree | `.worktrees/ticket-<n>` on that Host | the merge, or a human deletes it |
-| Every Stage's files (transcript, stderr and command line) | `.ticket-runner/runs/<runId>/<n>/` on that Host | a human deletes it |
+| Every Stage's files (transcript, stderr, command line and prompt) | `.ticket-runner/runs/<runId>/<n>/` on that Host | a human deletes it |
 
 The state branch is rewritten on every change, so read transcripts kept there from a fetch rather than a local branch:
 

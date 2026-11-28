@@ -46,7 +46,7 @@ Hand-off가 남기는 것:
 - push할 작업이 있으면, branch의 작업을 담은 draft pull request. 이미 열려 있던 pull request는 draft로 되돌아갑니다. [실패한 것이 없을 때](#when-nothing-failed)는 예외입니다.
 - 아래의 hand-off 코멘트. Ticket이 어디서, 왜 실패했는지 알려 줍니다. [실패한 것이 없을 때](#when-nothing-failed)는 확인할 수 없었던 기준이 있을 때만 답니다.
 - `in-progress` 대신 `ready-for-human`, 그리고 담당자 없음
-- 각 Stage의 명령줄과 transcript. [`keepTranscripts`](./configuration.md#keeptranscripts)에 따라 `ticket-runner/state` branch나 Host에 남습니다([무엇이 어디에 남나](#what-stays-where)).
+- 각 Stage의 명령줄, 그 Stage가 읽은 prompt, transcript. [`keepTranscripts`](./configuration.md#keeptranscripts)에 따라 `ticket-runner/state` branch나 Host에 남습니다([무엇이 어디에 남나](#what-stays-where)).
 
 state file은 남겨 두니, 라벨만 바꾸면 Ticket을 이어 갑니다([Ticket 돌려주기](#handing-a-ticket-back)). 이 Run의 Stage가 작업을 남겼을 리 없는 경우는 예외입니다(아래 참고). state file에는 branch의 head도 기록하므로, Ticket을 돌려받은 Run은 여러분이 그 branch에 commit했는지 알 수 있습니다.
 
@@ -87,14 +87,15 @@ Failure 줄은 무엇이 Ticket을 멈췄는지 말합니다. 그에 따라 할 
 
 ### Hand-off가 덜 하는 경우 {#when-a-hand-off-does-less}
 
-`setup`에서의 Hand-off는 아무것도 push하지 않습니다. push할 것이 없거나, 앞을 막은 것이 사람의 작업이거나 다른 Host의 작업일 수 있기 때문입니다.
+`setup`에서의 Hand-off는 아무것도 push하지 않습니다. push할 것이 없거나, 앞을 막은 것이 사람의 작업이거나 다른 Host의 작업일 수 있기 때문입니다. 그 뒤의 Hand-off라도 branch에 remote의 base branch보다 앞선 자기 commit이 없으면 push하지 않습니다. GitHub가 그런 branch에는 pull request를 열지 않기 때문입니다.
 
 | 경우 | draft pull request | state file |
 |---|---|---|
 | 이어 갈 것 없이 새로 시작했는데, worktree를 만들기 전에 실패 | 없음: push할 것이 없음 | **삭제**: 만들어진 branch가 없음 |
 | 새로 시작했는데, 같은 이름의 로컬 branch가 있음 | 없음 | **삭제**: 이 Run의 Stage가 거기서 일한 적 없음 |
 | 이어받았는데 이 Host의 branch가 remote의 것과 갈라짐 | 새로 열지 않음. 열린 것은 draft로 | 유지: 양쪽 다 파이프라인의 작업 |
-| worktree가 준비된 뒤의 모든 실패 | 새로 열거나, 열린 것을 draft로 되돌림 | 유지 |
+| worktree가 준비된 뒤의 실패인데, branch에 base branch보다 앞선 commit이 없음 | 없음: 아무것도 push하지 않고, remote에 이미 있는 사본은 그대로 둠 | 유지 |
+| worktree가 준비된 뒤의 그 밖의 모든 실패 | 새로 열거나, 열린 것을 draft로 되돌림 | 유지 |
 
 코멘트는 worktree가 있으면 늘 알려 줍니다. 이 Run의 worktree이거나, 앞을 막은 branch가 checkout된 worktree입니다. Failure 줄에 해야 할 일이 적혀 있습니다. 예를 들면 `delete it with git branch -D <branch> if the work on it is abandoned, or finish it by hand, then relabel the Ticket ready-for-agent` 같은 식입니다.
 
@@ -131,7 +132,7 @@ Failure 줄은 무엇이 Ticket을 멈췄는지 말합니다. 그에 따라 할 
 | Hand-off된 Stage의 transcript, remote에 남길 때 | `ticket-runner/state`의 `ticket-<n>/<runId>/` | state file이 사라질 때까지 |
 | Hand-off된 Stage의 transcript, remote에 남기지 않을 때 | 그 Host의 `.ticket-runner/runs/<runId>/<n>/` | 사람이 지우거나, 클라우드 Host의 VM이 사라질 때까지 |
 | worktree | 그 Host의 `.worktrees/ticket-<n>` | merge되거나 사람이 지울 때까지 |
-| 모든 Stage의 파일(transcript, stderr, 명령줄) | 그 Host의 `.ticket-runner/runs/<runId>/<n>/` | 사람이 지울 때까지 |
+| 모든 Stage의 파일(transcript, stderr, 명령줄, prompt) | 그 Host의 `.ticket-runner/runs/<runId>/<n>/` | 사람이 지울 때까지 |
 
 state branch는 바뀔 때마다 다시 쓰이니, 거기 남긴 transcript는 로컬 branch가 아니라 fetch한 것에서 읽으세요.
 

@@ -65,16 +65,19 @@ describe("the files a hand-off keeps", () => {
     }
   }
 
-  it("are each Stage's command line and transcript, the retries' and the version with them", () => {
+  it("are each Stage's command line, prompt and transcript, the retries' and the version with them", () => {
     writeRunVersion(repoRoot, RUN_ID, "0.4.0");
     write(8, [
       "verify.command",
+      "verify.prompt",
       "verify.stdout",
       "verify.stderr",
       "verify.transcript.jsonl",
       "retry/fix.command",
+      "retry/fix.prompt",
       "retry/fix.transcript.jsonl",
       "added-criteria/fix.command",
+      "added-criteria/fix.prompt",
       "added-criteria/fix.transcript.jsonl",
     ]);
 
@@ -82,14 +85,17 @@ describe("the files a hand-off keeps", () => {
 
     expect(files.map(({ name }) => name)).toEqual([
       "added-criteria/fix.command",
+      "added-criteria/fix.prompt",
       "added-criteria/fix.transcript.jsonl",
       "retry/fix.command",
+      "retry/fix.prompt",
       "retry/fix.transcript.jsonl",
       "verify.command",
+      "verify.prompt",
       "verify.transcript.jsonl",
       "version.txt",
     ]);
-    expect(files[2]?.path).toBe(join(retryLogDir(repoRoot, RUN_ID, 8), "fix.command"));
+    expect(files[4]?.path).toBe(join(retryLogDir(repoRoot, RUN_ID, 8), "fix.prompt"));
   });
 
   it("are none for a Ticket the Run ran no Stage of, whatever its other Tickets left", () => {

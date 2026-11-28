@@ -1,4 +1,5 @@
-import { spawn } from "node:child_process";
+import { type ChildProcessByStdio, spawn } from "node:child_process";
+import type { Readable, Writable } from "node:stream";
 import { OutsideFault, faultSide, firstLine } from "../outside-fault.js";
 import { type Mark, killTree } from "./process-tree.js";
 
@@ -44,6 +45,12 @@ export interface ExecOptions {
   onStdout?: (chunk: string) => void;
   /** As `onStdout`, for what the child prints on stderr. */
   onStderr?: (chunk: string) => void;
+  /**
+   * What to write to the child's standard input, which is then closed. Without
+   * it the child's standard input is ignored, so it reads end of input at once.
+   * A child that exits before reading all of it settles as any exit does.
+   */
+  input?: string;
 }
 
 /**
@@ -88,12 +95,22 @@ export function exec(
     const extraEnv =
       mark === undefined ? options.extraEnv : { ...options.extraEnv, [mark.name]: mark.value };
     const env = childEnv(extraEnv, options.unsetEnv);
+    // Cast because spawn's typings only know a fixed `stdio`: standard input
+    // here is a pipe or nothing, depending on the call, and the others pipes.
     const child = spawn(command, args, {
       ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
       ...(env === undefined ? {} : { env }),
       shell: options.shell ?? false,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+      stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+    }) as ChildProcessByStdio<Writable | null, Readable, Readable>;
+
+    if (options.input !== undefined && child.stdin !== null) {
+      // A child that exits, or is killed, before it has read everything leaves
+      // the write failing with EPIPE. Its exit is what the call reports, so the
+      // failed write is dropped rather than thrown or left unhandled.
+      child.stdin.on("error", () => {});
+      child.stdin.end(options.input);
+    }
 
     let stdout = "";
     let stderr = "";

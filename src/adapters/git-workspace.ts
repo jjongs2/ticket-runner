@@ -420,12 +420,17 @@ export class GitWorkspace implements Workspace {
   }
 
   async commitSubjects(branch: string, base: string): Promise<string[]> {
+    // Against the remote's base branch, fetched first, as a worktree is
+    // branched from it: the checkout's own is pulled only by a Landing, and a
+    // branch counted against one that lags would be credited with what the
+    // remote's has beyond it.
+    const from = (await this.fetchBranch(base)) ?? base;
     // --reverse turns git's newest-first log into the order they were written.
     const { stdout } = await this.git([
       "log",
       "--reverse",
       "--format=%s",
-      `${base}..${branch}`,
+      `${from}..${branch}`,
     ]);
     // Only git's trailing newline is dropped: a commit with an empty subject is
     // still a commit, and losing it would shift which one counts as the first.

@@ -361,6 +361,58 @@ describe("a child that exits on its own", () => {
   });
 });
 
+describe("standard input", () => {
+  /** A child that prints how much it read, and that it reached end of input. */
+  const COUNT_INPUT = `
+    let read = 0;
+    process.stdin.on("data", (chunk) => { read += chunk.length; });
+    process.stdin.on("end", () => process.stdout.write(\`\${read} end\`));
+  `;
+
+  it("writes the whole input to the child, more than a pipe holds, and closes it", async () => {
+    const input = "x".repeat(1024 * 1024);
+
+    const result = await exec("node", ["-e", "process.stdin.pipe(process.stdout)"], { input });
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout.length).toBe(input.length);
+    expect(result.stdout).toBe(input);
+  });
+
+  it("lets the child see end of input once it is written", async () => {
+    const result = await exec("node", ["-e", COUNT_INPUT], { input: "abc" });
+
+    expect(result.stdout).toBe("3 end");
+  });
+
+  it("settles with the exit code of a child that exits without reading it", async () => {
+    const unhandled: unknown[] = [];
+    const record = (error: unknown) => unhandled.push(error);
+    process.on("uncaughtException", record);
+    process.on("unhandledRejection", record);
+    try {
+      const result = await exec("node", ["-e", "process.exit(3)"], {
+        input: "x".repeat(1024 * 1024),
+      });
+      // Long enough for a stray EPIPE to surface, were it left unhandled.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+
+      expect(result.exitCode).toBe(3);
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("uncaughtException", record);
+      process.off("unhandledRejection", record);
+    }
+  });
+
+  it("gives a child given no input end of input at once", async () => {
+    const result = await exec("node", ["-e", COUNT_INPUT], { timeoutMs: 10_000 });
+
+    expect(result.timedOut).toBe(false);
+    expect(result.stdout).toBe("0 end");
+  });
+});
+
 describe("throwOnFailure", () => {
   const failed: Execution = {
     exitCode: 1,

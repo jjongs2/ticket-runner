@@ -57,16 +57,18 @@ The CLI is the only place that constructs adapters. Everything under `start.ts` 
 [`ClaudeAgentRunner`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/claude-agent-runner.ts) runs one Stage as one child process, with `--json-schema` only where the Stage answers one:
 
 ```text
-claude --print <prompt> --output-format stream-json --verbose \
+claude --print --output-format stream-json --verbose \
   --permission-prompts none --permission-mode … \
   --strict-mcp-config \
   --setting-sources project,local \
   --settings '{"claudeMdExcludes":["<home>/.claude/CLAUDE.md"]}' \
   --plugin-dir <installPath of mattpocock-skills> \
   --disallowedTools CronCreate CronDelete RemoteTrigger PushNotification ScheduleWakeup Workflow \
-  --model … --effort … [--json-schema …]
+  --model … --effort … [--json-schema …] \
+  < <prompt>
 ```
 
+- Nothing follows `--print`: the prompt goes on standard input, written whole and then closed, and `claude --print` reads it from there, a `/plugin:skill` at its start still expanded. No argument carries it, so a `pkill -f` or `pgrep -f` aimed at a Check command, a Ticket's URL or the guidance the prompt quotes does not match every Stage on the Host.
 - `--strict-mcp-config` leaves the session no MCP server, the claude.ai connectors of the Host user's account included. `--disallowedTools` takes away the tools that act beyond the worktree and the session.
 - The session loads nothing from the Host user's own scope. The Target's own settings, skills, hooks and `CLAUDE.md` still load, and so do the CLI's built-in plugins.
 

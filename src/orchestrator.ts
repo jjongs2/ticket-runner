@@ -2729,18 +2729,21 @@ interface HandOff {
  * the comment only when a criterion was unverifiable. The branch, the
  * worktree and the state file stay put, so a human who relabels the Ticket
  * `ready-for-agent` hands it back and the next Run carries on from what it
- * reached. The Stages' transcripts go up beside the state, since the Host they
- * were written on may be gone by the time a human looks, unless the Run keeps
- * them off the remote, where they stay on this Host; the comment says where
- * they and the branch are. The draft pull request's body says where they are
- * too, once they are kept: a draft is opened first, because the state records
- * it, and one that was already open is rewritten, since its body is an earlier
- * Run's.
+ * reached. The Stages' command lines, prompts and transcripts go up beside the
+ * state, since the Host they were written on may be gone by the time a human
+ * looks, unless the Run keeps them off the remote, where they stay on this
+ * Host; the comment says where they and the branch are. The draft pull
+ * request's body says where they are too, once they are kept: a draft is
+ * opened first, because the state records it, and one that was already open
+ * is rewritten, since its body is an earlier Run's.
  *
  * A Ticket handed over before its worktree was created has none: nothing was
  * branched, so there is no directory to name and nothing to push a draft pull
  * request out of. Both are left out rather than written as a path that is not
- * there and a push that fails.
+ * there and a push that fails. Nor is a branch with no commit of its own
+ * beyond the remote's base branch pushed: GitHub would open no draft pull
+ * request for it, and a copy of it on the remote would say the Ticket pushed
+ * something it never committed.
  *
  * Where a human is sent and what the pipeline pushes are two different facts. A
  * Ticket refused at setup over a branch still checked out somewhere names that
@@ -2818,7 +2821,7 @@ async function handOff(
       // Nothing to do: ready for review, its title and body as publishing wrote them.
     } else if (pullRequest !== undefined) {
       await tracker.convertPullRequestToDraft(pullRequest);
-    } else if (worktree?.pushable === true) {
+    } else if (worktree?.pushable === true && (await hasOwnCommits(pipeline, ticket, branch))) {
       // A draft pull request is worth trying for, but never worth losing the
       // relabel over, unless GitHub or the remote is failing on its own side:
       // then the relabel would meet the same fault, so the hand-off stops here.
@@ -2945,6 +2948,28 @@ async function handOff(
     notes,
     ...(pullRequest === undefined ? {} : { pullRequest }),
   };
+}
+
+/**
+ * Whether the branch a hand-off would push has a commit of its own, counted
+ * against the remote's base branch. One with none has nothing to push and
+ * nothing GitHub would open a draft pull request for, so the hand-off leaves
+ * the remote as it is: a copy already there stays, and none is made.
+ *
+ * A fault outside the Ticket is thrown, cutting the hand-off short as one
+ * during the push would. Any other failure to ask answers yes, so the
+ * hand-off tries the push and the draft as it would have without asking.
+ */
+async function hasOwnCommits(pipeline: Pipeline, ticket: number, branch: string): Promise<boolean> {
+  try {
+    return (await commitCount(pipeline, branch)) > 0;
+  } catch (error) {
+    if (error instanceof OutsideFault) throw error;
+    pipeline.log?.(
+      `#${ticket} could not count the commits of ${branch}, so the hand-off pushes it anyway: ${(error as Error).message}`,
+    );
+    return true;
+  }
 }
 
 /**
