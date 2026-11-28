@@ -134,7 +134,7 @@ Landing이 pull request를 연 뒤, Run은 최대 `ciTimeoutMinutes` 동안 chec
 
 `ciGraceMinutes`는 GitHub가 check run을 등록하기 전의 틈을 메웁니다. 이 틈이 3분을 넘긴 적도 있습니다. 이 시간이 지나기 전까지는 check가 아직 없는 pull request를 "없음"이 아니라 대기 중으로 봅니다. `ciTimeoutMinutes`보다 길어지지는 않습니다. Actions가 늦게 등록되는 Target이라면 늘리세요. `0`이면 늦게 등록되는 check run을 기다리지 않고 pull request를 merge합니다.
 
-pull request의 branch에 있는 워크플로 파일을 읽어 그 pull request에서 돌 수 있는 워크플로가 없으면 `ciGraceMinutes`를 건너뜁니다. 그래서 CI가 없는 Target은 따로 설정할 것이 없습니다. 첫 확인에서 check가 없는 pull request는 곧바로 merge하고 `⚠️ no workflow runs` 줄을 남깁니다. 어떤 워크플로를 돌 수 없다고 보는지는 [Ticket에서 merge까지](./ticket-to-merge.md#ci-wait-and-grace-period)에 있습니다.
+pull request의 branch에 있는 워크플로 파일과, 어떤 워크플로가 꺼져 있고 Actions가 켜져 있는지에 대해 GitHub가 알려 주는 상태를 읽어 그 pull request에서 돌 수 있는 워크플로가 없으면 `ciGraceMinutes`를 건너뜁니다. 그래서 CI가 없는 Target은 따로 설정할 것이 없습니다. 첫 확인에서 check가 없는 pull request는 곧바로 merge하고 `⚠️ no workflow runs` 줄을 남깁니다. 어떤 워크플로를 돌 수 없다고 보는지, GitHub가 상태를 알려 주지 않으면 어떻게 되는지는 [Ticket에서 merge까지](./ticket-to-merge.md#ci-wait-and-grace-period)에 있습니다.
 
 ### merge 전에 CI 요구하기 {#requiring-ci-before-a-merge}
 

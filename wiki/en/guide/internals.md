@@ -160,7 +160,7 @@ Tests sit beside each module as `*.test.ts`.
 | [`landing.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/landing.ts) | the Landing: one Lane between rebase and pull at a time, in arrival order |
 | [`lifecycle.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/lifecycle.ts) | where a Ticket failed, and which failures a fix Stage may mend |
 | [`failing-base.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/failing-base.ts) | runs the Checks at the merge-base when CI is red, once per Run per commit, and its Note once |
-| [`workflows.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/workflows.ts) | whether any workflow on a pull request's branch can run on it, which decides the CI grace |
+| [`workflows.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/workflows.ts) | whether any workflow on a pull request's branch can run on it, by its file and by what GitHub reports, which decides the CI grace |
 | [`base-branch.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/base-branch.ts) | resolves the base branch once per Run |
 | [`branch.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/branch.ts) | `agent/<n>`, the `agent/<n>-<slug>` the implement Stage's slug names, `.worktrees/ticket-<n>` and `.worktrees/base-<commit>` |
 | [`stranded.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/stranded.ts) | the sweep for Stranded Tickets |

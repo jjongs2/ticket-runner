@@ -5,6 +5,8 @@
  * state machine can be driven by an in-memory fake in tests.
  */
 
+import type { WorkflowState } from "../workflows.js";
+
 export interface LabelSpec {
   name: string;
   color: string;
@@ -128,9 +130,11 @@ export interface CreatePullRequest {
  * What the wait for CI is told about the pull request before it starts.
  *
  * `workflowsCanRun` is whether any of the Target's workflows can run on it, as
- * the workflow files on its branch say. When none can, no check run is coming,
- * so the wait answers at its first reading rather than giving the grace a
- * check run that registers slowly is given.
+ * the workflow files on its branch say and GitHub's report of which workflows
+ * are disabled and whether Actions is on, which the "From Ticket to merge"
+ * guide's section on the CI wait explains. When none can, no check run is
+ * coming, so the wait answers at its first reading rather than giving the
+ * grace a check run that registers slowly is given.
  */
 export interface CiWait {
   workflowsCanRun: boolean;
@@ -357,6 +361,22 @@ export interface Tracker {
    * pull request would keep the old title while a different subject landed.
    */
   updatePullRequestTitle(number: number, title: string): Promise<void>;
+  /**
+   * Every workflow GitHub lists for the Target, with the `state` it reports,
+   * by the path of its file. Throws when the list cannot be read.
+   *
+   * Asked before each wait for CI, beside {@link actionsEnabled} and apart
+   * from it: a workflow GitHub reports as disabled keeps its file on the
+   * branch but runs on no event, so it is no workflow that can run.
+   */
+  workflowStates(): Promise<WorkflowState[]>;
+  /**
+   * Whether Actions is enabled for the Target. Throws when that cannot be
+   * read, as it cannot with a token lacking Administration read.
+   *
+   * Asked beside {@link workflowStates}: with Actions off, no workflow runs.
+   */
+  actionsEnabled(): Promise<boolean>;
   waitForCi(number: number, timeoutMs: number, wait: CiWait): Promise<CiOutcome>;
   squashMerge(number: number, commit: SquashCommit): Promise<void>;
 }

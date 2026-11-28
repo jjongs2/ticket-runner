@@ -2,14 +2,18 @@ import { parse } from "yaml";
 
 /**
  * Whether any of a Target's workflows can run on a pull request, read off the
- * workflow files as the pull request's branch has them.
+ * workflow files as the pull request's branch has them and off what GitHub
+ * reports beside them: a workflow it lists as disabled, and every workflow
+ * when Actions is off, keeps its file but runs on no event. The "From Ticket
+ * to merge" guide's section on the CI wait says the same for its reader.
  *
  * Asked before the wait for CI, so a pull request no workflow can run on gets
  * its answer at the first reading instead of after the whole grace a slow
  * Actions queue is given. Being wrong one way costs that grace; being wrong
  * the other merges a pull request before its CI registers. So a workflow is
  * ruled out only when the reader is certain, and anything it cannot read, or
- * cannot read for sure, counts as one that can run.
+ * cannot read for sure, counts as one that can run: a file, or a report
+ * GitHub did not give.
  */
 
 /** Where GitHub looks for workflows: this directory, and not below it. */
@@ -34,6 +38,30 @@ export interface PullRequestPush {
   changed: string[];
 }
 
+/** One workflow GitHub lists for the Target, by the path of its file. */
+export interface WorkflowState {
+  path: string;
+  /** As GitHub reports it: `active`, `disabled_manually`, `deleted`, and so on. */
+  state: string;
+}
+
+/**
+ * What GitHub reports about the Target's workflows, each read on its own:
+ * nothing where that read failed, which rules nothing out.
+ */
+export interface ActionsReport {
+  /** Each listed workflow's `state` by its file's path. */
+  states: ReadonlyMap<string, string> | undefined;
+  /** Whether Actions is enabled for the Target. */
+  enabled: boolean | undefined;
+}
+
+/**
+ * The states in which GitHub starts no run of a workflow, on any event. Every
+ * other, `deleted` and any GitHub may add included, leaves the file's reading.
+ */
+const DISABLED = new Set(["disabled_manually", "disabled_inactivity", "disabled_fork"]);
+
 /**
  * The events that never run on a pull request's push: on a clock, by hand, from
  * the API, or from another workflow. Every other event counts as one that can.
@@ -46,9 +74,17 @@ export function isWorkflowPath(path: string): boolean {
   return path.startsWith(`${WORKFLOWS_DIR}/`) && !name.includes("/") && /\.ya?ml$/i.test(name);
 }
 
-/** Whether any of `files` can run on the pull request; none at all is none that can. */
-export function anyWorkflowCanRun(files: WorkflowFile[], pr: PullRequestPush): boolean {
-  return files.some((file) => workflowCanRun(file.contents, pr));
+/**
+ * Whether any of `files` can run on the pull request; none at all is none that
+ * can, and none can while GitHub reports Actions off. A file GitHub lists as
+ * disabled is ruled out whatever its events say.
+ */
+export function anyWorkflowCanRun(files: WorkflowFile[], pr: PullRequestPush, report: ActionsReport): boolean {
+  if (report.enabled === false) return false;
+  return files.some((file) => {
+    const state = report.states?.get(file.path);
+    return !(state !== undefined && DISABLED.has(state)) && workflowCanRun(file.contents, pr);
+  });
 }
 
 /**

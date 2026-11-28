@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { anyWorkflowCanRun, isWorkflowPath, workflowCanRun, type PullRequestPush } from "./workflows.js";
+import {
+  anyWorkflowCanRun,
+  isWorkflowPath,
+  workflowCanRun,
+  type ActionsReport,
+  type PullRequestPush,
+} from "./workflows.js";
 
 const PR: PullRequestPush = {
   base: "main",
@@ -154,9 +160,12 @@ describe("workflowCanRun", () => {
   });
 });
 
+/** What GitHub reports when every workflow is active and Actions is on. */
+const ACTIVE: ActionsReport = { states: new Map(), enabled: true };
+
 describe("anyWorkflowCanRun", () => {
   it("says none can run on a Target with no workflow file", () => {
-    expect(anyWorkflowCanRun([], PR)).toBe(false);
+    expect(anyWorkflowCanRun([], PR, ACTIVE)).toBe(false);
   });
 
   it("says one can run when any one of them can", () => {
@@ -164,8 +173,50 @@ describe("anyWorkflowCanRun", () => {
       { path: ".github/workflows/nightly.yml", contents: "on: schedule" },
       { path: ".github/workflows/ci.yml", contents: "on: pull_request" },
     ];
-    expect(anyWorkflowCanRun(files, PR)).toBe(true);
-    expect(anyWorkflowCanRun(files.slice(0, 1), PR)).toBe(false);
+    expect(anyWorkflowCanRun(files, PR, ACTIVE)).toBe(true);
+    expect(anyWorkflowCanRun(files.slice(0, 1), PR, ACTIVE)).toBe(false);
+  });
+
+  describe("beside what GitHub reports", () => {
+    const CI = ".github/workflows/ci.yml";
+    const files = [{ path: CI, contents: "on: pull_request" }];
+    const listed = (state: string) => new Map([[CI, state]]);
+
+    it.each(["disabled_manually", "disabled_inactivity", "disabled_fork"])(
+      "says none can run when GitHub lists the file's path as %s",
+      (state) => {
+        expect(anyWorkflowCanRun(files, PR, { states: listed(state), enabled: true })).toBe(false);
+      },
+    );
+
+    it("says none can run when Actions is reported as not enabled", () => {
+      expect(anyWorkflowCanRun(files, PR, { states: listed("active"), enabled: false })).toBe(false);
+      expect(anyWorkflowCanRun(files, PR, { states: undefined, enabled: false })).toBe(false);
+    });
+
+    it("still uses the states when the permissions cannot be read", () => {
+      expect(anyWorkflowCanRun(files, PR, { states: listed("disabled_manually"), enabled: undefined })).toBe(false);
+      expect(anyWorkflowCanRun(files, PR, { states: listed("active"), enabled: undefined })).toBe(true);
+    });
+
+    it.each(["active", "deleted", "unknown"])("keeps the file's own reading for a state of %s", (state) => {
+      expect(anyWorkflowCanRun(files, PR, { states: listed(state), enabled: true })).toBe(true);
+    });
+
+    it("keeps the file's own reading for a path GitHub does not list", () => {
+      const other = new Map([[".github/workflows/nightly.yml", "disabled_manually"]]);
+      expect(anyWorkflowCanRun(files, PR, { states: other, enabled: true })).toBe(true);
+    });
+
+    it("keeps every file's own reading when the workflow list cannot be read", () => {
+      expect(anyWorkflowCanRun(files, PR, { states: undefined, enabled: true })).toBe(true);
+      expect(anyWorkflowCanRun(files, PR, { states: undefined, enabled: undefined })).toBe(true);
+    });
+
+    it("rules out only the disabled file, so another that can run still does", () => {
+      const both = [...files, { path: ".github/workflows/lint.yml", contents: "on: push" }];
+      expect(anyWorkflowCanRun(both, PR, { states: listed("disabled_manually"), enabled: true })).toBe(true);
+    });
   });
 });
 

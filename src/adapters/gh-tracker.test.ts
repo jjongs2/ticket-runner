@@ -436,6 +436,50 @@ describe("reading", () => {
     // No pull request's blockers are asked for either.
     expect(calls).toHaveLength(2);
   });
+
+  it("reads every page of the workflow list, unwrapped, as each workflow's state by its path", async () => {
+    const gh = tracker(
+      ok(
+        [
+          JSON.stringify({ id: 1, path: ".github/workflows/ci.yml", state: "disabled_manually" }),
+          JSON.stringify({ id: 2, path: ".github/workflows/wiki.yml", state: "active" }),
+        ].join("\n") + "\n",
+      ),
+    );
+
+    expect(await gh.workflowStates()).toEqual([
+      { path: ".github/workflows/ci.yml", state: "disabled_manually" },
+      { path: ".github/workflows/wiki.yml", state: "active" },
+    ]);
+    expect(calls[0]).toEqual([
+      "api",
+      "--paginate",
+      "--method",
+      "GET",
+      "repos/{owner}/{repo}/actions/workflows",
+      "-F",
+      "per_page=100",
+      "--jq",
+      ".workflows[]",
+    ]);
+  });
+
+  it("throws when the workflow list cannot be read", async () => {
+    await expect(tracker(failedExecution("gh: Not Found (HTTP 404)")).workflowStates()).rejects.toThrow();
+  });
+
+  it("reads whether Actions is enabled for the repository", async () => {
+    expect(await tracker(ok("false\n")).actionsEnabled()).toBe(false);
+    expect(calls[0]).toEqual(["api", "repos/{owner}/{repo}/actions/permissions", "--jq", ".enabled"]);
+    expect(await tracker(ok("true\n")).actionsEnabled()).toBe(true);
+  });
+
+  it("throws when the Actions permissions cannot be read", async () => {
+    await expect(
+      tracker(failedExecution("gh: Resource not accessible by integration (HTTP 403)")).actionsEnabled(),
+    ).rejects.toThrow();
+    await expect(tracker(ok("null\n")).actionsEnabled()).rejects.toThrow();
+  });
 });
 
 describe("writing", () => {

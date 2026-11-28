@@ -2459,17 +2459,28 @@ async function requireGreenCi(
 
 /**
  * Whether any of the Target's workflows can run on the pull request from
- * `branch`, as the workflow files on the branch say. Yes when they cannot be
- * read: being wrong that way costs the grace, and being wrong the other way
- * merges a pull request before its CI registers.
+ * `branch`, as the workflow files on the branch say and as GitHub reports
+ * which workflows are disabled and whether Actions is on; the "From Ticket to
+ * merge" guide's section on the CI wait explains both. Yes when the files
+ * cannot be read: being wrong that way costs the grace, and being wrong the
+ * other way merges a pull request before its CI registers. A report GitHub
+ * does not give, a fault of its own included, rules nothing out, and fails
+ * nothing either: the two reads stand apart, so one failing keeps the other.
  */
 async function workflowsCanRunOn(pipeline: Pipeline, worktree: string, branch: string): Promise<boolean> {
+  const [states, enabled] = await Promise.all([
+    pipeline.tracker
+      .workflowStates()
+      .then((listed) => new Map(listed.map(({ path, state }) => [path, state])))
+      .catch(() => undefined),
+    pipeline.tracker.actionsEnabled().catch(() => undefined),
+  ]);
   try {
     const [workflows, changed] = await Promise.all([
       pipeline.workspace.workflowFiles(worktree),
       pipeline.workspace.changedPaths(worktree, pipeline.baseBranch),
     ]);
-    return anyWorkflowCanRun(workflows, { base: pipeline.baseBranch, head: branch, changed });
+    return anyWorkflowCanRun(workflows, { base: pipeline.baseBranch, head: branch, changed }, { states, enabled });
   } catch {
     return true;
   }

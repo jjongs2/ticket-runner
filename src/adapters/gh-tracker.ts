@@ -21,6 +21,7 @@ import { type HostKind, hostKind } from "../host.js";
 import { MAX_TAIL_LINES, logTail } from "../log-tail.js";
 import { highestVersion } from "../version-number.js";
 import { OutsideFault, firstLine, isGitHubFault } from "../outside-fault.js";
+import type { WorkflowState } from "../workflows.js";
 import { type Execution, type RunProcess, exec, shownCommand, throwOnFailure } from "./exec.js";
 
 export interface GhTrackerOptions {
@@ -632,6 +633,32 @@ export class GhTracker implements Tracker {
 
   async updatePullRequestTitle(number: number, title: string): Promise<void> {
     await this.rest("PATCH", `repos/{owner}/{repo}/pulls/${number}`, [`title=${title}`]);
+  }
+
+  /**
+   * Every page of `GET /repos/{owner}/{repo}/actions/workflows`, which wraps
+   * its list under `workflows`. Any failure throws: the caller keeps the grace.
+   */
+  async workflowStates(): Promise<WorkflowState[]> {
+    const listed = await this.wrappedList("repos/{owner}/{repo}/actions/workflows", "workflows");
+    if (listed === undefined) throw new Error("gh could not list the repository's workflows");
+    return (listed as { path?: unknown; state?: unknown }[]).flatMap((workflow) =>
+      typeof workflow.path === "string" && typeof workflow.state === "string"
+        ? [{ path: workflow.path, state: workflow.state }]
+        : [],
+    );
+  }
+
+  /**
+   * `enabled` from `GET /repos/{owner}/{repo}/actions/permissions`, which needs
+   * Administration read. Any failure, or an answer that is not a boolean, throws.
+   */
+  async actionsEnabled(): Promise<boolean> {
+    const { stdout } = await this.gh(["api", "repos/{owner}/{repo}/actions/permissions", "--jq", ".enabled"]);
+    const said = stdout.trim();
+    if (said === "true") return true;
+    if (said === "false") return false;
+    throw new Error(`gh reported Actions as neither enabled nor disabled: ${said}`);
   }
 
   /**

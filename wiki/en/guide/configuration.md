@@ -134,7 +134,7 @@ A pull request with no checks once the wait ends merges, and its ci row reads `�
 
 `ciGraceMinutes` covers the gap before GitHub registers a check run, which has taken over three minutes. Until it passes, a pull request with no checks yet counts as pending rather than as having none. It never outlasts `ciTimeoutMinutes`. Raise it on a Target whose Actions register slowly. Under `0`, a pull request merges before a slow check run registers.
 
-The wait skips `ciGraceMinutes` when no workflow can run on the pull request, as the workflow files on its branch say, so a Target with no CI needs no setting: a pull request with no checks at the first reading merges at once, with a `⚠️ no workflow runs` row. Which workflows count as unable to run is on [From Ticket to merge](./ticket-to-merge.md#ci-wait-and-grace-period).
+The wait skips `ciGraceMinutes` when no workflow can run on the pull request, as the workflow files on its branch say and as GitHub reports which workflows are disabled and whether Actions is on, so a Target with no CI needs no setting: a pull request with no checks at the first reading merges at once, with a `⚠️ no workflow runs` row. Which workflows count as unable to run, and what a report GitHub does not give leaves, is on [From Ticket to merge](./ticket-to-merge.md#ci-wait-and-grace-period).
 
 ### Requiring CI before a merge
 
