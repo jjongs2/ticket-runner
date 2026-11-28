@@ -69,7 +69,6 @@ claude --print --output-format stream-json --verbose \
 ```
 
 - `--print` 뒤에는 아무것도 오지 않습니다. prompt는 표준 입력으로 끝까지 쓴 뒤 닫고, `claude --print`는 거기서 prompt를 읽으며, 맨 앞의 `/plugin:skill`도 그대로 펼칩니다. 어느 인자도 prompt를 싣지 않으므로, prompt가 인용하는 Check 명령이나 Ticket URL, 지침을 겨냥한 `pkill -f`나 `pgrep -f`가 Host의 모든 Stage에 걸리지 않습니다.
-
 - `--strict-mcp-config`로 세션에 MCP 서버를 하나도 주지 않습니다. Host 사용자 계정의 claude.ai connector도 빠집니다. `--disallowedTools`는 worktree와 세션 밖에서 일하는 도구를 막습니다.
 - 세션은 Host 사용자 자신의 scope에서 아무것도 불러오지 않습니다. Target 자체의 설정, 스킬, hook, `CLAUDE.md`와 CLI에 내장된 플러그인은 그대로 불러옵니다.
 

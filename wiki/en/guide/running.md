@@ -235,7 +235,7 @@ Everything a Stage did goes to disk, under the Target's gitignored `.ticket-runn
 | `<n>/retry/` | The fix Stage the fix budget bought and the pass behind it, so the failing pass's files survive beside them |
 | `<n>/added-criteria/` | The fix Stage for [criteria added after a Hand-off](./ticket-to-merge.md#criteria-added-after-a-hand-off), which spends no fix budget, and the pass behind it |
 
-The command line and the prompt are written before the Stage starts and output as it arrives, so a Run killed mid-Stage still leaves what it had reached. The prompt is kept off the command line so that a `pkill -f` or `pgrep -f` aimed at a Check command or a Ticket's URL elsewhere on the Host does not find every Stage. Wherever a Stage printed the `ANTHROPIC_API_KEY` your shell exports, its files say `<ANTHROPIC_API_KEY>` instead. A handed-off Ticket's command lines, prompts and transcripts are also kept on the Target's remote where [`keepTranscripts`](./configuration.md#keeptranscripts) says so; elsewhere these files are the only copy ([What stays where](./stopping-and-resuming.md#what-stays-where)).
+The command line and the prompt are written before the Stage starts and output as it arrives, so a Run killed mid-Stage still leaves what it had reached. Wherever a Stage printed the `ANTHROPIC_API_KEY` your shell exports, its files say `<ANTHROPIC_API_KEY>` instead. A handed-off Ticket's command lines, prompts and transcripts are also kept on the Target's remote where [`keepTranscripts`](./configuration.md#keeptranscripts) says so; elsewhere these files are the only copy ([What stays where](./stopping-and-resuming.md#what-stays-where)).
 
 ## From the Claude app
 

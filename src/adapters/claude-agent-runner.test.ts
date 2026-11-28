@@ -614,14 +614,17 @@ describe("rerunning a Stage from its command file", () => {
     chmodSync(binary, 0o755);
     const prompt = "/mattpocock-skills:implement https://example.com/issues/2\n\nIt's `npm test` and $HOME.\n";
 
-    await new ClaudeAgentRunner({ binary, home: HOME, run: async () => execution({ stdout: SUCCESS }) }).run(
-      request({ prompt }),
-    );
-    const rerun = spawnSync("bash", [stageFile("command")], { cwd: bin, encoding: "utf8" });
+    try {
+      await new ClaudeAgentRunner({ binary, home: HOME, run: async () => execution({ stdout: SUCCESS }) }).run(
+        request({ prompt }),
+      );
+      const rerun = spawnSync("bash", [stageFile("command")], { cwd: bin, encoding: "utf8" });
 
-    expect(rerun.status).toBe(0);
-    expect(rerun.stdout).toBe(prompt);
-    rmSync(bin, { recursive: true, force: true });
+      expect(rerun.status).toBe(0);
+      expect(rerun.stdout).toBe(prompt);
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
   });
 });
 

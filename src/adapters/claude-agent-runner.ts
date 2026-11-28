@@ -215,7 +215,7 @@ export class ClaudeAgentRunner implements AgentRunner {
 
     // Started before the child, so a Run killed mid-Stage still leaves the
     // command line, its prompt and everything printed so far behind.
-    const log = startStageLog(request, commandLine, process.env[API_KEY_ENV_VAR]);
+    const log = startStageLog(request, commandLine, promptPath, process.env[API_KEY_ENV_VAR]);
     const execution = await this.spawn(request, args, env, session, log);
 
     log.close(execution);
@@ -469,6 +469,8 @@ const REDACTED_KEY = `<${API_KEY_ENV_VAR}>`;
 function startStageLog(
   request: StageRequest,
   commandLine: string,
+  /** Where the prompt goes, the path the command line reads it from. */
+  promptPath: string,
   /** The Host's API key, whose value no file of the Stage may carry. */
   key: string | undefined,
 ): StageLog {
@@ -480,7 +482,7 @@ function startStageLog(
     key === undefined || key === "" ? text : text.replaceAll(key, REDACTED_KEY);
 
   writeFileSync(path("command"), `${commandLine}\n`);
-  writeFileSync(path("prompt"), request.prompt);
+  writeFileSync(promptPath, request.prompt);
   // Emptied up front, so a Stage never appends to output from an earlier one.
   writeFileSync(files.stdout, "");
   writeFileSync(files.stderr, "");

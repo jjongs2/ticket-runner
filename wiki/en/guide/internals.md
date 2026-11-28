@@ -69,7 +69,6 @@ claude --print --output-format stream-json --verbose \
 ```
 
 - Nothing follows `--print`: the prompt goes on standard input, written whole and then closed, and `claude --print` reads it from there, a `/plugin:skill` at its start still expanded. No argument carries it, so a `pkill -f` or `pgrep -f` aimed at a Check command, a Ticket's URL or the guidance the prompt quotes does not match every Stage on the Host.
-
 - `--strict-mcp-config` leaves the session no MCP server, the claude.ai connectors of the Host user's account included. `--disallowedTools` takes away the tools that act beyond the worktree and the session.
 - The session loads nothing from the Host user's own scope. The Target's own settings, skills, hooks and `CLAUDE.md` still load, and so do the CLI's built-in plugins.
 

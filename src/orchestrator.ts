@@ -2732,10 +2732,10 @@ interface HandOff {
  * reached. The Stages' command lines, prompts and transcripts go up beside the
  * state, since the Host they were written on may be gone by the time a human
  * looks, unless the Run keeps them off the remote, where they stay on this
- * Host; the comment says where they and the branch are. The draft pull request's body says where they are
- * too, once they are kept: a draft is opened first, because the state records
- * it, and one that was already open is rewritten, since its body is an earlier
- * Run's.
+ * Host; the comment says where they and the branch are. The draft pull
+ * request's body says where they are too, once they are kept: a draft is
+ * opened first, because the state records it, and one that was already open
+ * is rewritten, since its body is an earlier Run's.
  *
  * A Ticket handed over before its worktree was created has none: nothing was
  * branched, so there is no directory to name and nothing to push a draft pull

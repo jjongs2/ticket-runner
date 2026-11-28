@@ -70,8 +70,8 @@ export interface TranscriptFile {
 /**
  * The files Run `runId` wrote for `ticket` that a hand-off keeps, in name
  * order: every Stage's command line, prompt and transcript, the retries' in
- * `retry/` and `added-criteria/`, and the version the Run was, so they still name the pipeline that wrote them
- * once they are somewhere else. None when the Run wrote nothing for the Ticket.
+ * `retry/` and `added-criteria/`, and the version the Run was, so they still
+ * name the pipeline that wrote them once they are somewhere else. None when the Run wrote nothing for the Ticket.
  */
 export function transcriptFiles(
   repoRoot: string,

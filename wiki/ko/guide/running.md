@@ -235,7 +235,7 @@ Stage가 한 일은 모두 Target의 gitignore된 `.ticket-runner/` 아래 디�
 | `<n>/retry/` | fix 기회를 쓴 fix Stage와, 그 덕에 한 번 더 도는 시도. 실패한 시도의 파일은 옆에 그대로 남음 |
 | `<n>/added-criteria/` | [Hand-off 뒤 더해진 기준](./ticket-to-merge.md#criteria-added-after-a-hand-off)을 위한, fix 기회를 쓰지 않는 fix Stage와 그 뒤의 시도 |
 
-명령줄과 prompt는 Stage가 시작되기 전에, 출력은 나오는 대로 쓰니, Stage 도중에 kill된 Run도 거기까지 한 것은 남깁니다. prompt를 명령줄에 넣지 않으므로, Host의 다른 곳에서 Check 명령이나 Ticket URL을 겨냥한 `pkill -f`나 `pgrep -f`가 모든 Stage를 찾아내지 않습니다. Stage가 셸이 export한 `ANTHROPIC_API_KEY`를 출력한 곳에서는 파일에 그 값 대신 `<ANTHROPIC_API_KEY>`가 적힙니다. Hand-off된 Ticket의 명령줄, prompt, transcript는 [`keepTranscripts`](./configuration.md#keeptranscripts)가 그러라고 할 때 Target의 remote에도 남고, 그 밖에는 이 파일이 유일한 사본입니다([무엇이 어디에 남나](./stopping-and-resuming.md#what-stays-where)).
+명령줄과 prompt는 Stage가 시작되기 전에, 출력은 나오는 대로 쓰니, Stage 도중에 kill된 Run도 거기까지 한 것은 남깁니다. Stage가 셸이 export한 `ANTHROPIC_API_KEY`를 출력한 곳에서는 파일에 그 값 대신 `<ANTHROPIC_API_KEY>`가 적힙니다. Hand-off된 Ticket의 명령줄, prompt, transcript는 [`keepTranscripts`](./configuration.md#keeptranscripts)가 그러라고 할 때 Target의 remote에도 남고, 그 밖에는 이 파일이 유일한 사본입니다([무엇이 어디에 남나](./stopping-and-resuming.md#what-stays-where)).
 
 ## Claude 앱에서 실행하기 {#from-the-claude-app}
 
