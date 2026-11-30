@@ -131,11 +131,15 @@ implement 스킬이 Ticket을 읽고, 만들고, 리뷰합니다. 리뷰에서 �
 
 implement나 fix Stage가 끝난 뒤 어떤 commit에도 없는 변경이 worktree에 있으면 실패이고, 해당 경로를 전부 알려 주며, 무엇이 branch를 판정하기도 전에 fix 기회를 씁니다. 그 Stage의 줄은 `✅ committed` 대신 `❌ uncommitted work`가 됩니다. 설치한 의존성 같은 gitignore 파일은 세지 않습니다. 이어 하는 Ticket의 worktree에도 같은 guard가 `setup` 줄로 돌고, conflict Stage 뒤에도 pull request 전에 돕니다.
 
-파이프라인은 Stage 뒤에도, Run이 Ticket을 이어 할 때도 branch에서 [Check](https://github.com/jjongs2/ticket-runner/blob/main/GLOSSARY.md)를 돌리지 않습니다. 코드 Stage의 작업이 push되면 곧바로 verify가 시작됩니다. implement와 fix Stage는 작업하는 동안에는 바꾼 부분에 닿는 테스트만, commit한 뒤에는 전체 Check를 한 번 돌리라는 지시를 받지만, 그 결과로 branch를 판정하는 것은 없습니다. merge를 막는 것은 Target의 주인이 설정해 둔 pull request의 [CI](#ci-wait-and-grace-period)입니다. 명령인 [`checks`](./configuration.md#checks)는 Stage 프롬프트에 이름이 오르고, CI가 실패했을 때 branch의 merge-base에서 그 실패를 가리는 데 쓰입니다([아래](#a-failure-the-base-branch-shares)). CI가 없는 Target은 `ci` 줄이 `⚠️ no checks`나 `⚠️ no workflow runs`인 채로 merge하므로, 아무것도 돌려 보지 않은 코드가 merge됩니다.
+## 코드 Stage가 Check를 돌린다 {#the-code-stages-run-the-checks}
+
+파이프라인은 Stage 뒤에도, Run이 Ticket을 이어 할 때도 branch에서 [Check](https://github.com/jjongs2/ticket-runner/blob/main/GLOSSARY.md)를 띄우지 않습니다. 코드 Stage의 작업이 push되면 곧바로 verify가 시작됩니다. implement와 fix Stage는 작업하는 동안에는 바꾼 부분에 닿는 테스트만, commit한 뒤에는 전체 Check를 파이프라인의 recorder를 거쳐 한 번 돌리라는 지시를 받습니다. 프롬프트는 recorder를 절대 경로로, 넘길 Bash `timeout`과 함께 알려 줍니다. recorder는 모든 Check를 순서대로 돌리고, [`checkTimeoutMinutes`](./configuration.md#checks)가 지나도 돌고 있는 Check는 죽여 실패로 치며, Stage의 로그 디렉터리에 [Check record](https://github.com/jjongs2/ticket-runner/blob/main/GLOSSARY.md)를 남깁니다. 각 Check의 종료 코드, 그리고 첫 Check 전과 마지막 Check 뒤에 읽은 `HEAD`의 tree와 worktree가 깨끗했는지입니다. 출력을 `tail`이든 무엇이든으로 pipe해도 기록되는 것은 달라지지 않습니다. Bash 호출 한 번으로 모든 Check를 돌릴 수 있도록, 모든 Stage는 Check 명령 수에 `checkTimeoutMinutes`를 곱한 것보다 큰 Bash 상한으로 돕니다. Host의 환경 변수나 Target의 설정이 이미 더 큰 상한을 정했으면 그 값을 씁니다.
+
+Check record는 설정된 모든 Check의 종료 코드가 0이고, 두 번 읽을 때 모두 worktree가 깨끗했고, 두 번 읽은 tree가 모두 verify가 판정하는 branch 끝의 tree이고, 이 Run에서 Ticket의 마지막 코드 Stage가 썼을 때만 인정됩니다. 그 뒤에 commit이 더 생기기 전의 record, 앞선 코드 Stage의 record, 이어 하는 Ticket처럼 앞선 Run의 record는 인정되지 않고, 세션이 중간에 끊은 실행은 record를 남기지 않습니다. verify는 pull request에서 돌 수 있는 workflow가 없을 때만 record로 판정합니다([아래](#the-verify-stage-and-its-verdict)). 그 밖에는 Check로 branch를 판정하는 것이 없습니다. merge를 막는 것은 Target의 주인이 설정해 둔 pull request의 [CI](#ci-wait-and-grace-period)입니다. 명령인 [`checks`](./configuration.md#checks)는 Stage 프롬프트에 이름이 오르고, CI가 실패했을 때 branch의 merge-base에서 그 실패를 가리는 데 쓰입니다([아래](#a-failure-the-base-branch-shares)). CI가 없는 Target은 `ci` 줄이 `⚠️ no checks`나 `⚠️ no workflow runs`인 채로 merge하므로, 아무것도 돌려 보지 않은 코드가 merge됩니다.
 
 ## verify Stage와 판정 {#the-verify-stage-and-its-verdict}
 
-merge 전에 코드를 리뷰하는 사람이 없고, 코드를 쓴 세션은 그 코드가 제대로 도는지 물어보기에 가장 믿기 어려운 상대입니다. 그래서 플러그인 스킬 없이 새로 띄운 세션이 각 Acceptance Criterion이 충족되지 **않았음**을 증명하려고 합니다. 파이프라인은 Ticket의 체크되지 않은 기준에 번호를 매겨, 박스 아래 들여 쓴 줄과 함께 넘깁니다([작업 계획하기](./planning.md#acceptance-criteria)). 세션은 코드를 돌려 보고, 버릴 테스트를 써도 되지만 commit은 하면 안 됩니다. Check 명령이 설정돼 있으면, 파이프라인은 그 명령을 돌리지 않으니 branch를 판정하려고 돌리지 말고 대상을 좁힌 테스트와 탐색에 턴을 쓰라는 말도 듣습니다. 문서로 남은 결정이나 다른 기준을 뒤집지 않고는 충족할 수 없는 기준은 `unmet`으로 두고, 근거에 사람의 결정이 필요하다고 적습니다. `unmet` 기준의 근거에는 실패가 어디에 있는지, 무엇을 돌리거나 읽었는지, 무엇을 기대했고 무엇이 나왔는지, 그리고 반례를 적습니다. 고칠 방법은 제안하지 않습니다. 다만 Ticket, 문서로 남은 결정, 다른 기준이 정한 한계는 출처를 밝혀 인용할 수 있습니다. 임시 파일은 끝난 뒤 버리므로 pull request에 섞이지 않습니다.
+merge 전에 코드를 리뷰하는 사람이 없고, 코드를 쓴 세션은 그 코드가 제대로 도는지 물어보기에 가장 믿기 어려운 상대입니다. 그래서 플러그인 스킬 없이 새로 띄운 세션이 각 Acceptance Criterion이 충족되지 **않았음**을 증명하려고 합니다. 파이프라인은 Ticket의 체크되지 않은 기준에 번호를 매겨, 박스 아래 들여 쓴 줄과 함께 넘깁니다([작업 계획하기](./planning.md#acceptance-criteria)). 세션은 코드를 돌려 보고, 버릴 테스트를 써도 되지만 commit은 하면 안 됩니다. Check 명령이 설정돼 있으면, 파이프라인은 그 명령을 돌리지 않으니 branch를 판정하려고 돌리지 말고 대상을 좁힌 테스트와 탐색에 턴을 쓰라는 말도 듣습니다. 세션이 시작되기 전에, 파이프라인은 [CI 대기](#ci-wait-and-grace-period)와 같은 방식으로 branch의 워크플로 파일, branch가 바꾸는 경로, GitHub가 비활성으로 알리는 워크플로, Actions가 켜져 있는지를 보고 pull request에서 워크플로가 돌 수 있는지 판단합니다. 돌 수 있는 워크플로가 없으면 verify는 그 사실을 듣고, 프롬프트에서도 판정의 스키마에서도 `ci` 상태를 받지 않으며, 인정되는 [Check record](#the-code-stages-run-the-checks)가 있으면 그 명령, 종료 코드, tree를 받습니다. 그러면 명령이 통과하기를 요구하는 기준이 이름 댄 명령 가운데 record에 없는 것은 직접 돌려도 됩니다. 문서로 남은 결정이나 다른 기준을 뒤집지 않고는 충족할 수 없는 기준은 `unmet`으로 두고, 근거에 사람의 결정이 필요하다고 적습니다. `unmet` 기준의 근거에는 실패가 어디에 있는지, 무엇을 돌리거나 읽었는지, 무엇을 기대했고 무엇이 나왔는지, 그리고 반례를 적습니다. 고칠 방법은 제안하지 않습니다. 다만 Ticket, 문서로 남은 결정, 다른 기준이 정한 한계는 출처를 밝혀 인용할 수 있습니다. 임시 파일은 끝난 뒤 버리므로 pull request에 섞이지 않습니다.
 
 이 세션은 branch 자체도 판정합니다. branch가 들여온 결함이나 branch가 더한 코드 안의 결함을 `unmet` 기준에 필요한 만큼의 근거로 보이면, Note가 아니라 판정의 `defects`에 적습니다. Ticket이 범위 밖으로 둔 것이거나 문서로 남은 결정이 받아들인 것은 예외입니다. 세션은 이 Run에서 이 Ticket의 implement와 fix Stage가 쓴 Note도 받으므로, 그 가운데 branch의 결함이 있으면 그것도 판정합니다. 그 밖에 찾은 것은 [Note](#notes)로 세션을 나갑니다.
 
@@ -151,6 +155,16 @@ merge 전에 코드를 리뷰하는 사람이 없고, 코드를 쓴 세션은 �
 | 없거나 형식이 틀림 | `❌ no verdict` | Hand-off |
 
 **CI에 맡기는 기준.** pull request의 CI나 몇몇 명령이 통과하기만을 요구하는 기준("The checks pass." 같은 것)은, `.github/workflows/`의 워크플로가 이 pull request에서 돌고(트리거와 `paths` 필터가 branch의 변경을 받아들이고) 기준이 이름 댄 명령을 모두 돌린다면(통째로든 job 여럿에 나눠서든) `ci`로 답합니다. 근거에는 그 워크플로와 step을 적습니다. GitHub는 건너뛴 job을 통과로 치므로, `paths` 필터가 branch를 건너뛰는 워크플로는 그 명령을 돌리는 워크플로가 아닙니다. 그렇지 않으면 세션이 기준이 이름 댄 명령을 직접 돌려 판정합니다. `ci` 기준은 CI가 통과하면 체크됩니다. CI 대기가 `⚠️ no checks`나 `⚠️ no workflow runs`로 끝나면 체크되지 않고 `unverifiable` 기준이 나오는 곳마다 함께 이름이 오르며, 그때 `met` 기준이 하나도 없는 Ticket은 merge할 근거가 있는 기준이 없으니 Hand-off됩니다.
+
+verify가 무엇을 듣고 그런 기준이 무엇으로 돌아오는지는 verify가 시작되기 전에 파이프라인이 무엇을 찾았는지에 달려 있습니다.
+
+| 파이프라인이 찾은 것 | verify가 듣는 것 | 몇몇 명령이나 CI가 통과하기만을 요구하는 기준 |
+|---|---|---|
+| 돌 수 있는 워크플로가 있음 | 위와 같음 | `ci`, CI가 통과하면 체크됨 |
+| 돌 수 있는 워크플로가 없음 | 그 사실, 답할 `ci` 상태가 없다는 것, 인정되는 Check record가 있으면 그 명령, 종료 코드, tree | 기준이 요구하는 Check가 Check record에서 모두 통과했으면 `met`. 기준이 이름 댄 명령 가운데 record에 없는 것은 verify가 직접 돌리고, 인정되는 record가 없으면 모두 돌림 |
+| 돌 수 있는 워크플로가 있었는데, verify가 `ci`로 답한 뒤 CI가 돌지 않음 | – | `unverifiable` |
+
+Check와 Target의 CI가 같은 명령을 돌린다는 보장은 없습니다. CI는 다른 인터프리터 버전으로 돌 수도 있고, Check가 빼놓은 테스트를 돌릴 수도 있습니다. 그래서 파이프라인이 Check record를 곧바로 충족된 기준으로 바꾸지 않고, verify가 워크플로의 step에 맞춰 보듯 기준마다 그것이 요구하는 Check에 맞춰 봅니다. "The existing tests pass."나 "CI passes."처럼 명령을 이름 대지 않는 기준은 verify가 그 뜻으로 판단한 설정된 Check를 요구하는 것이고, 애매하면 설정된 모든 Check를 요구하는 것입니다. `ci` 줄과 진행 상황 코멘트는 record가 없을 때와 똑같이 읽힙니다.
 
 `unmet` 기준이나 결함 때문에 fix를 거친 뒤의 verify는 첫 판정의 `unmet` 기준과 결함을 그 근거와 함께 받습니다. 그 반례가 사라지고 기준 전체가 성립해야만 충족이라는 말도 함께 듣습니다. 이 verify가 fix의 코드에서 찾은 결함은 다른 두 번째 실패처럼 Hand-off이므로, 이 게이트가 되풀이되지는 않습니다. 하나뿐인 예외는 [Hand-off 뒤 코멘트로 기준이 더해진](#criteria-added-after-a-hand-off) 채 돌아온 Ticket입니다. 이 Ticket은 돌려받을 때마다 한 번 fix를 더 받습니다.
 
@@ -399,8 +413,9 @@ Note 안의 줄 머리 `- [ ]`는 escape되므로, Note가 Acceptance Criteria�
 ## 참고 자료 {#references}
 
 - [`src/branch.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/branch.ts)
-- [`src/orchestrator.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/orchestrator.ts): `processTicket`, `takeTicket`, `nameBranch`, `verify`, `fix`, `owesPrStage`, `revise`, `resolveConflict`, `requireGreenCi`
+- [`src/orchestrator.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/orchestrator.ts): `processTicket`, `takeTicket`, `nameBranch`, `verify`, `fix`, `owesPrStage`, `revise`, `resolveConflict`, `judgeCi`, `requireGreenCi`
 - [`src/failing-base.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/failing-base.ts): merge-base에서 Run마다 한 번 돌리는 Check
+- [`src/check-record.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/check-record.ts), [`src/adapters/check-recorder.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/check-recorder.ts): Check record, recorder, record가 인정되는 조건
 - [`src/workflows.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/workflows.ts): pull request에서 돌 수 있는 워크플로가 있는지
 - [`src/run.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/run.ts), [`src/frontier.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/frontier.ts), [`src/landing.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/landing.ts)
 - [`src/prompts.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/prompts.ts), [`src/self-hosting.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/self-hosting.ts), [`src/verdict.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/verdict.ts), [`src/title.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/title.ts), [`src/note-schema.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/note-schema.ts), [`src/lifecycle.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/lifecycle.ts)

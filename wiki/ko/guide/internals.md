@@ -75,7 +75,7 @@ claude --print --output-format stream-json --verbose \
   | 플래그 | 빼는 것 | 다시 불러오는 것 |
   |---|---|---|
   | `--setting-sources project,local` | Host 사용자의 설정과 hook, 응답 `language`, 스킬, `CLAUDE.md`, user scope에 설치된 모든 플러그인 | – |
-  | `claudeMdExcludes`를 담은 `--settings` | Host 사용자의 `CLAUDE.md`. Target을 그 사람의 홈 아래에 checkout했다면, CLI가 위쪽 디렉터리의 `.claude/CLAUDE.md`로 여전히 읽어 들임 | – |
+  | `claudeMdExcludes`를 담은 `--settings` | Host 사용자의 `CLAUDE.md`. Target을 그 사람의 홈 아래에 checkout했다면, CLI가 위쪽 디렉터리의 `.claude/CLAUDE.md`로 여전히 읽어 들임 | config가 Check를 하나라도 지정하면 `env`에 Bash 상한. Target 자신의 설정이 그 위에 더 작은 값을 덮어쓰지 못하게 함 |
   | `--plugin-dir` | – | `mattpocock-skills`. Run이 lock을 잡기 전에 Host에서 `claude plugin list --json`이 알려 준 `installPath`에서 불러옴 |
 
   Claude Code를 user 설정으로 구성하는 Host, 예컨대 `apiKeyHelper`나 `env`의 provider 변수를 쓰는 Host는 그 구성을 Run의 환경 변수로 export해야 합니다. 그 설정은 어느 Stage도 읽지 않습니다.
@@ -89,8 +89,10 @@ claude --print --output-format stream-json --verbose \
   | `TICKET_RUNNER_SESSION` | Stage 세션마다 다른 UUID | [`maxMinutes`의 kill](#smaller-adapters)이 찾는 session 표시 |
   | `CLAUDE_CODE_DISABLE_AUTO_MEMORY` | `1` | Host 사용자의 memory는 Target이 아닌 그 사람의 프로젝트에 관한 것 |
   | `CLAUDE_CODE_SHELL` | `/bin/bash`, 있을 때만 | zsh는 아무것도 맞지 않는 glob 하나에 명령 전체를 멈춤 |
+  | `BASH_MAX_TIMEOUT_MS` | Check 명령 수에 `checkTimeoutMinutes`를 곱하고 1분을 더한 값, config가 Check를 하나라도 지정할 때만. Host의 환경 변수나 Target의 설정이 이미 더 큰 상한을 정했으면 그 값 | CLI는 Bash 호출 한 번을 10분으로 묶는데, Bash 호출 한 번으로 recorder를 거쳐 모든 Check를 돌림. `BASH_DEFAULT_TIMEOUT_MS`는 그대로 두므로, 다른 명령이 멈추면 여전히 CLI 기본값에서 끝남 |
   `ANTHROPIC_AUTH_TOKEN`을 비롯한 다른 변수는 그대로 물려받습니다.
 - Stage가 띄우는 프로세스는 모두 두 표시를 물려받습니다. Stage 표시는 실수를 막는 장치일 뿐 sandbox가 아닙니다. 변수를 지운 세션은 그대로 통과하고, 한 Target에 Run 둘이 붙지 못하게 하는 것은 Run lock의 몫입니다. session 표시를 따로 두는 것은 같은 Stage에 있는 두 Lane이 Stage 표시를 같이 쓰기 때문입니다.
+- config가 Check를 하나라도 지정하면, 세션이 시작되기 전에 코드 Stage의 recorder를 Stage의 로그 디렉터리에 쓰고, 세션이 끝나면 recorder가 거기 남긴 [Check record](https://github.com/jjongs2/ticket-runner/blob/main/GLOSSARY.md)를 읽습니다. recorder는 지금의 Node, 패키지의 recorder 프로그램, Check들을 절대 경로와 값 그대로 적어 둔 shell script라서, 따로 설정할 변수가 없고 어느 디렉터리에서든 그대로 돌아갑니다. worktree에서 모든 Check를 순서대로 돌리고, `checkTimeoutMinutes`가 지나도 돌고 있는 Check는 그것이 띄운 것까지 모두 죽이며, record는 끝에 한 번만 쓰므로 중간에 끊긴 실행은 record를 남기지 않습니다. 같은 이름의 앞선 Stage가 디렉터리에 남긴 record는 먼저 지웁니다.
 - Stage가 시작되는 순간부터 [Stage의 파일](./running.md#logs-and-transcripts)을 쓰고, 거기에 키 값은 절대 적지 않습니다. 명령 파일은 Hand-off 때 Target의 remote로 갈 수 있기 때문입니다([`keepTranscripts`](./configuration.md#keeptranscripts)).
 - 세션의 `system/init` 이벤트에서 `apiKeySource`를 읽고, orchestrator가 이를 Run의 Stage가 과금되는 곳과 맞춰 봅니다.
 - `maxMinutes`가 지나면 자식과 자식이 띄운 프로세스를 모두 죽이고, 실패를 `rate-limited`, `api-error`, `out-of-budget`, `timed-out`, `nonzero-exit`, `invalid-result`로 분류합니다. 성공한 세션은 앞의 셋 중 어느 것도 아니고, 셋은 실패한 세션에서 이렇게 읽습니다.
@@ -130,6 +132,7 @@ sequenceDiagram
 
 ### 작은 adapter들 {#smaller-adapters}
 
+- [`check-recorder.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/check-recorder.ts)는 코드 Stage의 recorder가 돌리는 recorder 프로그램이고, [`bin/record-checks.js`](https://github.com/jjongs2/ticket-runner/blob/main/bin/record-checks.js)가 띄웁니다. Check를 돌리고, 그것이 출력한 것을 그대로 넘기며, Check record는 종료 코드로 씁니다. 그래서 출력을 감추거나 도중에 읽기를 그만두는 pipe가 있어도 record는 달라지지 않습니다.
 - [`exec.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/exec.ts)는 시간 제한과 스트리밍 sink를 붙여 자식 프로세스를 띄웁니다. 명령이 스스로 124로 끝날 수도 있으니 `timedOut`을 따로 알려 줍니다.
 - [`process-tree.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/process-tree.ts)는 시간 한도에 걸린 명령을 하위 프로세스 전부, 그리고 이들이 리더인 프로세스 그룹과 함께 죽입니다. 먼저 SIGTERM을 보내고, 5초 뒤에도 남은 것은 SIGKILL로 끝냅니다. 명령 자신의 그룹만 죽여서는 부족합니다. Stage는 Run의 그룹을 같이 쓰고([ADR-0006](#adr-0006)), Claude Code는 Bash 명령마다 세션을 따로 만듭니다. 셸이 이미 끝난 백그라운드 프로세스는 부모를 따라가도 Stage에 닿지 않으므로, Stage의 session 표시를 가진 프로세스도 모두 함께 죽입니다.
 - [`repo-root.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/repo-root.ts)는 worktree 안에서 실행해도 main checkout을 찾습니다. 그래서 lock, `.worktrees/`, 로그가 clone마다 한 곳에 모입니다.
@@ -177,7 +180,8 @@ sequenceDiagram
 |---|---|
 | [`prompts.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/prompts.ts) | 각 Stage의 프롬프트. `/mattpocock-skills:<skill>`을 펼침 |
 | [`self-hosting.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/self-hosting.ts) | Target이 파이프라인 자신의 저장소인지. Stage가 checkout에 대해 무엇을 듣는지 정함 |
-| [`verdict.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/verdict.ts) | 판정 스키마와 통과 여부 |
+| [`verdict.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/verdict.ts) | `ci` 상태가 있거나 없는 판정 스키마와 통과 여부 |
+| [`check-record.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/check-record.ts) | Check record의 모양, recorder와 record가 놓이는 곳, Bash 상한, record가 인정되는 조건 |
 | [`title.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/title.ts) | pull request 제목: Stage의 답, 그다음 commit, 그다음 Ticket |
 | [`note-schema.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/note-schema.ts), [`notes.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/notes.ts) | Note: Stage가 적는 방식과 보내지는 곳 |
 | [`acceptance-criteria.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/acceptance-criteria.ts), [`criteria.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/criteria.ts) | 기준의 모양과 verify가 판정하는 번호 매긴 목록, merge 뒤 `met`인 것에 체크 |
@@ -286,6 +290,7 @@ Run과 `init`은 파이프라인 자신의 저장소에서 공개된 가장 높�
 - **이유**: CI를 두 번 치르지 않고도 CI가 판정한 그대로 merge됩니다. GitHub merge queue는 저장소 설정 하나를 Target 준비 상태의 일부로 만들었을 것입니다.
 - **비용**: 느린 CI나 conflict Stage 하나가 다른 모든 Lane의 Landing을 붙잡습니다.
 - **개정**: [사람이 직접 merge하는](./configuration.md#merge) Target은 CI가 초록인 Ticket을 Hand-off하고, merge 없이 Landing을 나옵니다. 사람이 merge할 때까지 Landing을 붙잡고 있으면 모든 Lane이 몇 시간씩 멈추기 때문입니다. 거기서는 Target이 merge 전에 branch를 최신 상태로 맞추도록 요구할 때만 CI가 판정한 그대로 merge됩니다. 나중에 파이프라인은 Ticket의 branch에서 Check를 돌리지 않게 되어, 흐름은 verify, rebase, pull request, CI, merge가 되었습니다. 코드 Stage가 이미 전체 테스트를 돌리고 Target의 CI가 같은 명령을 돌리기 때문이고, 그 대가로 CI가 없는 Target은 이제 아무것도 돌려 보지 않은 코드를 merge합니다.
+- **개정**: config가 Check를 하나라도 지정하면 코드 Stage마다 recorder를 줍니다. recorder는 모든 Check를 돌리고, [`checkTimeoutMinutes`](./configuration.md#checks)가 지나도 돌고 있는 Check를 죽이며, 출력을 무엇으로 pipe했든 각 종료 코드와 앞뒤의 tree를 담은 Check record를 남깁니다. 모든 Stage는 Check들의 제한 시간을 합친 것보다 큰 Bash 상한으로 돕니다. verify 전에, 파이프라인은 CI 대기와 같은 방식으로 pull request에서 workflow가 돌 수 있는지 판단합니다. 돌 수 있는 workflow가 없으면 verify에게 `ci` 상태를 주지 않고, record가 branch 끝에 대해 유효하면 그것을 넘깁니다. verify는 몇몇 명령이 통과하기만을 요구하는 criterion을 그 record로 판정하고, record에 없는 명령은 직접 돌립니다. 파이프라인이 Check를 직접 돌리지 않고 기록만 하는 것은 merge의 관문이 Target 주인의 몫이고 코드 Stage가 어차피 Check를 돌리기 때문이며, record는 verify가 전체 테스트를 한 번 더 돌리지 않게 해 줍니다. hook은 CLI 내부의 도구 결과에 기대야 하고, transcript는 pipe 뒤에 종료 코드를 감춥니다. criterion을 record에 맞춰 보는 것이 파이프라인이 아니라 verify인 까닭은 Check와 CI가 같은 명령을 돌린다는 보장이 없기 때문입니다. 남은 위험: record는 rebase 전의 tree를 다루고, Stage가 쓸 수 있는 곳에 있으므로, CI가 없는 Target은 여전히 아무것도 돌려 보지 않은 코드를 merge합니다.
 
 ### [ADR-0006: Stop is a signal, and Ctrl+C stays a kill](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0006-stop-is-a-signal-and-ctrl-c-is-a-kill.md) {#adr-0006}
 
