@@ -389,6 +389,26 @@ export const repeat: Repeat = (ms, tick) => {
 /** How often the live status is drawn again. */
 export const REDRAW_MS = 1000;
 
+/**
+ * Call `done` once, `ms` from now, unless the returned function is called
+ * first. The real one holds no process open, as {@link repeat} does not.
+ */
+export type Delay = (ms: number, done: () => void) => () => void;
+
+export const delay: Delay = (ms, done) => {
+  const handle = setTimeout(done, ms);
+  handle.unref();
+  return () => clearTimeout(handle);
+};
+
+/**
+ * How long a resize has to go without another before the live status is drawn
+ * again: twice the longest gap measured between the notices of one slow drag
+ * in VS Code's terminal, so a drag is redrawn once, at its end, rather than at
+ * each width it passes through.
+ */
+export const RESIZE_SETTLE_MS = 500;
+
 /** A variable's value as a whole number, where it is one. */
 function wholeNumber(value: string | undefined): number | undefined {
   return value !== undefined && /^\d+$/.test(value) ? Number(value) : undefined;
@@ -458,6 +478,8 @@ export function foldedRows(line: string, width: number): number {
 export interface LiveScreenOptions {
   /** How it is redrawn every second: the real clock, unless a test moves it. */
   every?: Repeat | undefined;
+  /** How it waits for a resize to settle: the real clock, unless a test moves it. */
+  after?: Delay | undefined;
   /**
    * Whether the terminal folds a line onto the rows below when it is narrowed
    * ({@link foldsOnResize}), so an erase counts the rows each line now takes.
@@ -467,9 +489,16 @@ export interface LiveScreenOptions {
 
 /**
  * The live status on a terminal: every line of the Run printed above it, the
- * status drawn again below them every second and each time the terminal
- * resizes, and, when the Run ends with its summary, the summary printed where
+ * status drawn again below them every second and once a resize of the terminal
+ * settles, and, when the Run ends with its summary, the summary printed where
  * it stood.
+ *
+ * A resize settles {@link RESIZE_SETTLE_MS} after its last notice. Until then
+ * the status is not redrawn: the terminal tells of a resize only once its
+ * screen has taken it, and may have moved on to another width before the
+ * redraw reaches it, so rows counted at any width but the last could erase the
+ * Run's lines above. A line printed, or the summary, before it settles erases
+ * one row per line, which can fall short but never erases too much.
  *
  * Each draw goes out in one write, the old status erased and the new one drawn
  * after whatever line goes above it, and leaves the cursor at the start of the
@@ -481,19 +510,23 @@ export class LiveScreen {
   private drawn: string[] = [];
   private stopTicking: (() => void) | undefined;
   private stopListening: (() => void) | undefined;
+  /** Stops the wait for a resize to settle, while the terminal has not settled. */
+  private stopSettling: (() => void) | undefined;
   /** Whether the summary has taken the status's place, after which it is never drawn again. */
   private ended = false;
   private readonly folds: boolean;
+  private readonly after: Delay;
 
   constructor(
     private readonly screen: Screen,
     private readonly status: LiveStatus,
     private readonly paint: Paint,
-    { every = repeat, folds = false }: LiveScreenOptions = {},
+    { every = repeat, after = delay, folds = false }: LiveScreenOptions = {},
   ) {
     this.folds = folds;
+    this.after = after;
     this.stopTicking = every(REDRAW_MS, () => this.redraw());
-    this.stopListening = screen.onResize?.(() => this.redraw());
+    this.stopListening = screen.onResize?.(() => this.resized());
   }
 
   /**
@@ -509,16 +542,21 @@ export class LiveScreen {
     this.screen.write(`${this.erase()}${line}\n${this.draw()}`);
   }
 
-  /** Draw the status again where it stands, unless the redraws have stopped. */
+  /**
+   * Draw the status again where it stands, unless the redraws have stopped or
+   * a resize has not settled.
+   */
   redraw(): void {
-    if (this.stopTicking === undefined) return;
+    if (this.stopTicking === undefined || this.stopSettling !== undefined) return;
     this.screen.write(`${this.erase()}${this.draw()}`);
   }
 
   /** Stop the redraws, and print `summary` where the status stood. */
   end(summary: string): void {
+    // Taken before the redraws stop, which ends the wait for a resize to settle.
+    const erase = this.erase();
     this.stop();
-    this.screen.write(`${this.erase()}${summary}\n`);
+    this.screen.write(`${erase}${summary}\n`);
     this.drawn = [];
     this.ended = true;
   }
@@ -529,19 +567,31 @@ export class LiveScreen {
     this.stopTicking = undefined;
     this.stopListening?.();
     this.stopListening = undefined;
+    this.stopSettling?.();
+    this.stopSettling = undefined;
+  }
+
+  /** The terminal resized: wait for it to settle again, from now, and redraw once it has. */
+  private resized(): void {
+    this.stopSettling?.();
+    this.stopSettling = this.after(RESIZE_SETTLE_MS, () => {
+      this.stopSettling = undefined;
+      this.redraw();
+    });
   }
 
   /**
    * Up to the status's first line, and everything from there down cleared. In
-   * a terminal that folds, that is as many rows as the lines last drawn take at
-   * its width now, which a narrowing makes more than the lines; in any other,
-   * or one that gives no width, one row per line.
+   * a terminal that folds and has settled, that is as many rows as the lines
+   * last drawn take at its width now, which a narrowing makes more than the
+   * lines; in any other, one that gives no width, or one whose resize has not
+   * settled, one row per line.
    */
   private erase(): string {
     if (this.drawn.length === 0) return "";
     const width = terminalWidth(this.screen.columns());
     const rows =
-      !this.folds || width === undefined
+      !this.folds || width === undefined || this.stopSettling !== undefined
         ? this.drawn.length
         : this.drawn.reduce((sum, line) => sum + foldedRows(line, width), 0);
     return `\r\x1b[${rows}A\x1b[J`;

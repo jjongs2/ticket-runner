@@ -6,8 +6,8 @@ Running · <busy>/<lanes> lanes · <duration>
   <point>  #<n>  <time> · <activity>
 
 Where standard output is a terminal, a Run draws this below its lines and
-redraws it every second and each time the terminal resizes, in the shape of
-the Run summary, so that the summary takes its place when the Run ends. Every
+redraws it every second and once a resize of the terminal settles, in the
+shape of the Run summary, so that the summary takes its place when the Run ends. Every
 line the Run prints is printed above it, in the same words it is printed in
 anywhere else. Where standard output is anything else, such as a log file or a
 pipe, nothing of it is printed. No setting or flag turns it off: redirecting
@@ -152,8 +152,25 @@ end of one, and at least one row a line. Where it cannot tell, or the terminal
 gives no width or a width of zero, it moves up one row per line: a terminal
 that cuts lines rather than folding them, such as xterm or the Linux console,
 would have the Run's lines above erased by a count of folded rows, and a Run
-in a terminal keeps no log of them. A resize redraws the live status at once
-rather than at the next second.
+in a terminal keeps no log of them.
+
+A resize is not redrawn at once. The terminal tells the Run of one (SIGWINCH)
+only once its screen has taken it, and the screen can move on to another width
+before the Run's output for that notice reaches it: VS Code's terminal, moved
+into a new window, sends two notices within a millisecond. Rows counted at a
+width narrower than the screen's would erase the Run's lines above, and at a
+wider one would leave stale rows. So from a resize notice until 500 ms pass
+with no further one, the live status is not redrawn: the redraw every second
+writes nothing, and a notice writes nothing. Once the resize settles, 500 ms
+after the last notice, the live status is redrawn once, its erase counting
+rows at the terminal's width then, as above. The last notice gives the
+screen's final width, and a terminal that folds lays its lines out by that
+width alone, whatever widths came between. 500 ms is twice the longest gap
+measured between the notices of one slow drag in VS Code's terminal, so a drag
+is redrawn once, at its end, rather than at each width it passes through. A
+line the Run prints, or the summary, before a resize has settled erases moving
+up one row per line last drawn, which can fall short but never erases too
+much; once settled, every erase counts rows as above.
 
 The Run tells a folding terminal by the environment variable it sets in the
 shell it starts, from this list only, each checked against the terminal's
@@ -183,13 +200,18 @@ tells nothing, and `TERM` is not read for this.
 
 The risks taken: a terminal that cuts lines, started from inside a listed one,
 inherits its variable and loses the Run's lines above on a narrowing; Konsole
-with its reflow setting turned off does the same; a redraw already on its way
-when the terminal resizes can still leave a stale piece once; a live status
-taller than the window leaves the rows scrolled off it; and a terminal off the
+with its reflow setting turned off does the same; a redraw or a Run line
+written while the terminal is being resized, before the Run hears of it, can
+leave stale rows; a resize the screen took before the settled redraw reached
+it, but whose notice came after, can still erase the Run's lines above when it
+widened what the one before narrowed; a live status taller than the window leaves the rows scrolled off it; and a terminal off the
 list, or one reached over ssh, which passes none of these variables, leaves
 stale rows on a narrowing. Since the rule is as wide as the terminal, any
 narrowing folds it: in a terminal off the list, a narrowing leaves a stale row
-even when every row of the live status is short.
+even when every row of the live status is short. The rows a narrowing pushes
+up into the scrollback stay there, leaving blank rows below the live status
+until the Run's lines fill them, as with Claude Code's classic renderer
+(anthropics/claude-code#84247).
 
 `─` is East Asian Ambiguous in width: a terminal set to draw such characters
 two columns wide draws the rule twice as wide as the terminal, which folds it
