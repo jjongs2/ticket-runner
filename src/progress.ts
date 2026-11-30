@@ -194,10 +194,7 @@ function duration(durationMs: number | undefined): string {
   return durationMs === undefined ? NO_ANSWER : durationWords(durationMs);
 }
 
-/**
- * A duration that is there, in the shape {@link duration} writes one, which
- * the live status's countdown to the next look at the Frontier shares.
- */
+/** A duration that is there, in the shape {@link duration} writes one. */
 export function durationWords(durationMs: number): string {
   const total = Math.max(0, Math.round(durationMs / 1000));
   const hours = Math.floor(total / 3600);

@@ -145,22 +145,22 @@ describe("the live status's shape", () => {
 });
 
 describe("the header", () => {
-  it("counts down to the next look while a Lane is free, never below 0s", () => {
+  it("counts down to the next look while a Lane is free, in whole minutes rounded up, never below 0m", () => {
     const { time, now } = clock();
     const status = new LiveStatus(2, now);
     status.took(4);
     status.nextLook(5 * MINUTE);
     time.now = 25 * SECOND;
 
-    expect(shown(status)[2]).toBe("Running · 1/2 lanes · 0m · nothing to take, next look in 4m");
+    expect(shown(status)[2]).toBe("Running · 1/2 lanes · 0m · nothing to take, next look in 5m");
 
     time.now = 4 * MINUTE + 30 * SECOND;
 
-    expect(shown(status)[2]).toBe("Running · 1/2 lanes · 4m · nothing to take, next look in 30s");
+    expect(shown(status)[2]).toBe("Running · 1/2 lanes · 4m · nothing to take, next look in 1m");
 
     time.now = 6 * MINUTE;
 
-    expect(shown(status)[2]).toBe("Running · 1/2 lanes · 6m · nothing to take, next look in 0s");
+    expect(shown(status)[2]).toBe("Running · 1/2 lanes · 6m · nothing to take, next look in 0m");
 
     status.nextLook(undefined);
 
@@ -205,16 +205,16 @@ describe("the header", () => {
 
 describe("the countdown to the next look", () => {
   it.each([
-    [0, "0s"],
-    [-SECOND, "0s"],
-    [999, "0s"],
-    [59 * SECOND + 999, "59s"],
+    [0, "0m"],
+    [-SECOND, "0m"],
+    [200, "1m"],
     [MINUTE, "1m"],
-    [4 * MINUTE + 35 * SECOND, "4m"],
-    [59 * MINUTE + 59 * SECOND, "59m"],
-    [HOUR, "1h 0m"],
-    [HOUR + 5 * MINUTE + 59 * SECOND, "1h 5m"],
-  ])("writes %i ms as %s: seconds below a minute, whole minutes cut down from one", (ms, written) => {
+    [MINUTE + SECOND, "2m"],
+    [4 * MINUTE + 35 * SECOND, "5m"],
+    [59 * MINUTE, "59m"],
+    [59 * MINUTE + 30 * SECOND, "1h 0m"],
+    [HOUR + 4 * MINUTE + SECOND, "1h 5m"],
+  ])("writes %i ms as %s: whole minutes rounded up, hours from an hour", (ms, written) => {
     expect(countdown(ms)).toBe(written);
   });
 });
@@ -327,7 +327,7 @@ describe("colour and links", () => {
     expect(busyLanes().lines(undefined, paint)).toEqual([
       "",
       dim("---"),
-      `${COUNTDOWN_HEAD}${dim("1h 4m")}`,
+      `${COUNTDOWN_HEAD}${dim("1h 5m")}`,
       `  implement  ${link(4)}  ${dim("    25s · Bash(npm test)")}`,
       `  ci         ${link(5)}  ${dim("    25s")}`,
       // The linked number keeps the link colour at full intensity inside the dim stretch.
@@ -371,7 +371,7 @@ describe("colour and links", () => {
       expect(busyLanes().lines(width, coloured).map(withoutColour)).toEqual(plain);
     }
     const plain = busyLanes().lines(undefined, uncoloured);
-    expect(plain[2]).toBe(`${COUNTDOWN_HEAD}1h 4m`);
+    expect(plain[2]).toBe(`${COUNTDOWN_HEAD}1h 5m`);
     expect(plain[3]).toBe(`  implement  ${withoutColour(link(4))}      25s · Bash(npm test)`);
   });
 });

@@ -252,7 +252,7 @@ Running · 4/5 lanes · 1h 12m · nothing to take, next look in 4m
   verify     #376      12s · TodoWrite
 ```
 
-머리 줄은 일하는 Lane의 수와 Run이 얼마나 돌았는지를 요약의 머리 줄과 같은 꼴로 적습니다. 빈 Lane이 있고 Run이 Frontier를 다시 볼 예정이면 `· nothing to take, next look in 4m`을 붙입니다. 1분 아래로는 `35s`처럼 초로, 1분부터는 머리 줄의 Run 시간처럼 분 단위로 버려서 `4m`이나 `1h 5m`으로 적습니다. Run이 더는 Ticket을 가져가지 않게 되면 그 대신 `· taking no more`를, Stop 때문이면 `· stop asked, taking no more`를 붙입니다. 줄마다 Ticket을 쥔 Lane 하나이고, 빈 Lane에는 줄이 없습니다. 진행 상황 코멘트가 부르는 이름으로 그 Lane이 있는 단계, 또는 다른 Lane의 Ticket이 [Landing](./ticket-to-merge.md#the-landing)을 떠나기를 기다리는 동안이면 `waiting`, 그다음 Ticket, 그 단계에 머문 시간, 그리고 ` · ` 뒤에 하고 있는 일이 옵니다.
+머리 줄은 일하는 Lane의 수와 Run이 얼마나 돌았는지를 요약의 머리 줄과 같은 꼴로 적습니다. 빈 Lane이 있고 Run이 Frontier를 다시 볼 예정이면 `· nothing to take, next look in 4m`을 붙입니다. 꼴은 머리 줄의 Run 시간과 같아 `4m`이나 `1h 5m`이지만, 분 단위로 올려서 적습니다. Run 시간은 이미 지난 시간이고 이것은 앞으로 남은 시간이라서, `in 2m`은 2분 안에 본다는 뜻이고, 1분 아래로는 Run이 볼 때까지 `1m`으로 적습니다. Run이 더는 Ticket을 가져가지 않게 되면 그 대신 `· taking no more`를, Stop 때문이면 `· stop asked, taking no more`를 붙입니다. 줄마다 Ticket을 쥔 Lane 하나이고, 빈 Lane에는 줄이 없습니다. 진행 상황 코멘트가 부르는 이름으로 그 Lane이 있는 단계, 또는 다른 Lane의 Ticket이 [Landing](./ticket-to-merge.md#the-landing)을 떠나기를 기다리는 동안이면 `waiting`, 그다음 Ticket, 그 단계에 머문 시간, 그리고 ` · ` 뒤에 하고 있는 일이 옵니다.
 
 | 단계 | 줄 끝에 오는 것 |
 |---|---|
