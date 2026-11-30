@@ -113,6 +113,25 @@ function recorderLine(recorder: CheckRecorder | undefined): string {
   return `\n- The recorder is \`${recorder.path}\`. Run it as it is, with no arguments, from any directory, and pass the Bash tool a \`timeout\` of ${recorder.bashTimeoutMs}. It runs every Check in order in this worktree, kills one still running after ${minutes(recorder.checkTimeoutMinutes)}, and records each exit code with the tree at \`HEAD\` and whether the worktree was clean, before the first Check and after the last. Piping its output, through \`tail\` or anything else, does not change what it records, and its own exit code is 0 only when every Check passed. When no workflow can run on the pull request, the verify Stage grades a criterion that asks for the Checks to pass on that record, provided your last commit came before it and the worktree was clean, rather than running them again; a run of the Checks made any other way leaves no record.`;
 }
 
+/**
+ * What implement writes into each review sub-agent's brief about the Checks,
+ * where the config names any; nothing where it names none.
+ *
+ * The line about running the Checks once reaches the Stage, which writes the
+ * sub-agents' briefs, and not the sub-agents. Left untold, the sub-agent
+ * checking the branch against the Ticket took a criterion asking for the
+ * Checks to pass as its own and ran the whole suite serially under its own
+ * timeout, killed with no result, for twenty minutes the other sub-agent
+ * finished in two; the recorder's run after the review's fixes ran it anyway.
+ * Narrower runs stay the sub-agent's call: they are how a review shows a
+ * defect.
+ */
+function reviewChecksLine(checks: readonly string[], recorder: CheckRecorder | undefined): string {
+  if (checks.length === 0) return "";
+  const through = recorder === undefined ? "" : ", through the pipeline's recorder";
+  return `\n- Write into the brief of each review sub-agent you spawn that the full Checks (${checkList(checks)}) run once after the review's fixes${through}, so a criterion that asks for them to pass is not the review's to check, and that the sub-agent runs neither one of those commands as it is written nor the test runner over every test; narrower runs, whole test files included, stay its call.`;
+}
+
 function minutes(count: number): string {
   return `${count} ${count === 1 ? "minute" : "minutes"}`;
 }
@@ -214,7 +233,7 @@ ${CODE_STAGE_LANGUAGE}
 - Pass the review this Ticket's URL, \`${issueUrl}\`, as the spec. It otherwise looks for the spec in the commit messages, which need not name the Ticket, and reviews with no spec without saying so.
 - Spawn its review sub-agents with \`run_in_background: false\` set explicitly, several in one message so they still run in parallel. Omitting \`run_in_background\` still runs them in the background, and you would then reach your answer before the review has come back.
 - Do not answer the schema until the review has returned and the fixes you take from it are committed. An answer you have already given does not stop you committing: the pipeline waits for this session to exit before it reads the branch.
-- A later answer replaces an earlier one, so if you answer again, repeat every Note you still stand by.${codeChecksLine(checks, true, recorder)}
+- A later answer replaces an earlier one, so if you answer again, repeat every Note you still stand by.${codeChecksLine(checks, true, recorder)}${reviewChecksLine(checks, recorder)}
 ${FINISH_GUIDANCE}
 - Do not spawn nested review agents beyond what the skill itself does.
 - Do not push, do not open pull requests and do not close the issue; the pipeline does all three, and names the branch before its first push.
@@ -334,7 +353,7 @@ const verifyInstructions = (checks: readonly string[], ci: CiJudgement) => `You 
 
 - The pipeline lists the Ticket's Acceptance Criteria below, numbered, each with the indented lines under its checkbox. Read the Ticket for their context, and grade the criteria as listed: answer each by its number, every listed number once and no other.
 - Work in the checked-out branch, which already contains the implementation.
-- Attempt to falsify every criterion: run the code, run the tests that bear on it, and write throwaway tests where that is the only way to tell.${verifyChecksLine(checks, ci)}
+- Attempt to falsify every criterion: ${falsifyLine(ci)}${verifyChecksLine(checks, ci)}${recordedTestsLine(ci)}
 - ${ci.workflowsCanRun ? CI_CRITERION_LINE : noWorkflowLines(checks, ci.record !== undefined)}
 - Judge the code as it is. Do not fix anything, and never commit, stage or push. Scratch files are fine; the pipeline discards them.
 - Mark a criterion \`unverifiable\` only when no evidence can be gathered, never as a substitute for looking.
@@ -350,7 +369,40 @@ function verifyChecksLine(checks: readonly string[], ci: CiJudgement): string {
   const beyond = ci.workflowsCanRun
     ? ""
     : ", beyond what a criterion that asks for nothing but some commands to pass needs, as below";
-  return `\n- The pipeline does not run its Checks (${checkList(checks)}), and the Stage before you was told to run them once. Do not run them to grade the branch${beyond}: spend your turns on targeted tests and probes.`;
+  const spend = recorded(ci) ? "throwaway tests and probes" : "targeted tests and probes";
+  return `\n- The pipeline does not run its Checks (${checkList(checks)}), and the Stage before you was told to run them once. Do not run them to grade the branch${beyond}: spend your turns on ${spend}.`;
+}
+
+/** Whether verify is given a valid Check record, which only a pull request no workflow can run on brings. */
+function recorded(ci: CiJudgement): boolean {
+  return !ci.workflowsCanRun && ci.record !== undefined;
+}
+
+/**
+ * How verify is told to falsify a criterion: with the tests that bear on it,
+ * save those a valid Check record already shows passing on the tree it grades,
+ * which it reads rather than runs, for the reason {@link recordedTestsLine}
+ * gives.
+ */
+function falsifyLine(ci: CiJudgement): string {
+  return recorded(ci)
+    ? "run the code, read the tests that bear on it, run those the recorded Checks do not run, and write throwaway tests and probes where that is the only way to tell."
+    : "run the code, run the tests that bear on it, and write throwaway tests where that is the only way to tell.";
+}
+
+/**
+ * What a valid Check record leaves verify to run: no test the recorded Checks
+ * run, whatever criterion it would be run for, since the record already shows
+ * every one of them passing on this tree, and a valid record is one where
+ * every Check passed. Told only not to run the Checks, and to spend its turns
+ * on targeted tests, verify still ran whole test files the Checks had run,
+ * serially, for half a Stage's wall clock, and cited them beside the record. A
+ * test the Checks leave out shows something the record does not, so it may
+ * run that.
+ */
+function recordedTestsLine(ci: CiJudgement): string {
+  if (!recorded(ci)) return "";
+  return "\n- Every test the recorded Checks run passed on the tree you are grading, as the Check record below shows, so running such a test unchanged, for any criterion, shows nothing the record does not. Read what those tests assert, and run throwaway tests and probes instead. A test you cannot tell the recorded Checks run, such as one in a suite they leave out, you may run.";
 }
 
 /**
