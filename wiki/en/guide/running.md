@@ -147,13 +147,11 @@ One Run at a time per Target, whichever Host it is on. [The Run lock](./stopping
 
 ## The summary
 
-When a Run ends it prints `---` between blank lines, which sets the summary apart from the lines above it, then one row per Ticket, in the order the Tickets ended, then one line saying why it stopped:
+When a Run ends it prints a blank line, which sets the summary apart from the lines above it, then a rule, the header and one row per Ticket, in the order the Tickets ended, with no blank line among them, then a blank line and one line saying why it stopped:
 
 ```text
 ---
-
 ticket-runner 0.5.2 run 2026-09-17T09-00-00-000 · 1h 24m · subscription
-
   merged   #4 Planning guards (PR #12)
   noted    #8 comment · from #4 implement · the CLI help drifts
   handed   #5 Fix Stage with a single retry · verify · 1 unmet
@@ -164,6 +162,8 @@ Frontier blocked.
 ```
 
 The header says how long the Run ran, in whole minutes cut down rather than rounded: `1h 24m` from an hour, `24m` below it. It ends with what the Stages were billed to: `subscription`, or `API key` on an `--api-key` Run. An `--api-key` Run follows it with its spend, `API key · $12.34`: what that key was billed for the Stages that ran on it, as the CLI prices them, which can differ from the Console's. It ends `+`, `$12.34+`, when a Stage stopped before reporting all of its figure, so the Run spent at least that much. A subscription Run shows no amount, and adds `extra usage` when a Stage ran on the plan's extra usage. A Run that took nothing prints `  nothing to do` in place of the rows.
+
+In a terminal the rule is `─` drawn across the terminal's width, as Claude Code draws its own, where a log file or a pipe has `---`, the line an Operator's watch finds the summary by. That and the links and colour are the only differences between what a terminal shows and what a log holds.
 
 | Row | Meaning |
 |---|---|
@@ -219,7 +219,7 @@ In a terminal, each `#4` and `PR #12` on these lines and in the summary is a lin
 | red | act on this Ticket now | `handed off at`, `failed outside the hand-off path`, `has a state file this version cannot use`, the summary's `handed` |
 | green | nothing: it merged | `merged ·`, the summary's `merged` |
 | default | read it | every other line: the Stage lines such as `implemented ·` and `verified ·`, `released at`, `stopped the run`, `skipped`, the summary's header, its other rows and its last line |
-| dim | skip it: the Run's own bookkeeping | the first line, `claimed`, `resumed from`, `taken from the top`, `keeps agent/`, `noted on`, `---`, the summary's `noted` rows |
+| dim | skip it: the Run's own bookkeeping | the first line, `claimed`, `resumed from`, `taken from the top`, `keeps agent/`, `noted on`, the summary's rule and its `noted` rows |
 
 A summary row colours its verb alone, so the titles stay plain, and every linked number is bright blue, in a dim line too. Set `NO_COLOR` to anything to turn colour off and keep the links. A log file or a pipe gets the same text with no links and no colour, and standard error is never coloured.
 
@@ -241,20 +241,18 @@ The command line and the prompt are written before the Stage starts and output a
 
 ### The live status
 
-In a terminal, the Run draws a live status below its lines and redraws it every second. It has the summary's shape, and the summary takes its place when the Run ends:
+In a terminal, the Run draws a live status below its lines and redraws it every second and each time the terminal resizes. It has the summary's shape, a blank line then the rule, the header and the rows with no blank line among them, and the summary takes its place when the Run ends:
 
 ```text
 ---
-
-Running · 4/5 lanes · 1h 12m · nothing to take, next look in 4m 35s
-
+Running · 4/5 lanes · 1h 12m · nothing to take, next look in 4m
   implement  #368  12m 03s · Bash(npm test)
   ci         #371   2m 10s
   waiting    #372      40s · for #371 to land
   verify     #376      12s · TodoWrite
 ```
 
-The header counts the busy Lanes and says how long the Run has run, written as the summary's header writes it. While a Lane is free and the Run will look at the Frontier again, it adds `· nothing to take, next look in 4m 35s`. Once the Run takes no more Tickets it adds `· taking no more` instead, or `· stop asked, taking no more` after a Stop. Each row is a Lane holding a Ticket, and a free Lane has none: the point it is at, as the progress comment names it, or `waiting` while it waits for another Lane's Ticket to leave the [Landing](./ticket-to-merge.md#the-landing), then the Ticket, how long it has been at that point, and, after a ` · `, what it is doing:
+The header counts the busy Lanes and says how long the Run has run, written as the summary's header writes it. While a Lane is free and the Run will look at the Frontier again, it adds `· nothing to take, next look in 4m`: seconds below a minute, such as `35s`, and from a minute whole minutes cut down, as the header's duration is written, such as `4m` or `1h 5m`. Once the Run takes no more Tickets it adds `· taking no more` instead, or `· stop asked, taking no more` after a Stop. Each row is a Lane holding a Ticket, and a free Lane has none: the point it is at, as the progress comment names it, or `waiting` while it waits for another Lane's Ticket to leave the [Landing](./ticket-to-merge.md#the-landing), then the Ticket, how long it has been at that point, and, after a ` · `, what it is doing:
 
 | Point | What the row ends with |
 |---|---|
@@ -264,9 +262,27 @@ The header counts the busy Lanes and says how long the Run has run, written as t
 
 The columns keep their width for the whole Run, and a line wider than the terminal is cut at its end with `…`, with no `)` when the cut falls inside a call's parentheses.
 
-Where colour is on, a row's time, its ` · ` and what it is doing are dim, and in the header only the countdown's time, `4m 35s`. A clock draws the eye by changing, and what a Stage is doing is there to skim rather than to act on, so neither needs the brightness. The header's duration changes once a minute and stays the terminal's default, as the summary's header does, and so does the point. The `---` is dim and the numbers, the Ticket's included, are links in bright blue, as on the Run's lines, inside a dim stretch too; nothing else in it is coloured. The dim is the one the Run's lines use, which follows your terminal's theme. With `NO_COLOR` set, the ` · ` still keeps the time and what the Lane is doing apart.
+Where colour is on, a row's time, its ` · ` and what it is doing are dim, and in the header only the countdown's time, `4m`. A clock draws the eye by changing, and what a Stage is doing is there to skim rather than to act on, so neither needs the brightness. The header's duration changes once a minute and stays the terminal's default, as the summary's header does, and so does the point. The rule is dim and the numbers, the Ticket's included, are links in bright blue, as on the Run's lines, inside a dim stretch too; nothing else in it is coloured. The dim is the one the Run's lines use, which follows your terminal's theme. With `NO_COLOR` set, the ` · ` still keeps the time and what the Lane is doing apart.
 
-It costs no call to GitHub and writes no file. A Run killed with Ctrl+C (SIGINT) or SIGKILL, or one that ends in an error, leaves the last live status on screen, which shows where each Ticket was. A log file or a pipe gets none of it, which is also how to turn it off. A line on stderr, or a terminal resized between redraws, can leave stale rows behind.
+It costs no call to GitHub and writes no file. A Run killed with Ctrl+C (SIGINT) or SIGKILL, or one that ends in an error, leaves the last live status on screen, which shows where each Ticket was. A log file or a pipe gets none of it, which is also how to turn it off. The rule is `─` across the terminal, as in the summary, and `---` in a terminal that gives no width.
+
+Narrow the terminal and most terminals fold each line wider than the new width onto two rows or more, the rule always among them. Where the Run can tell your terminal does that, each redraw moves up as many rows as its last lines now take, so the old live status is erased whole, and a resize redraws at once. It tells by the variable the terminal sets in the shell it starts:
+
+| Terminal | Told by |
+|---|---|
+| tmux | `TMUX` |
+| GNU screen | `STY` |
+| VS Code | `TERM_PROGRAM=vscode`, except where the Run runs on Windows, where VS Code's terminal folds only on some builds |
+| Windows Terminal | `WT_SESSION`, which it passes into WSL |
+| iTerm2 | `TERM_PROGRAM=iTerm.app` |
+| WezTerm | `TERM_PROGRAM=WezTerm` |
+| Ghostty | `TERM_PROGRAM=ghostty` |
+| GNOME Terminal and other VTE terminals | `VTE_VERSION` of 3600 or more |
+| kitty | `KITTY_WINDOW_ID` |
+| Alacritty | `ALACRITTY_WINDOW_ID` |
+| Konsole | `KONSOLE_VERSION` of 210400 or more |
+
+Anywhere else, a variable set but empty included, it moves up one row per line: a terminal that cuts lines rather than folding them, such as xterm or the Linux console, would otherwise lose the Run's lines above, which a Run in a terminal keeps no log of. The risks this leaves: a terminal that cuts lines, started from inside a listed one, inherits its variable and loses the Run's lines above on a narrowing, and so does Konsole with its reflow setting off; a redraw already on its way when the terminal resizes can leave a stale piece once; a live status taller than the window leaves the rows scrolled off it; and a terminal off the list, macOS Terminal and Warp among them, or one reached over ssh, which passes none of these variables, leaves stale rows on every narrowing, since the rule always folds. A terminal set to draw East Asian Ambiguous characters two columns wide draws the rule twice as wide as itself and leaves a stale row every second, as Claude Code does in that setting. A line on stderr can leave stale rows behind too.
 
 ## From the Claude app
 

@@ -15,9 +15,9 @@
 
 import { isAbsolute, relative } from "node:path";
 import type { ToolCall } from "./ports/agent-runner.js";
-import { type ProgressPoint, durationWords } from "./progress.js";
-import { SUMMARY_RULE, columns, runDuration } from "./templates.js";
-import { type Colour, PLAIN, type Paint } from "./terminal-colour.js";
+import type { ProgressPoint } from "./progress.js";
+import { characterColumns, columns, rule, runDuration } from "./templates.js";
+import { type Colour, PLAIN, type Paint, withoutColour } from "./terminal-colour.js";
 
 /**
  * The point a Lane is at: the progress comment's, or `waiting` while its
@@ -147,11 +147,13 @@ export class LiveStatus implements LiveReport {
   }
 
   /**
-   * The live status as it is drawn now: a blank line, the `---`, a blank line,
-   * the header, a blank line and one row per Lane holding a Ticket, each line
-   * cut to `width` where it is wider, and handed through `paint`.
+   * The live status as it is drawn now: a blank line, then the rule, the header
+   * and one row per Lane holding a Ticket as one block, each line cut to
+   * `width` where it is wider, and handed through `paint`. The rule is drawn
+   * across `width`, and is `---` where there is no width of a column or more.
    */
   lines(width: number | undefined, paint: Paint = PLAIN): string[] {
+    const usable = terminalWidth(width);
     const now = this.now();
     const held = this.lanes.filter((lane) => lane !== undefined);
     for (const { ticket } of held) {
@@ -159,11 +161,9 @@ export class LiveStatus implements LiveReport {
     }
     return [
       "",
-      paint(SUMMARY_RULE, "dim"),
-      "",
-      fitted(this.header(held.length, now), width, paint),
-      "",
-      ...held.map((lane) => fitted(this.row(lane, now), width, paint)),
+      paint(rule(usable), "dim"),
+      fitted(this.header(held.length, now), usable, paint),
+      ...held.map((lane) => fitted(this.row(lane, now), usable, paint)),
     ];
   }
 
@@ -180,7 +180,7 @@ export class LiveStatus implements LiveReport {
     if (this.nextLookAt !== undefined && busy < lanes) {
       return [
         { text: `${head} · nothing to take, next look in ` },
-        { text: durationWords(Math.max(0, this.nextLookAt - now)), colour: "dim" },
+        { text: countdown(this.nextLookAt - now), colour: "dim" },
       ];
     }
     return [{ text: head }];
@@ -210,6 +210,24 @@ export class LiveStatus implements LiveReport {
 /** What a Lane at `waiting` is doing: waiting for the Ticket in the Landing to land. */
 function landingWait(holder: number | undefined): string {
   return holder === undefined ? "" : `for #${holder} to land`;
+}
+
+/**
+ * How long until the next look at the Frontier: `<s>s` below a minute, and
+ * from a minute as the header's duration is written, in whole minutes cut
+ * down, since the seconds change every redraw and no decision. Never below `0s`.
+ */
+export function countdown(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  return seconds < 60 ? `${seconds}s` : runDuration(ms);
+}
+
+/**
+ * A terminal's width as a whole number of columns, or nothing where it gives
+ * none or fewer than one, which is drawn as though there were no terminal width.
+ */
+function terminalWidth(width: number | undefined): number | undefined {
+  return width !== undefined && width >= 1 ? Math.floor(width) : undefined;
 }
 
 /**
@@ -356,6 +374,11 @@ export interface Screen {
   write(text: string): void;
   /** How many columns wide the terminal is now, where it says. */
   columns(): number | undefined;
+  /**
+   * Call `resized` each time the terminal changes size, until the returned
+   * function is called. A screen that cannot say is redrawn every second only.
+   */
+  onResize?(resized: () => void): () => void;
 }
 
 /**
@@ -374,10 +397,87 @@ export const repeat: Repeat = (ms, tick) => {
 /** How often the live status is drawn again. */
 export const REDRAW_MS = 1000;
 
+/** A variable's value as a whole number, where it is one. */
+function wholeNumber(value: string | undefined): number | undefined {
+  return value !== undefined && /^\d+$/.test(value) ? Number(value) : undefined;
+}
+
+/** Whether `value` is set to something, which an empty value is not. */
+function set(value: string | undefined): boolean {
+  return value !== undefined && value !== "";
+}
+
+/** The `TERM_PROGRAM` of the terminals that fold, on every platform they run on. */
+const FOLDING_PROGRAMS = new Set(["iTerm.app", "WezTerm", "ghostty"]);
+
+/**
+ * Whether the environment names a terminal that folds its lines onto the rows
+ * below when it is narrowed, by the variable that terminal sets in the shell
+ * it starts. Only the terminals each checked to fold are named; any other, one
+ * reached over ssh included, is taken to cut its lines instead, as xterm and
+ * the Linux console do, where counting folded rows would erase the Run's lines
+ * above. `TERM` says nothing of this, and is not read.
+ */
+export function foldsOnResize(
+  env: Record<string, string | undefined>,
+  platform: NodeJS.Platform,
+): boolean {
+  const program = env["TERM_PROGRAM"];
+  return (
+    set(env["TMUX"]) ||
+    set(env["STY"]) ||
+    // VS Code's terminal folds on only some Windows builds.
+    (program === "vscode" && platform !== "win32") ||
+    set(env["WT_SESSION"]) ||
+    (program !== undefined && FOLDING_PROGRAMS.has(program)) ||
+    // VTE 0.36 began folding.
+    (wholeNumber(env["VTE_VERSION"]) ?? 0) >= 3600 ||
+    set(env["KITTY_WINDOW_ID"]) ||
+    set(env["ALACRITTY_WINDOW_ID"]) ||
+    // Konsole 21.04 began folding by default.
+    (wholeNumber(env["KONSOLE_VERSION"]) ?? 0) >= 210400
+  );
+}
+
+/** An OSC 8 link's opening or closing half, which takes no column. */
+const LINK_HALF = /\x1b\]8;;[^\x1b]*\x1b\\/g;
+
+/**
+ * How many rows `line` takes in a terminal `width` columns wide that folds it:
+ * its text without its colour and link codes laid out a character at a time,
+ * a wide character taking two columns and starting the next row where it does
+ * not fit at the end of one, and at least one row.
+ */
+export function foldedRows(line: string, width: number): number {
+  let rows = 1;
+  let column = 0;
+  for (const character of withoutColour(line).replace(LINK_HALF, "")) {
+    const taken = characterColumns(character);
+    if (column > 0 && column + taken > width) {
+      rows += 1;
+      column = 0;
+    }
+    column += taken;
+  }
+  return rows;
+}
+
+/** How the live status is redrawn, and how the terminal it is drawn on behaves. */
+export interface LiveScreenOptions {
+  /** How it is redrawn every second: the real clock, unless a test moves it. */
+  every?: Repeat | undefined;
+  /**
+   * Whether the terminal folds a line onto the rows below when it is narrowed
+   * ({@link foldsOnResize}), so an erase counts the rows each line now takes.
+   */
+  folds?: boolean | undefined;
+}
+
 /**
  * The live status on a terminal: every line of the Run printed above it, the
- * status drawn again below them every second, and, when the Run ends with its
- * summary, the summary printed where it stood.
+ * status drawn again below them every second and each time the terminal
+ * resizes, and, when the Run ends with its summary, the summary printed where
+ * it stood.
  *
  * Each draw goes out in one write, the old status erased and the new one drawn
  * after whatever line goes above it, and leaves the cursor at the start of the
@@ -385,19 +485,23 @@ export const REDRAW_MS = 1000;
  * the shell's prompt below its last row.
  */
 export class LiveScreen {
-  /** How many lines the status took when it was last drawn. */
-  private drawn = 0;
+  /** The lines the status took when it was last drawn, as they were written. */
+  private drawn: string[] = [];
   private stopTicking: (() => void) | undefined;
+  private stopListening: (() => void) | undefined;
   /** Whether the summary has taken the status's place, after which it is never drawn again. */
   private ended = false;
+  private readonly folds: boolean;
 
   constructor(
     private readonly screen: Screen,
     private readonly status: LiveStatus,
     private readonly paint: Paint,
-    every: Repeat = repeat,
+    { every = repeat, folds = false }: LiveScreenOptions = {},
   ) {
+    this.folds = folds;
     this.stopTicking = every(REDRAW_MS, () => this.redraw());
+    this.stopListening = screen.onResize?.(() => this.redraw());
   }
 
   /**
@@ -423,7 +527,7 @@ export class LiveScreen {
   end(summary: string): void {
     this.stop();
     this.screen.write(`${this.erase()}${summary}\n`);
-    this.drawn = 0;
+    this.drawn = [];
     this.ended = true;
   }
 
@@ -431,16 +535,28 @@ export class LiveScreen {
   stop(): void {
     this.stopTicking?.();
     this.stopTicking = undefined;
+    this.stopListening?.();
+    this.stopListening = undefined;
   }
 
-  /** Up to the status's first line, and everything from there down cleared. */
+  /**
+   * Up to the status's first line, and everything from there down cleared. In
+   * a terminal that folds, that is as many rows as the lines last drawn take at
+   * its width now, which a narrowing makes more than the lines; in any other,
+   * or one that gives no width, one row per line.
+   */
   private erase(): string {
-    return this.drawn === 0 ? "" : `\r\x1b[${this.drawn}A\x1b[J`;
+    if (this.drawn.length === 0) return "";
+    const width = terminalWidth(this.screen.columns());
+    const rows =
+      !this.folds || width === undefined
+        ? this.drawn.length
+        : this.drawn.reduce((sum, line) => sum + foldedRows(line, width), 0);
+    return `\r\x1b[${rows}A\x1b[J`;
   }
 
   private draw(): string {
-    const lines = this.status.lines(this.screen.columns(), this.paint);
-    this.drawn = lines.length;
-    return `${lines.join("\n")}\n`;
+    this.drawn = this.status.lines(this.screen.columns(), this.paint);
+    return `${this.drawn.join("\n")}\n`;
   }
 }

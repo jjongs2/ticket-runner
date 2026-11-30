@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { LiveScreen, LiveStatus, type Screen, describeToolCall, laneTime } from "./live-status.js";
+import {
+  LiveScreen,
+  LiveStatus,
+  type Screen,
+  countdown,
+  describeToolCall,
+  foldedRows,
+  foldsOnResize,
+  laneTime,
+} from "./live-status.js";
 import { terminalPaint, withoutColour } from "./terminal-colour.js";
 
 const SECOND = 1000;
@@ -18,7 +27,7 @@ function shown(status: LiveStatus, width?: number): string[] {
 }
 
 describe("the live status's shape", () => {
-  it("draws the example: a blank line, the rule, the header and one row per busy Lane", () => {
+  it("draws the example: a blank line, then the rule, the header and one row per busy Lane with no blank line among them", () => {
     const { time, now } = clock();
     const status = new LiveStatus(4, now);
     for (const ticket of [368, 371, 372, 375]) status.took(ticket);
@@ -37,9 +46,7 @@ describe("the live status's shape", () => {
     expect(shown(status)).toEqual([
       "",
       "---",
-      "",
       "Running · 4/4 lanes · 1h 12m",
-      "",
       "  implement  #368  12m 03s · Bash(npm test)",
       "  ci         #371   2m 10s",
       "  waiting    #372      40s · for #371 to land",
@@ -50,7 +57,7 @@ describe("the live status's shape", () => {
   it("says lane for a Run of one, and draws no row for a free Lane", () => {
     const status = new LiveStatus(1, () => 0);
 
-    expect(shown(status)).toEqual(["", "---", "", "Running · 0/1 lane · 0m", ""]);
+    expect(shown(status)).toEqual(["", "---", "Running · 0/1 lane · 0m"]);
   });
 
   it("keeps a Ticket's row where it was while the Lanes around it come and go", () => {
@@ -60,12 +67,12 @@ describe("the live status's shape", () => {
     status.took(6);
     status.ended(5);
 
-    expect(shown(status).slice(5).map((row) => row.slice(13, 15))).toEqual(["#4", "#6"]);
+    expect(shown(status).slice(3).map((row) => row.slice(13, 15))).toEqual(["#4", "#6"]);
 
     // The free Lane takes the next Ticket, and its row goes where that Lane's was.
     status.took(7);
 
-    expect(shown(status).slice(5).map((row) => row.slice(13, 15))).toEqual(["#4", "#7", "#6"]);
+    expect(shown(status).slice(3).map((row) => row.slice(13, 15))).toEqual(["#4", "#7", "#6"]);
   });
 
   it("starts a Lane at setup, and its clock again only where its point changes", () => {
@@ -75,12 +82,12 @@ describe("the live status's shape", () => {
     time.now = 30 * SECOND;
     status.at(4, "setup");
 
-    expect(shown(status)[5]).toBe("  setup      #4      30s");
+    expect(shown(status)[3]).toBe("  setup      #4      30s");
 
     status.at(4, "verify");
     time.now = 40 * SECOND;
 
-    expect(shown(status)[5]).toBe("  verify     #4      10s");
+    expect(shown(status)[3]).toBe("  verify     #4      10s");
   });
 
   it("shows what a Stage is doing until its next call, and nothing once it has ended", () => {
@@ -88,16 +95,16 @@ describe("the live status's shape", () => {
     status.took(4);
     status.at(4, "implement");
 
-    expect(shown(status)[5]).toBe("  implement  #4       0s");
+    expect(shown(status)[3]).toBe("  implement  #4       0s");
 
     status.doing(4, "Read(src/run.ts)");
     status.doing(4, "Bash(npm test)");
 
-    expect(shown(status)[5]).toBe("  implement  #4       0s · Bash(npm test)");
+    expect(shown(status)[3]).toBe("  implement  #4       0s · Bash(npm test)");
 
     status.doing(4, undefined);
 
-    expect(shown(status)[5]).toBe("  implement  #4       0s");
+    expect(shown(status)[3]).toBe("  implement  #4       0s");
   });
 
   it("forgets what a Stage was doing once the Lane moves on", () => {
@@ -107,7 +114,7 @@ describe("the live status's shape", () => {
     status.doing(4, "Bash(npm test)");
     status.at(4, "rebase");
 
-    expect(shown(status)[5]).toBe("  rebase     #4       0s");
+    expect(shown(status)[3]).toBe("  rebase     #4       0s");
   });
 
   it("names the Ticket in the Landing as it is at each redraw", () => {
@@ -116,11 +123,11 @@ describe("the live status's shape", () => {
     status.took(4);
     status.waiting(4, () => holder);
 
-    expect(shown(status)[5]).toBe("  waiting    #4       0s · for #5 to land");
+    expect(shown(status)[3]).toBe("  waiting    #4       0s · for #5 to land");
 
     holder = 6;
 
-    expect(shown(status)[5]).toBe("  waiting    #4       0s · for #6 to land");
+    expect(shown(status)[3]).toBe("  waiting    #4       0s · for #6 to land");
   });
 
   it("ignores what it is told about a Ticket no Lane holds", () => {
@@ -130,7 +137,7 @@ describe("the live status's shape", () => {
     status.waiting(4, () => 5);
     status.ended(4);
 
-    expect(shown(status)).toEqual(["", "---", "", "Running · 0/1 lane · 0m", ""]);
+    expect(shown(status)).toEqual(["", "---", "Running · 0/1 lane · 0m"]);
   });
 });
 
@@ -142,15 +149,19 @@ describe("the header", () => {
     status.nextLook(5 * MINUTE);
     time.now = 25 * SECOND;
 
-    expect(shown(status)[3]).toBe("Running · 1/2 lanes · 0m · nothing to take, next look in 4m 35s");
+    expect(shown(status)[2]).toBe("Running · 1/2 lanes · 0m · nothing to take, next look in 4m");
+
+    time.now = 4 * MINUTE + 30 * SECOND;
+
+    expect(shown(status)[2]).toBe("Running · 1/2 lanes · 4m · nothing to take, next look in 30s");
 
     time.now = 6 * MINUTE;
 
-    expect(shown(status)[3]).toBe("Running · 1/2 lanes · 6m · nothing to take, next look in 0s");
+    expect(shown(status)[2]).toBe("Running · 1/2 lanes · 6m · nothing to take, next look in 0s");
 
     status.nextLook(undefined);
 
-    expect(shown(status)[3]).toBe("Running · 1/2 lanes · 6m");
+    expect(shown(status)[2]).toBe("Running · 1/2 lanes · 6m");
   });
 
   it("says nothing of a look while every Lane is busy", () => {
@@ -158,7 +169,7 @@ describe("the header", () => {
     status.took(4);
     status.nextLook(5 * MINUTE);
 
-    expect(shown(status)[3]).toBe("Running · 1/1 lane · 0m");
+    expect(shown(status)[2]).toBe("Running · 1/1 lane · 0m");
   });
 
   it("says the Run takes no more, and that a Stop is why where it is, in place of the look", () => {
@@ -168,12 +179,12 @@ describe("the header", () => {
     // A Stop after a Release asked for what was already happening.
     released.takingNoMore(true);
 
-    expect(shown(released)[3]).toBe("Running · 0/2 lanes · 0m · taking no more");
+    expect(shown(released)[2]).toBe("Running · 0/2 lanes · 0m · taking no more");
 
     const stopped = new LiveStatus(2, () => 0);
     stopped.takingNoMore(true);
 
-    expect(shown(stopped)[3]).toBe("Running · 0/2 lanes · 0m · stop asked, taking no more");
+    expect(shown(stopped)[2]).toBe("Running · 0/2 lanes · 0m · stop asked, taking no more");
   });
 
   it("writes how long the Run has run in whole minutes cut down, hours from an hour", () => {
@@ -181,11 +192,27 @@ describe("the header", () => {
     const status = new LiveStatus(1, now);
     time.now = 59 * MINUTE + 59 * SECOND;
 
-    expect(shown(status)[3]).toBe("Running · 0/1 lane · 59m");
+    expect(shown(status)[2]).toBe("Running · 0/1 lane · 59m");
 
     time.now = 84 * MINUTE + 59 * SECOND;
 
-    expect(shown(status)[3]).toBe("Running · 0/1 lane · 1h 24m");
+    expect(shown(status)[2]).toBe("Running · 0/1 lane · 1h 24m");
+  });
+});
+
+describe("the countdown to the next look", () => {
+  it.each([
+    [0, "0s"],
+    [-SECOND, "0s"],
+    [999, "0s"],
+    [59 * SECOND + 999, "59s"],
+    [MINUTE, "1m"],
+    [4 * MINUTE + 35 * SECOND, "4m"],
+    [59 * MINUTE + 59 * SECOND, "59m"],
+    [HOUR, "1h 0m"],
+    [HOUR + 5 * MINUTE + 59 * SECOND, "1h 5m"],
+  ])("writes %i ms as %s: seconds below a minute, whole minutes cut down from one", (ms, written) => {
+    expect(countdown(ms)).toBe(written);
   });
 });
 
@@ -207,11 +234,11 @@ describe("a Lane's time", () => {
     status.took(4);
     time.now = 12 * MINUTE + 3 * SECOND;
 
-    expect(shown(status)[5]).toBe("  setup      #4  12m 03s");
+    expect(shown(status)[3]).toBe("  setup      #4  12m 03s");
 
     time.now = 40 * SECOND;
 
-    expect(shown(status)[5]).toBe("  setup      #4      40s");
+    expect(shown(status)[3]).toBe("  setup      #4      40s");
   });
 });
 
@@ -220,18 +247,18 @@ describe("the columns", () => {
     const status = new LiveStatus(2, () => 0);
     status.took(9);
 
-    expect(shown(status)[5]).toBe("  setup      #9       0s");
+    expect(shown(status)[3]).toBe("  setup      #9       0s");
 
     status.took(1234);
 
-    expect(shown(status).slice(5)).toEqual([
+    expect(shown(status).slice(3)).toEqual([
       "  setup      #9          0s",
       "  setup      #1234       0s",
     ]);
 
     status.ended(1234);
 
-    expect(shown(status)[5]).toBe("  setup      #9          0s");
+    expect(shown(status)[3]).toBe("  setup      #9          0s");
   });
 
   it("cut a line wider than the terminal at its end with an ellipsis", () => {
@@ -242,10 +269,10 @@ describe("the columns", () => {
 
     const rows = shown(status, 30);
 
-    expect(rows[5]).toBe("  implement  #4       0s · Ba…");
-    expect(rows[3]).toBe("Running · 1/1 lane · 0m");
+    expect(rows[3]).toBe("  implement  #4       0s · Ba…");
+    expect(rows[2]).toBe("Running · 1/1 lane · 0m");
     // As wide as the terminal and no wider.
-    expect(rows[5]).toHaveLength(30);
+    expect(rows[3]).toHaveLength(30);
   });
 
   it("end a call cut inside its parentheses with the ellipsis and no closing parenthesis", () => {
@@ -255,8 +282,8 @@ describe("the columns", () => {
     status.doing(4, "Bash(npm test)");
 
     // The whole row is 41 columns: one fewer cuts the `)` and the `t` before it.
-    expect(shown(status, 41)[5]).toBe("  implement  #4       0s · Bash(npm test)");
-    expect(shown(status, 40)[5]).toBe("  implement  #4       0s · Bash(npm tes…");
+    expect(shown(status, 41)[3]).toBe("  implement  #4       0s · Bash(npm test)");
+    expect(shown(status, 40)[3]).toBe("  implement  #4       0s · Bash(npm tes…");
   });
 
   it("count a wide character such as Hangul as two columns when they cut", () => {
@@ -266,7 +293,7 @@ describe("the columns", () => {
     status.doing(4, "Bash(echo 한국어)");
 
     // `  implement  #4       0s · Bash(echo ` is 37 columns, and each syllable two.
-    expect(shown(status, 40)[5]).toBe("  implement  #4       0s · Bash(echo 한…");
+    expect(shown(status, 40)[3]).toBe("  implement  #4       0s · Bash(echo 한…");
   });
 });
 
@@ -288,7 +315,7 @@ describe("colour and links", () => {
     status.at(5, "ci");
     status.took(6);
     status.waiting(6, () => 5);
-    status.nextLook(5 * MINUTE);
+    status.nextLook(65 * MINUTE);
     time.now = 25 * SECOND;
     return status;
   }
@@ -297,9 +324,7 @@ describe("colour and links", () => {
     expect(busyLanes().lines(undefined, paint)).toEqual([
       "",
       dim("---"),
-      "",
-      `${COUNTDOWN_HEAD}${dim("4m 35s")}`,
-      "",
+      `${COUNTDOWN_HEAD}${dim("1h 4m")}`,
       `  implement  ${link(4)}  ${dim("    25s · Bash(npm test)")}`,
       `  ci         ${link(5)}  ${dim("    25s")}`,
       // The linked number keeps the link colour at full intensity inside the dim stretch.
@@ -311,7 +336,7 @@ describe("colour and links", () => {
     const status = new LiveStatus(1, () => 0);
     status.took(4);
 
-    expect(status.lines(undefined, terminalPaint(undefined, true))[5]).toBe(`  setup      #4  ${dim("     0s")}`);
+    expect(status.lines(undefined, terminalPaint(undefined, true))[3]).toBe(`  setup      #4  ${dim("     0s")}`);
   });
 
   it("leaves unlinked a number the cut shortens, in the colour of the text around it", () => {
@@ -320,18 +345,18 @@ describe("colour and links", () => {
     status.waiting(4, () => 12834);
 
     // `  waiting    #4       0s · for #1` and the ellipsis.
-    expect(status.lines(34, paint)[5]).toBe(`  waiting    ${link(4)}  ${dim("     0s · for ")}${dim("#1…")}`);
+    expect(status.lines(34, paint)[3]).toBe(`  waiting    ${link(4)}  ${dim("     0s · for ")}${dim("#1…")}`);
   });
 
   it("gives the ellipsis the colour of the text it stands in for", () => {
     const lines = (width: number) => busyLanes().lines(width, paint);
 
     // Cut inside the countdown, and at its first character.
-    expect(lines(COUNTDOWN_HEAD.length + 5)[3]).toBe(`${COUNTDOWN_HEAD}${dim("4m 3…")}`);
-    expect(lines(COUNTDOWN_HEAD.length + 1)[3]).toBe(`${COUNTDOWN_HEAD}${dim("…")}`);
+    expect(lines(COUNTDOWN_HEAD.length + 4)[2]).toBe(`${COUNTDOWN_HEAD}${dim("1h …")}`);
+    expect(lines(COUNTDOWN_HEAD.length + 1)[2]).toBe(`${COUNTDOWN_HEAD}${dim("…")}`);
     // Cut before the countdown, and inside a row's point.
-    expect(lines(COUNTDOWN_HEAD.length)[3]).toBe(`${COUNTDOWN_HEAD.slice(0, -1)}…`);
-    expect(lines(8)[5]).toBe("  imple…");
+    expect(lines(COUNTDOWN_HEAD.length)[2]).toBe(`${COUNTDOWN_HEAD.slice(0, -1)}…`);
+    expect(lines(8)[3]).toBe("  imple…");
   });
 
   it("draws, without its colour codes, what it draws where NO_COLOR is set, at every width", () => {
@@ -343,8 +368,8 @@ describe("colour and links", () => {
       expect(busyLanes().lines(width, coloured).map(withoutColour)).toEqual(plain);
     }
     const plain = busyLanes().lines(undefined, uncoloured);
-    expect(plain[3]).toBe(`${COUNTDOWN_HEAD}4m 35s`);
-    expect(plain[5]).toBe(`  implement  ${withoutColour(link(4))}      25s · Bash(npm test)`);
+    expect(plain[2]).toBe(`${COUNTDOWN_HEAD}1h 4m`);
+    expect(plain[3]).toBe(`  implement  ${withoutColour(link(4))}      25s · Bash(npm test)`);
   });
 });
 
@@ -401,52 +426,52 @@ function ticks() {
 }
 
 describe("the live status on a terminal", () => {
-  const BLOCK = "\n---\n\nRunning · 0/1 lane · 0m\n\n";
+  const BLOCK = "\n---\nRunning · 0/1 lane · 0m\n";
 
   it("prints each line above the status and draws the status below it, in one write", () => {
     const { writes, screen } = terminal();
-    const live = new LiveScreen(screen, new LiveStatus(1, () => 0), (text) => text, ticks().every);
+    const live = new LiveScreen(screen, new LiveStatus(1, () => 0), (text) => text, { every: ticks().every });
 
     live.print("ticket-runner 1.0.0 run r1 · 1 lane");
     live.print("#4 claimed");
 
     expect(writes).toEqual([
       `ticket-runner 1.0.0 run r1 · 1 lane\n${BLOCK}`,
-      // Back up the five lines drawn, clear from there down, then the line and the status.
-      `\r\x1b[5A\x1b[J#4 claimed\n${BLOCK}`,
+      // Back up the three lines drawn, clear from there down, then the line and the status.
+      `\r\x1b[3A\x1b[J#4 claimed\n${BLOCK}`,
     ]);
   });
 
   it("redraws every second, and never hides the cursor", () => {
     const { writes, screen } = terminal();
     const { state, every } = ticks();
-    const live = new LiveScreen(screen, new LiveStatus(1, () => 0), (text) => text, every);
+    const live = new LiveScreen(screen, new LiveStatus(1, () => 0), (text) => text, { every });
     live.print("opening");
     state.tick?.();
 
     expect(state.every).toBe(1000);
-    expect(writes[1]).toBe(`\r\x1b[5A\x1b[J${BLOCK}`);
+    expect(writes[1]).toBe(`\r\x1b[3A\x1b[J${BLOCK}`);
     expect(writes.join("")).not.toContain("\x1b[?25l");
   });
 
   it("prints the summary where the status stood, and stops redrawing", () => {
     const { writes, screen } = terminal();
     const { state, every } = ticks();
-    const live = new LiveScreen(screen, new LiveStatus(1, () => 0), (text) => text, every);
+    const live = new LiveScreen(screen, new LiveStatus(1, () => 0), (text) => text, { every });
     live.print("opening");
 
-    live.end("\n---\n\nticket-runner 1.0.0 run r1 · 0m · subscription\n");
+    live.end("\n---\nticket-runner 1.0.0 run r1 · 0m · subscription\n");
     state.tick?.();
 
     expect(state.stopped).toBe(true);
     expect(writes.slice(1)).toEqual([
-      "\r\x1b[5A\x1b[J\n---\n\nticket-runner 1.0.0 run r1 · 0m · subscription\n\n",
+      "\r\x1b[3A\x1b[J\n---\nticket-runner 1.0.0 run r1 · 0m · subscription\n\n",
     ]);
   });
 
   it("draws no status again after the summary, below a line printed after it", () => {
     const { writes, screen } = terminal();
-    const live = new LiveScreen(screen, new LiveStatus(1, () => 0), (text) => text, ticks().every);
+    const live = new LiveScreen(screen, new LiveStatus(1, () => 0), (text) => text, { every: ticks().every });
     live.print("opening");
     live.end("summary");
 
@@ -460,7 +485,7 @@ describe("the live status on a terminal", () => {
   it("leaves the last status drawn where the redraws stop without a summary", () => {
     const { writes, screen } = terminal();
     const { state, every } = ticks();
-    const live = new LiveScreen(screen, new LiveStatus(1, () => 0), (text) => text, every);
+    const live = new LiveScreen(screen, new LiveStatus(1, () => 0), (text) => text, { every });
     live.print("opening");
 
     live.stop();
@@ -474,13 +499,266 @@ describe("the live status on a terminal", () => {
     let width: number | undefined = 10;
     const writes: string[] = [];
     const screen: Screen = { write: (text) => writes.push(text), columns: () => width };
-    const live = new LiveScreen(screen, new LiveStatus(1, () => 0), (text) => text, ticks().every);
+    const live = new LiveScreen(screen, new LiveStatus(1, () => 0), (text) => text, { every: ticks().every });
 
     live.print("opening");
     width = undefined;
     live.redraw();
 
-    expect(writes[0]).toBe("opening\n\n---\n\nRunning ·…\n\n");
-    expect(writes[1]).toBe(`\r\x1b[5A\x1b[J${BLOCK}`);
+    expect(writes[0]).toBe(`opening\n\n${"─".repeat(10)}\nRunning ·…\n`);
+    expect(writes[1]).toBe(`\r\x1b[3A\x1b[J${BLOCK}`);
+  });
+});
+
+describe("the rule", () => {
+  const dim = (text: string) => `\x1b[2m${text}\x1b[0m`;
+
+  it("is ─ across the terminal's width, dim where colour is on and plain where it is off", () => {
+    const status = new LiveStatus(1, () => 0);
+
+    expect(status.lines(1)[1]).toBe("─");
+    expect(status.lines(72)[1]).toBe("─".repeat(72));
+    expect(status.lines(72, terminalPaint("acme/shop", true))[1]).toBe(dim("─".repeat(72)));
+    expect(status.lines(72, terminalPaint("acme/shop", false))[1]).toBe("─".repeat(72));
+  });
+
+  it("is --- where the terminal gives no width, or a width of zero", () => {
+    const status = new LiveStatus(1, () => 0);
+
+    expect(status.lines(undefined)[1]).toBe("---");
+    expect(status.lines(0)[1]).toBe("---");
+    expect(status.lines(0, terminalPaint("acme/shop", true))[1]).toBe(dim("---"));
+  });
+});
+
+describe("the rows a line takes once folded", () => {
+  it.each([
+    ["", 10, 1],
+    ["abcde", 5, 1],
+    ["abcdef", 5, 2],
+    // The wide character that does not fit at the end of a row starts the next.
+    ["abcd한", 5, 2],
+    ["abc한", 5, 1],
+    ["한국어", 4, 2],
+    // Colour and link codes take no column.
+    ["\x1b[2mab\x1b[0m\x1b[94m\x1b]8;;https://github.com/acme/shop/issues/4\x1b\\#4\x1b]8;;\x1b\\\x1b[0m", 4, 1],
+  ])("lays %j out on %i columns in %i rows", (line, width, rows) => {
+    expect(foldedRows(line, width)).toBe(rows);
+  });
+});
+
+describe("a terminal that folds its lines when narrowed", () => {
+  const LINUX: NodeJS.Platform = "linux";
+
+  it.each<[string, Record<string, string>, NodeJS.Platform]>([
+    ["tmux", { TMUX: "/tmp/tmux-1000/default,4242,0" }, LINUX],
+    ["GNU screen", { STY: "4242.pts-0.host" }, LINUX],
+    ["VS Code", { TERM_PROGRAM: "vscode" }, LINUX],
+    ["VS Code on macOS", { TERM_PROGRAM: "vscode" }, "darwin"],
+    ["Windows Terminal", { WT_SESSION: "8c1b5f9e-0c6e-4c4e-9f3e-1a2b3c4d5e6f" }, LINUX],
+    ["iTerm2", { TERM_PROGRAM: "iTerm.app" }, "darwin"],
+    ["WezTerm", { TERM_PROGRAM: "WezTerm" }, LINUX],
+    ["Ghostty", { TERM_PROGRAM: "ghostty" }, LINUX],
+    ["VTE 0.36", { VTE_VERSION: "3600" }, LINUX],
+    ["VTE 0.76", { VTE_VERSION: "7600" }, LINUX],
+    ["kitty", { KITTY_WINDOW_ID: "1" }, LINUX],
+    ["Alacritty", { ALACRITTY_WINDOW_ID: "1" }, LINUX],
+    ["Konsole 21.04", { KONSOLE_VERSION: "210400" }, LINUX],
+    ["Konsole 24.02", { KONSOLE_VERSION: "240202" }, LINUX],
+  ])("is told by %s's variable", (_, env, platform) => {
+    expect(foldsOnResize(env, platform)).toBe(true);
+  });
+
+  it.each<[string, Record<string, string>, NodeJS.Platform]>([
+    ["no variable", {}, LINUX],
+    ["VTE before 0.36", { VTE_VERSION: "3599" }, LINUX],
+    ["Konsole before 21.04", { KONSOLE_VERSION: "210399" }, LINUX],
+    ["an empty TMUX", { TMUX: "" }, LINUX],
+    ["empty values everywhere", { STY: "", WT_SESSION: "", KITTY_WINDOW_ID: "", ALACRITTY_WINDOW_ID: "", VTE_VERSION: "", KONSOLE_VERSION: "" }, LINUX],
+    ["VS Code on Windows", { TERM_PROGRAM: "vscode" }, "win32"],
+    ["macOS Terminal", { TERM_PROGRAM: "Apple_Terminal" }, "darwin"],
+    ["Warp", { TERM_PROGRAM: "WarpTerminal" }, "darwin"],
+    ["TERM alone", { TERM: "tmux-256color" }, LINUX],
+    ["a VTE_VERSION that is no number", { VTE_VERSION: "x3600" }, LINUX],
+  ])("is not told by %s", (_, env, platform) => {
+    expect(foldsOnResize(env, platform)).toBe(false);
+  });
+});
+
+describe("the erase on a narrowed terminal", () => {
+  const paint = terminalPaint("acme/shop", true);
+
+  /**
+   * Two Lanes drawn with links and colour on: one whose call holds Hangul and
+   * is cut at 60 columns, and one waiting behind the other's Ticket.
+   */
+  function drawnAt60(env: Record<string, string>, platform: NodeJS.Platform = "linux") {
+    let width = 60;
+    const writes: string[] = [];
+    const resized: (() => void)[] = [];
+    const screen: Screen = {
+      write: (text) => writes.push(text),
+      columns: () => width,
+      onResize: (listener) => {
+        resized.push(listener);
+        return () => resized.splice(resized.indexOf(listener), 1);
+      },
+    };
+    const status = new LiveStatus(2, () => 0);
+    status.took(4);
+    status.at(4, "implement");
+    status.doing(4, "Bash(echo 가나다라마바사아자차카타)");
+    status.took(5);
+    status.waiting(5, () => 4);
+    const live = new LiveScreen(screen, status, paint, {
+      every: ticks().every,
+      folds: foldsOnResize(env, platform),
+    });
+    live.print("opening");
+    return {
+      writes,
+      live,
+      resized,
+      /** The terminal narrows to `to` columns, and says so where `announced`. */
+      narrow: (to: number, announced = true) => {
+        width = to;
+        if (announced) for (const listener of [...resized]) listener();
+      },
+    };
+  }
+
+  /** How many rows the erase that opens `write` moves up. */
+  function movedUp(write: string | undefined): number | undefined {
+    const erase = /^\r\x1b\[(\d+)A\x1b\[J/.exec(write ?? "");
+    return erase === null ? undefined : Number(erase[1]);
+  }
+
+  // At 20 columns, the blank line takes one row; the 60-column rule three; the
+  // header, `Running · 2/2 lanes · 0m`, two; the Hangul row, 37 columns of
+  // ASCII, eleven syllables and the `…`, four, since `나` does not fit in the
+  // one column `가` leaves on its second row; and the waiting row, 41 columns,
+  // three.
+  const FOLDED_ROWS = 1 + 3 + 2 + 4 + 3;
+
+  it("draws the rows the test counts on", () => {
+    const { writes } = drawnAt60({});
+    const drawn = withoutColour(writes[0] ?? "").replace(/\x1b\]8;;[^\x1b]*\x1b\\/g, "").split("\n");
+
+    expect(drawn).toEqual([
+      "opening",
+      "",
+      "─".repeat(60),
+      "Running · 2/2 lanes · 0m",
+      "  implement  #4       0s · Bash(echo 가나다라마바사아자차카…",
+      "  waiting    #5       0s · for #4 to land",
+      "",
+    ]);
+  });
+
+  it.each<[string, Record<string, string>, NodeJS.Platform?]>([
+    ["TMUX", { TMUX: "/tmp/tmux-1000/default,4242,0" }],
+    ["STY", { STY: "4242.pts-0.host" }],
+    ["TERM_PROGRAM=vscode", { TERM_PROGRAM: "vscode" }],
+    ["WT_SESSION", { WT_SESSION: "8c1b5f9e-0c6e-4c4e-9f3e-1a2b3c4d5e6f" }],
+    ["TERM_PROGRAM=iTerm.app", { TERM_PROGRAM: "iTerm.app" }, "darwin"],
+    ["TERM_PROGRAM=WezTerm", { TERM_PROGRAM: "WezTerm" }],
+    ["TERM_PROGRAM=ghostty", { TERM_PROGRAM: "ghostty" }],
+    ["VTE_VERSION=3600", { VTE_VERSION: "3600" }],
+    ["KITTY_WINDOW_ID", { KITTY_WINDOW_ID: "1" }],
+    ["ALACRITTY_WINDOW_ID", { ALACRITTY_WINDOW_ID: "1" }],
+    ["KONSOLE_VERSION=210400", { KONSOLE_VERSION: "210400" }],
+  ])("moves up the rows the lines folded into, with %s", (_, env, platform) => {
+    const { writes, narrow } = drawnAt60(env, platform);
+
+    narrow(20);
+
+    expect(movedUp(writes[1])).toBe(FOLDED_ROWS);
+
+    // The next erase counts what that redraw drew, each line cut to 20
+    // columns, at the width it is now: every line but the blank one is two
+    // rows at 10.
+    narrow(10);
+
+    expect(movedUp(writes[2])).toBe(1 + 2 + 2 + 2 + 2);
+  });
+
+  it.each<[string, Record<string, string>, NodeJS.Platform?]>([
+    ["no variable", {}],
+    ["VTE_VERSION=3599", { VTE_VERSION: "3599" }],
+    ["KONSOLE_VERSION=210399", { KONSOLE_VERSION: "210399" }],
+    ["an empty TMUX", { TMUX: "" }],
+    ["TERM_PROGRAM=vscode on Windows", { TERM_PROGRAM: "vscode" }, "win32"],
+  ])("moves up one row per line, with %s", (_, env, platform) => {
+    const { writes, narrow } = drawnAt60(env, platform);
+
+    narrow(20);
+
+    expect(movedUp(writes[1])).toBe(5);
+  });
+
+  it("moves up one row per line where the terminal gives a width of zero, or none", () => {
+    const zero = drawnAt60({ TMUX: "/tmp/tmux-1000/default,4242,0" });
+    zero.narrow(0);
+
+    expect(movedUp(zero.writes[1])).toBe(5);
+  });
+
+  it("counts the folded rows before a printed line and before the summary too", () => {
+    const { writes, live, narrow } = drawnAt60({ TMUX: "/tmp/tmux-1000/default,4242,0" });
+
+    narrow(20, false);
+    live.print("#4 implemented");
+    narrow(10, false);
+    live.end("summary");
+
+    expect(movedUp(writes[1])).toBe(FOLDED_ROWS);
+    expect(movedUp(writes[2])).toBe(1 + 2 + 2 + 2 + 2);
+  });
+});
+
+describe("a resized terminal", () => {
+  /** A terminal whose resizes the test makes, and which counts who listens to them. */
+  function resizable() {
+    const writes: string[] = [];
+    const listeners = new Set<() => void>();
+    const screen: Screen = {
+      write: (text) => writes.push(text),
+      columns: () => undefined,
+      onResize: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+    const resize = () => {
+      for (const listener of listeners) listener();
+    };
+    return { writes, screen, listeners, resize };
+  }
+
+  it("redraws the status at once, not at the next second", () => {
+    const { writes, screen, resize } = resizable();
+    new LiveScreen(screen, new LiveStatus(1, () => 0), (text) => text, { every: ticks().every }).print("opening");
+
+    resize();
+
+    expect(writes).toEqual(["opening\n\n---\nRunning · 0/1 lane · 0m\n", "\r\x1b[3A\x1b[J\n---\nRunning · 0/1 lane · 0m\n"]);
+  });
+
+  it("stops listening when the redraws stop, by the summary or without one", () => {
+    for (const ending of ["end", "stop"] as const) {
+      const { writes, screen, listeners, resize } = resizable();
+      const live = new LiveScreen(screen, new LiveStatus(1, () => 0), (text) => text, { every: ticks().every });
+      live.print("opening");
+
+      expect(listeners.size).toBe(1);
+
+      if (ending === "end") live.end("summary");
+      else live.stop();
+      const written = writes.length;
+      resize();
+
+      expect(listeners.size).toBe(0);
+      expect(writes).toHaveLength(written);
+    }
   });
 });

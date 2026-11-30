@@ -2,26 +2,24 @@
 #365 merged · PR #370
 
 ---
-
 Running · <busy>/<lanes> lanes · <duration>
-
   <point>  #<n>  <time> · <activity>
 
 Where standard output is a terminal, a Run draws this below its lines and
-redraws it every second, in the shape of the Run summary, so that the summary
-takes its place when the Run ends. Every line the Run prints is printed above
+redraws it every second and each time the terminal resizes, in the shape of
+the Run summary, so that the summary takes its place when the Run ends. Every line the Run prints is printed above
 it, in the same words it is printed in anywhere else. Where standard output is
 anything else, such as a log file or a pipe, nothing of it is printed. No
 setting or flag turns it off: redirecting the output does.
 
-A blank line, the `---`, a blank line, the header, a blank line, then one row
-per Lane holding a Ticket, each indented two spaces. A free Lane has no row.
-There is no spinner and there are no column headings. With every Lane busy:
+A blank line, then the rule, the header and one row per Lane holding a Ticket,
+each row indented two spaces. Blank lines go between sections, never inside
+one: the rule, the header and the rows are one section, with no blank line
+among them, as in the summary. A free Lane has no row. There is no spinner and
+there are no column headings. With every Lane busy:
 
 ---
-
 Running · 4/4 lanes · 1h 12m
-
   implement  #368  12m 03s · Bash(npm test)
   ci         #371   2m 10s
   waiting    #372      40s · for #371 to land
@@ -36,11 +34,22 @@ minutes cut down rather than rounded, so a clock redrawn every second never
 runs ahead. The header carries no version, run id or billing: the first line
 has the first two, and the summary all three.
 
-While a Lane is free and the Run will look at the Frontier again, the header
-adds when it looks next, written as the progress comment writes a duration and
-never below `0s`:
+The examples show the rule as `---`, which is what it is where the terminal
+gives no width, or a width of zero. In a terminal that gives a width of one
+column or more, the rule is `─` (U+2500) repeated across the terminal's width
+at that redraw, as Claude Code draws its own; a log file or a pipe never gets
+the live status, and gets the summary's `---`.
 
-Running · 1/2 lanes · 14m · nothing to take, next look in 4m 35s
+While a Lane is free and the Run will look at the Frontier again, the header
+adds when it looks next: `<s>s` below a minute, never below `0s`, and from a
+minute as the header's duration is written, `<m>m` below an hour and `<h>h <m>m`
+from an hour, in whole minutes cut down. The seconds would change every second
+and change no decision; a Lane's time keeps its seconds, whose ticking shows
+the Lane is not stuck.
+
+Running · 1/2 lanes · 14m · nothing to take, next look in 4m
+Running · 1/2 lanes · 1h 3m · nothing to take, next look in 1h 5m
+Running · 1/2 lanes · 18m · nothing to take, next look in 35s
 
 Once the Run takes no more Tickets, after a Release, a Hand-off a fault cut
 short, or a Frontier it could not list, it says so instead, since such a Run
@@ -104,9 +113,9 @@ a Stage is doing, and nothing else. A clock draws the eye by changing, so it
 needs no brightness for that, and what a Stage is doing is a sign of life to
 skim rather than something to act on. So a row's time, its ` · ` and its
 activity, `for #<n> to land` included, are dim, and in the header only the
-countdown's time (`4m 35s`) is. The header's duration changes once a minute
-and stays the terminal's default, as the summary's header does; so does the
-point. The `---` is dim, as the summary's is.
+countdown's time (`4m`) is. The header's duration changes once a minute and
+stays the terminal's default, as the summary's header does; so does the point.
+The rule is dim, as the summary's is.
 
 Every `#<n>` is a link where the Run's lines are, bright blue at full
 intensity inside a dim stretch too, except one a cut shortens, which stays
@@ -125,8 +134,66 @@ start of the line below the live status and is never hidden. A Run that ends
 with its summary erases the live status and prints the summary where it stood.
 One that ends in an error, or is killed by Ctrl+C (SIGINT) or SIGKILL, leaves
 the last live status on screen, showing where each Ticket was, and the shell's
-prompt below its last row. However the Run ends, the redraws stop with it.
+prompt below its last row. However the Run ends, the redraws stop with it, and
+so does the listening for a resize.
 
-A line written to standard error, a terminal resized between redraws, or one
-shorter than the live status can leave stale rows on screen until the next
-redraw or for good.
+Each erase, before a redraw, a printed line or the summary, moves the cursor
+up over the live status last drawn and clears from there down. Each line is
+cut to the terminal's width when it is drawn, but most terminals fold a line
+wider than the new width onto two rows or more when they are narrowed, the
+rule always among them, so moving up one row per line would fall short and
+leave stale rows. Where the Run can tell its terminal folds lines on a resize,
+an erase moves up as many rows as the lines last drawn take at the terminal's
+width at that moment, laid out as the terminal lays them: each line's text
+without its colour and link codes, a character at a time, a wide character
+counting two columns and starting the next row where it does not fit at the
+end of one, and at least one row a line. Where it cannot tell, or the terminal
+gives no width or a width of zero, it moves up one row per line: a terminal
+that cuts lines rather than folding them, such as xterm or the Linux console,
+would have the Run's lines above erased by a count of folded rows, and a Run
+in a terminal keeps no log of them. A resize redraws the live status at once
+rather than at the next second.
+
+The Run tells a folding terminal by the environment variable it sets in the
+shell it starts, from this list only, each checked against the terminal's
+source or release notes:
+
+| Terminal                               | Told by                                                    |
+|----------------------------------------|------------------------------------------------------------|
+| tmux                                   | `TMUX`                                                     |
+| GNU screen                             | `STY`                                                      |
+| VS Code                                | `TERM_PROGRAM=vscode`, except where the Run runs on        |
+|                                        | Windows: there VS Code's terminal folds only on some       |
+|                                        | Windows builds                                             |
+| Windows Terminal                       | `WT_SESSION`, which it passes into WSL                     |
+| iTerm2                                 | `TERM_PROGRAM=iTerm.app`                                   |
+| WezTerm                                | `TERM_PROGRAM=WezTerm`                                     |
+| Ghostty                                | `TERM_PROGRAM=ghostty`                                     |
+| GNOME Terminal and other VTE terminals | `VTE_VERSION` of 3600 or more (VTE 0.36, which began       |
+|                                        | folding)                                                   |
+| kitty                                  | `KITTY_WINDOW_ID`                                          |
+| Alacritty                              | `ALACRITTY_WINDOW_ID`                                      |
+| Konsole                                | `KONSOLE_VERSION` of 210400 or more (21.04, which began    |
+|                                        | folding by default)                                        |
+
+macOS Terminal and Warp stay off the list: no source settles that Terminal
+folds, and Warp does not fold every screen. A variable that is set but empty
+tells nothing, and `TERM` is not read for this.
+
+The risks taken: a terminal that cuts lines, started from inside a listed one,
+inherits its variable and loses the Run's lines above on a narrowing; Konsole
+with its reflow setting turned off does the same; a redraw already on its way
+when the terminal resizes can still leave a stale piece once; a live status
+taller than the window leaves the rows scrolled off it; and a terminal off the
+list, or one reached over ssh, which passes none of these variables, leaves
+stale rows on a narrowing. Since the rule is as wide as the terminal, any
+narrowing folds it: in a terminal off the list, a narrowing leaves a stale row
+even when every row of the live status is short.
+
+`─` is East Asian Ambiguous in width: a terminal set to draw such characters
+two columns wide draws the rule twice as wide as the terminal, which folds it
+at every redraw and leaves a stale row each second, piling up. Claude Code
+breaks the same way in that setting (anthropics/claude-code#5940).
+
+A line written to standard error, or a terminal shorter than the live status,
+can leave stale rows on screen until the next redraw or for good.

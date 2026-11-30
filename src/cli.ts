@@ -128,6 +128,12 @@ const STDOUT_SCREEN: Screen = {
     process.stdout.write(text);
   },
   columns: () => process.stdout.columns,
+  onResize: (resized) => {
+    process.stdout.on("resize", resized);
+    return () => {
+      process.stdout.off("resize", resized);
+    };
+  },
 };
 
 /** Put a question to the human at the terminal, and give back what they typed. */

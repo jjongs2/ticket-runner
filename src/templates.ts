@@ -358,8 +358,13 @@ function wrapLine(line: string): string[] {
 /** How many columns a terminal gives `text`: two for a wide character such as Hangul, one for any other. */
 export function columns(text: string): number {
   let width = 0;
-  for (const character of text) width += isWide(character.codePointAt(0) ?? 0) ? 2 : 1;
+  for (const character of text) width += characterColumns(character);
   return width;
+}
+
+/** How many columns a terminal gives one character: two where it is wide, one otherwise. */
+export function characterColumns(character: string): number {
+  return isWide(character.codePointAt(0) ?? 0) ? 2 : 1;
 }
 
 /** East Asian Wide and Fullwidth code points, the ones a terminal draws two columns wide. */
@@ -772,6 +777,11 @@ export interface RunSummary {
    * of it, and a row colours its verb alone.
    */
   paint?: Paint;
+  /**
+   * How many columns wide the terminal the summary is printed in is, where it
+   * is printed in one that says, which its rule is drawn across.
+   */
+  width?: number | undefined;
 }
 
 /**
@@ -822,6 +832,15 @@ const VERB_COLOURS: Partial<Record<string, Colour>> = {
 export const SUMMARY_RULE = "---";
 
 /**
+ * The rule above the summary and the live status: `─` across a terminal
+ * `width` columns wide, as Claude Code draws its own, and {@link SUMMARY_RULE}
+ * where there is no terminal width to draw it across, a log or a pipe included.
+ */
+export function rule(width: number | undefined): string {
+  return width !== undefined && width >= 1 ? "─".repeat(Math.floor(width)) : SUMMARY_RULE;
+}
+
+/**
  * What a Run prints when it ends. One line per Ticket, then why the Run
  * stopped — the Frontier is empty, everything left on it is blocked, the rate
  * limit, a transient API failure, the API key's budget or a failing base branch
@@ -837,6 +856,7 @@ export function runSummary({
   newer,
   stop,
   paint = PLAIN,
+  width,
 }: RunSummary): string {
   const rows = [
     ...outcomes.flatMap((outcome) => [
@@ -852,14 +872,14 @@ export function runSummary({
       : []),
   ];
 
+  // The rule, the header and the rows are one block: a blank line goes only
+  // between blocks, before the last line.
   return [
-    paint(SUMMARY_RULE, "dim"),
-    "",
+    paint(rule(width), "dim"),
     ...(newer === undefined ? [] : [paint(newer)]),
     paint(
       `ticket-runner ${version} run ${runId} · ${runDuration(durationMs)} · ${billedTo(credential, billing)}`,
     ),
-    "",
     ...(rows.length === 0 ? ["  nothing to do"] : rows),
     "",
     paint(lastLine(stop, credential)),

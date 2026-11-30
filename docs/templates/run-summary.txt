@@ -1,7 +1,5 @@
 ---
-
 ticket-runner <version> run <runId> · <duration> · <credential>
-
   merged   #3 Run: drain the Frontier (PR #12)
   noted    #8 comment · from #3 implement · the CLI help drifts from the README
   handed   #5 Fix Stage with a single retry · verify · 1 unmet
@@ -20,9 +18,20 @@ seconds is `1h 24m`, one of 59 seconds `0m`. The live status's header
 (`live-status.txt`) writes its duration the same way, and in a terminal the
 summary is printed where the live status stood.
 
-The summary opens with `---` on a line of its own, a blank line on either side
-of it, so it stands apart from the Run's lines above it and an Operator's watch
-finds it by that line. The examples below start at the header and leave it out.
+The summary opens with its rule on a line of its own, after a blank line that
+sets it apart from the Run's lines above it. Blank lines go between sections,
+never inside one: the rule, the newer-version line where there is one, the
+header and the rows are one section, with no blank line among them, and a blank
+line comes before the last line. The live status (`live-status.txt`) has the
+same shape, and in a terminal the summary takes its place.
+
+The examples show the rule as `---`, which is what it is in the log file an
+Operator's watch reads, in a pipe, and in a terminal that gives no width or a
+width of zero: a line of its own that nothing else the Run prints is, which is
+what that watch finds the summary by. In a terminal that gives a width of one
+column or more, the rule is `─` (U+2500) repeated across the terminal's width,
+as Claude Code draws its own. The examples below start at the header and leave
+the rule out.
 
 The Run's first line looks like the header, with the Lane count where the header
 has the duration and the credential, and the Tickets a narrowed Run was given
@@ -87,8 +96,8 @@ plain:
   dim (SGR 2)     skip it, the Run's own bookkeeping: the opening line, the
                   shallow-clone notice, `claimed`, `resumed from`, `taken from
                   the top`, `keeps agent/`, `noted on`, `opened … to gather
-                  notes`, `was resumable, but`, `---`, the summary's `noted`
-                  rows
+                  notes`, `was resumable, but`, the rule, the summary's
+                  `noted` rows
 
 Every `#<n>` the link rule links is bright blue (SGR 94) at full intensity, in a
 dim line too, as Claude Code colours a link. The Run links the plain line first
@@ -134,14 +143,12 @@ Run says the same thing, the Run's opening line among them, and
 `.ticket-runner/runs/<runId>/version.txt` says it again beside the transcripts.
 
 A Run whose version is below the highest one published on GitHub gains a line
-between the `---` line and that header, which it also logged hours earlier,
+between the rule and that header, which it also logged hours earlier,
 straight after its opening line:
 
 ---
-
 A newer version is out: 0.5.0, and this is 0.4.0 — upgrade with `npm install -g ticket-runner`.
 ticket-runner <version> run <runId> · <duration> · <credential>
-
   merged   #3 Run: drain the Frontier (PR #12)
 
 Frontier empty.
@@ -164,7 +171,6 @@ after it; the Lanes still busy finish what they hold, and whatever they end as
 has its row after the `released` one:
 
 ticket-runner <version> run <runId> · <duration> · <credential>
-
   released #6 Rebase conflict resolution · rate limit at implement
   merged   #3 Run: drain the Frontier (PR #12)
 
@@ -293,7 +299,6 @@ one of them. The ones it took end like any other; each one it did not take is
 `skipped` with its reason, after the rows of the Tickets it took:
 
 ticket-runner <version> run <runId> · <duration> · <credential>
-
   merged   #12 Run: drain the Frontier (PR #14)
   skipped  #57 pull-request
   skipped  #99 no-issue
@@ -359,7 +364,6 @@ arrived and the Tickets those Lanes were holding, so the rows above it can be
 read as everything the Run had left to do:
 
 ticket-runner <version> run <runId> · <duration> · <credential>
-
   merged   #3 Run: drain the Frontier (PR #12)
   merged   #6 Rebase conflict resolution (PR #14)
 

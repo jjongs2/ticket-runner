@@ -1546,7 +1546,8 @@ describe("CI", () => {
     expect(outcome).toMatchObject({ outcome: "merged" });
     expect(tracker.calls).toContain("squashMerge:100");
     expect(tracker.ciWaits).toEqual([expect.objectContaining({ workflowsCanRun: true })]);
-    expect(progressTable()).toMatch(/^\| ci \| ⚠️ no checks \|/m);
+    // It keeps its duration: the grace it waited for a check that never came.
+    expect(progressTable()).toMatch(/^\| ci \| ⚠️ no checks \| – \| \d+s \|$/m);
     expect(tracker.comments.some((comment) => /handed off/i.test(comment.body))).toBe(false);
   });
 
@@ -1586,7 +1587,8 @@ describe("CI", () => {
 
       expect(await run()).toMatchObject({ outcome: "merged" });
       expect(tracker.ciWaits).toEqual([expect.objectContaining({ workflowsCanRun: false })]);
-      expect(progressTable()).toMatch(/^\| ci \| ⚠️ no workflow runs \|/m);
+      // No CI ran, so the row has no duration, as the merge row has none.
+      expect(progressTable()).toMatch(/^\| ci \| ⚠️ no workflow runs \| – \| – \|$/m);
     });
 
     it("does the same on a Target with no workflow file", async () => {
@@ -7241,11 +7243,11 @@ describe("the Check record", () => {
     expect(verify?.prompt).toContain("- `npm test`: exit 0\n- `npm run typecheck`: exit 0");
     expect(verify?.prompt).not.toContain("answer `ci`");
     expect(statuses(verify?.jsonSchema)).toEqual(["met", "unmet", "unverifiable"]);
-    expect(progressTable()).toMatch(/^\| ci \| ⚠️ no workflow runs \|/m);
+    // No CI ran, so no duration: the time taken was finding that none could.
+    expect(progressTable()).toMatch(/^\| ci \| ⚠️ no workflow runs \| – \| – \|$/m);
     expect(tracker.issue(TICKET).body).toBe("- [x] it works\n- [x] The existing tests pass.\n");
-    const given = `#${TICKET} no workflow can run on the pull request · verify is given the implement stage's check record`;
-    expect(logged).toContain(given);
-    expect(lineColour(given)).toBeUndefined();
+    // What verify is given is said nowhere in the Run's lines.
+    expect(logged.filter((line) => /no workflow|check record/.test(line))).toEqual([]);
   });
 
   it.each([
@@ -7290,9 +7292,7 @@ describe("the Check record", () => {
       "No valid Check record covers the tree you are grading, so run yourself the commands such a criterion names",
     );
     expect(statuses(verify?.jsonSchema)).not.toContain("ci");
-    const none = `#${TICKET} no workflow can run on the pull request · verify is given no check record`;
-    expect(logged).toContain(none);
-    expect(lineColour(none)).toBeUndefined();
+    expect(logged.filter((line) => /no workflow|check record/.test(line))).toEqual([]);
   });
 
   it("gives verify no record an earlier code Stage left once a fix Stage has run", async () => {
