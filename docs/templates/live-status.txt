@@ -44,10 +44,10 @@ the live status, and gets the summary's `---`.
 While a Lane is free and the Run will look at the Frontier again, the header
 adds when it looks next, in the header's duration's form, `<m>m` below an hour
 and `<h>h <m>m` from an hour, but in whole minutes rounded up, never below
-`0m`. The duration is time gone and the countdown time still to come, which cut
-down would say less than is left: rounded up, `in 2m` means within two minutes,
-and with 4 minutes 35 seconds left it reads `5m`. Below a minute it reads `1m`,
-and then the Run looks. The seconds would change every second and change no
+`0m`. The duration is time gone, and the countdown is time still to come: cut
+down, it would say less than is left, and rounded up, `in 2m` means within two
+minutes, so with 4 minutes 35 seconds left it reads `5m`. Below a minute it
+reads `1m`, and then the Run looks. The seconds would change every second and change no
 decision; a Lane's time keeps its seconds, whose ticking shows the Lane is not
 stuck.
 

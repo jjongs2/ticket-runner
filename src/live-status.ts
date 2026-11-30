@@ -76,7 +76,7 @@ const TIME_WIDTH = 7;
 /** What a line cut at the terminal's edge ends with. */
 const ELLIPSIS = "…";
 
-/** A minute, which the countdown rounds the time left up to whole ones of. */
+/** A minute in milliseconds, the unit the countdown rounds up to. */
 const MINUTE_MS = 60_000;
 
 /**
