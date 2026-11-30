@@ -76,6 +76,9 @@ const TIME_WIDTH = 7;
 /** What a line cut at the terminal's edge ends with. */
 const ELLIPSIS = "…";
 
+/** A minute in milliseconds, the unit the countdown rounds up to. */
+const MINUTE_MS = 60_000;
+
 /**
  * A stretch of a line in one colour, the terminal's default where it has none.
  * What changes every second and what a Stage is doing are dim: a clock draws
@@ -213,13 +216,13 @@ function landingWait(holder: number | undefined): string {
 }
 
 /**
- * How long until the next look at the Frontier: `<s>s` below a minute, and
- * from a minute as the header's duration is written, in whole minutes cut
- * down, since the seconds change every redraw and no decision. Never below `0s`.
+ * How long until the next look at the Frontier, in the form the header's
+ * duration is written but in whole minutes rounded up, since time still to
+ * come cut down would say less than is left: `in 2m` means within two minutes.
+ * No seconds, which change every redraw and no decision. Never below `0m`.
  */
 export function countdown(ms: number): string {
-  const seconds = Math.max(0, Math.floor(ms / 1000));
-  return seconds < 60 ? `${seconds}s` : runDuration(ms);
+  return runDuration(Math.max(0, Math.ceil(ms / MINUTE_MS)) * MINUTE_MS);
 }
 
 /**
