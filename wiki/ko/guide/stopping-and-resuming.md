@@ -339,7 +339,7 @@ state branch와 달리 lock은 이력을 남기니, GitHub에서 누가 언제 T
 
 | 잡은 쪽 | 판정 | 새 Run은 |
 |---|---|---|
-| 이 Host, 프로세스가 살아 있고 시작 시각도 같음 | running | 거절: `Another ticket-runner is running on this Host: …` |
+| 이 Host, 프로세스가 살아 있고 시작 시각도 같음 | running | 거절: `Another ticket-runner is running on this machine: …` |
 | 이 Host, 프로세스가 없음(또는 그 pid를 다른 프로그램이 다시 씀) | abandoned | 스스로 넘겨받음. Ctrl+C로 끝난 Run은 아무 비용도 남기지 않음 |
 | 다른 Host | elsewhere | 거절. 죽었다고 넘겨짚지 않음 |
 

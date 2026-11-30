@@ -72,7 +72,7 @@ A [Check](https://github.com/jjongs2/ticket-runner/blob/main/GLOSSARY.md) is a c
 Without this field the pipeline infers `npm test` and `npm run typecheck` from whichever of the `test` and `typecheck` scripts `package.json` defines. With neither, a Run refuses to start:
 
 ```text
-No Check commands are configured and none could be inferred from package.json. The Stage prompts name them, and a red CI is graded with them at the branch's merge-base with the base branch. Add them to `checks` in ticket-runner.json, add `test` and `typecheck` scripts to package.json, or write `"checks": []` in ticket-runner.json to run with no Check command.
+No check commands are configured and none could be inferred from package.json. The stage prompts name them, and a red CI is graded with them at the branch's merge-base with the base branch. Add them to `checks` in ticket-runner.json, add `test` and `typecheck` scripts to package.json, or write `"checks": []` in ticket-runner.json to run with no check command.
 ```
 
 A Target with no Check command writes `"checks": []`. The Run then starts with a warning, the Stage prompts name no command, no Stage is given the recorder, and a red CI is charged to the branch with nothing run at the merge-base.

@@ -143,7 +143,7 @@ Checked:
   ✓ `gh` is authenticated
   ✓ `claude` runs
   ✓ the `mattpocock-skills` plugin is installed
-  ✗ no Check is configured or inferable — the Stage prompts name the Check commands and a red CI is graded with them at a merge-base; name one in `checks` in ticket-runner.json, or add `test` and `typecheck` scripts to package.json
+  ✗ no check is configured or inferable — the stage prompts name the check commands and a red CI is graded with them at a merge-base; name one in `checks` in ticket-runner.json, or add `test` and `typecheck` scripts to package.json
 
 Not ready: 1 item is yours to put right.
 ```
@@ -175,13 +175,13 @@ Not ready: 1 item is yours to put right.
 
 ```text
 $ ticket-runner run
-This Target is not set up: `.gitignore` does not ignore `.worktrees/`. Run `ticket-runner init` here and start again; a Run puts nothing in place itself.
+This repository is not set up: `.gitignore` does not ignore `.worktrees/`. Run `ticket-runner init` here and start again; a run puts nothing in place itself.
 ```
 
 준비 상태 확인은 있는지와 버전 표시만 보고, 내용은 보지 않습니다. 다른 버전이 쓴 conventions 문서는 경고로 그치고, Run은 그대로 진행합니다.
 
 ```text
-warning: This Target's `docs/agents/pipeline-conventions.md` was left by 0.4.0, and this Run is 0.5.2 — run `ticket-runner init` here to bring it up to date.
+warning: This repository's `docs/agents/pipeline-conventions.md` was left by 0.4.0, and this run is 0.5.2 — run `ticket-runner init` here to bring it up to date.
 ```
 
 준비 상태 확인보다 먼저 오는 거절이 둘 있습니다.

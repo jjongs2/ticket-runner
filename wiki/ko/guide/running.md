@@ -113,8 +113,8 @@ ticket-runner stop
 Stop은 Run에게 Lane이 맡고 있는 Ticket만 merge나 Hand-off까지 마치고 더는 가져가지 말라고 하는 요청입니다. `stop`은 GitHub에서 Run lock을 읽어 거기 적힌 프로세스에 SIGTERM을 보내고, 어느 Run에게 요청했는지 알려 줍니다.
 
 ```text
-`ticket-runner run` (run 2026-09-17T09-00-00-000, pid 4321) will stop once the Tickets it holds are finished. It claims no more.
-Ctrl+C in that Run's own terminal stops it at once instead, at the cost of killing the Stages it is running and leaving their Tickets stranded for the next Run.
+`ticket-runner run` (run 2026-09-17T09-00-00-000, pid 4321) will stop once the issues it holds are finished. It claims no more.
+Ctrl+C in that run's own terminal stops it at once instead, at the cost of killing the sessions it is running and leaving their issues stranded for the next run.
 ```
 
 Target에서는 lock 말고 아무것도 필요 없습니다. 설정도, `gh` 로그인도, 준비 상태 확인도요.
@@ -122,7 +122,7 @@ Target에서는 lock 말고 아무것도 필요 없습니다. 설정도, `gh` �
 | 찾은 것 | 출력 | 종료 코드 |
 |---|---|---|
 | 이 Host의 Run | 위의 두 줄 | `0` |
-| lock을 잡은 Run이 없거나, 이 Host에서 lock이 가리키는 Run이 사라짐 | `No Run to stop: …`. 죽은 lock은 다음 Run이 넘겨받도록 그대로 둠 | `2` |
+| lock을 잡은 Run이 없거나, 이 Host에서 lock이 가리키는 Run이 사라짐 | `No run to stop: …`. 죽은 lock은 다음 Run이 넘겨받도록 그대로 둠 | `2` |
 | 다른 Host의 Run. 그 Host만 신호를 보낼 수 있음 | 그 Host, Run, 시작 시각을 알려 주고 `Nothing was sent.` | `2` |
 | 신호를 전달하지 못함 | `Could not ask … to stop: <reason>` | `2` |
 
@@ -136,11 +136,11 @@ Target에서는 lock 말고 아무것도 필요 없습니다. 설정도, `gh` �
 
 | 상황 | 보게 되는 것 |
 |---|---|
-| 이 Host의 다른 Run이 Target을 잡고 있음 | ``Another ticket-runner is running on this Host: `ticket-runner run` as run … Wait for it to finish, or ask it to with `ticket-runner stop`.`` |
+| 이 Host의 다른 Run이 Target을 잡고 있음 | ``Another ticket-runner is running on this machine: `ticket-runner run` as run … Wait for it to finish, or ask it to with `ticket-runner stop`.`` |
 | 다른 Host의 Run이 Target을 잡고 있음 | 그 Host, Run, 시작 시각, 그리고 그 Run이 사라졌을 때 lock을 푸는 방법 |
 | 셸이 Stage의 것임 | ``Refusing to start: TICKET_RUNNER_STAGE is set to `implement`, …`` |
-| 키를 export하지 않고 `--api-key` | `` `--api-key` runs every Stage on the `ANTHROPIC_API_KEY` this shell exports, and it exports none. … `` |
-| 클라우드 Host에서 `--api-key` | `` `--api-key` needs a workstation Host: a cloud session runs every Stage on the subscription, … `` |
+| 키를 export하지 않고 `--api-key` | `` `--api-key` runs every session on the `ANTHROPIC_API_KEY` this shell exports, and it exports none. … `` |
+| 클라우드 Host에서 `--api-key` | `` `--api-key` needs a workstation: a cloud session runs every session on the subscription, … `` |
 | Target이 준비되지 않았거나, 로컬 state file이 아직 있거나, Check가 없음 | [Target 준비 상태](./installation.md#target-readiness-what-run-refuses) 참고 |
 
 Target 하나에는 한 번에 Run 하나뿐입니다. 어느 Host에서 돌든 마찬가지입니다. lock을 언제 알아서 넘겨받는지, 다른 Host가 남긴 lock은 어떻게 푸는지는 [Run lock](./stopping-and-resuming.md#the-run-lock)에 있습니다.
@@ -168,7 +168,7 @@ Frontier blocked.
 | 줄 | 뜻 |
 |---|---|
 | `merged` | merge됨. pull request 번호가 붙음 |
-| `handed` | 사람에게 Hand-off됨. 멈춘 Stage와 이유가 붙음. `merge · left to a human, as this Target merges by hand`는 [사람이 직접 merge하는](./configuration.md#merge) Target에서 CI가 초록인 Ticket. 줄 끝이 `hand-off cut short · GitHub failure`(또는 `remote unreachable`)라면 [그 장애로 중간에 끊긴](./stopping-and-resuming.md#release-over-a-github-or-remote-failure) Hand-off이니 손으로 마무리해야 함 |
+| `handed` | 사람에게 Hand-off됨. 멈춘 Stage와 이유가 붙음. `merge · left to a human, as this repository merges by hand`는 [사람이 직접 merge하는](./configuration.md#merge) Target에서 CI가 초록인 Ticket. 줄 끝이 `hand-off cut short · GitHub failure`(또는 `remote unreachable`)라면 [그 장애로 중간에 끊긴](./stopping-and-resuming.md#release-over-a-github-or-remote-failure) Hand-off이니 손으로 마무리해야 함 |
 | `released` | 해당 Stage에서 `rate limit`(`--api-key` Run이면 `API rate limit`), `API failure`, `out of API budget`으로, `ci`에서 `failing base branch`로, 또는 어느 단계에서든 `GitHub failure`나 `remote unreachable`로 Release됨. 그 Ticket을 두고 사람이 할 일은 없음 |
 | `skipped` | 이유와 함께 넘어감([guard](./planning.md#guards), 또는 위의 표) |
 | `billed` | 위 Ticket의 Stage가 `apiKeySource`로 알린 과금처가 머리 줄과 다름. 예를 들어 Host 설정의 `apiKeyHelper`가 준 키인데, 이것은 환경 변수로 뺄 수 없음. 그 Stage가 금액을 알렸으면 `· $4.15`처럼 끝에 붙고, 머리 줄의 금액에는 들어가지 않음 |
@@ -218,7 +218,7 @@ ticket-runner 0.5.2 run 2026-09-17T09-00-00-000 · 1 lane
 |---|---|---|
 | 빨강 | 지금 이 Ticket을 처리할 것 | `handed off at`, `failed outside the hand-off path`, `has a state file this version cannot use`, 요약의 `handed` |
 | 초록 | 아무것도 없음, merge됨 | `merged ·`, 요약의 `merged` |
-| 기본색 | 읽을 것 | 그 밖의 모든 줄. `implemented ·`, `verified ·` 같은 Stage 줄, `released at`, `stopped the Run`, `skipped`, 요약의 머리, 나머지 줄과 마지막 줄 |
+| 기본색 | 읽을 것 | 그 밖의 모든 줄. `implemented ·`, `verified ·` 같은 Stage 줄, `released at`, `stopped the run`, `skipped`, 요약의 머리, 나머지 줄과 마지막 줄 |
 | 흐리게 | 건너뛰어도 됨, Run 자신의 기록 | 첫 줄, `claimed`, `resumed from`, `taken from the top`, `keeps agent/`, `noted on`, `---`, 요약의 `noted` 줄 |
 
 요약의 줄은 동사에만 색을 칠해 제목은 그대로 두고, 링크가 걸린 번호는 흐린 줄에서도 모두 밝은 파랑입니다. `NO_COLOR`를 아무 값으로나 설정하면 색은 꺼지고 링크는 남습니다. 로그 파일이나 파이프에는 링크도 색도 없이 같은 텍스트가 가고, stderr에는 색을 칠하지 않습니다.

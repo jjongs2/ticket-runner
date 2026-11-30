@@ -11,17 +11,31 @@
  * heading from prose would refuse the one and miss nothing in the other.
  */
 
-const DROPPED =
-  /(?<=[a-z0-9,;)] )(?:Executions?|Candidates?|Claims?|Base branch(?:es)?|Credentials?|Spend|Run Locks?|Stage Marks?|Session [Mm]arks?|Target Readiness|Progress|Guards?|Verify|Conflict|Verdicts?|Fix [Bb]udgets?|States?|Versions?)\b/g;
+/** What a word follows to stand mid-sentence, as the comment above reads it. */
+const MID_SENTENCE = "(?<=[a-z0-9,;)] )";
+
+const DROPPED = midSentence(
+  "Executions?|Candidates?|Claims?|Base branch(?:es)?|Credentials?|Spend|Run Locks?|Stage Marks?|Session [Mm]arks?|Target Readiness|Progress|Guards?|Verify|Conflict|Verdicts?|Fix [Bb]udgets?|States?|Versions?",
+);
 
 /** A bare `PR` that is neither a `PR #<n>` reference nor the set phrase release PR. */
 const PR = /(?<!release )\bPRs?\b(?! #)/g;
 
-/** Each mid-sentence capitalised dropped word in `text`, with the line it is on. */
-export function capitalisedDroppedWords(text: string): string[] {
+/** A pattern for any of `words`, an alternation, standing mid-sentence as a whole word. */
+export function midSentence(words: string): RegExp {
+  return new RegExp(`${MID_SENTENCE}(?:${words})\\b`, "g");
+}
+
+/** Each match of `pattern` in `text`, a {@link midSentence} one, with the line it is on. */
+export function midSentenceWords(text: string, pattern: RegExp): string[] {
   return text
     .split("\n")
-    .flatMap((line) => [...line.matchAll(DROPPED)].map((match) => `${match[0]}: ${line.trim()}`));
+    .flatMap((line) => [...line.matchAll(pattern)].map((match) => `${match[0]}: ${line.trim()}`));
+}
+
+/** Each mid-sentence capitalised dropped word in `text`, with the line it is on. */
+export function capitalisedDroppedWords(text: string): string[] {
+  return midSentenceWords(text, DROPPED);
 }
 
 /** Each bare `PR` in `text` that prose should call a pull request, with the line it is on. */
