@@ -15,8 +15,8 @@ GitHub:
 Checked:
   ✓ `gh` is authenticated
   ✓ `claude` runs
-  ✗ the `mattpocock-skills` plugin is not installed — an implement Stage has no skill without it
-  ✓ a Check is configured or inferable: npm test, npm run typecheck
+  ✗ the `mattpocock-skills` plugin is not installed — an implement stage has no skill without it
+  ✓ a check is configured or inferable: npm test, npm run typecheck
 
 Not ready: 1 item is yours to put right.
 
@@ -47,7 +47,7 @@ read before its text is compared (ADR-0007). Five lines, one per case:
   docs/agents/pipeline-conventions.md: overwritten, because the copy here carried no version
   docs/agents/pipeline-conventions.md: overwritten, because the copy here was left by 0.3.0
   docs/agents/pipeline-conventions.md: overwritten, because the copy here said something else
-  docs/agents/pipeline-conventions.md: left alone, because 0.5.0 set this Target up and this is 0.4.0 — upgrade `ticket-runner` to rewrite it
+  docs/agents/pipeline-conventions.md: left alone, because 0.5.0 set this repository up and this is 0.4.0 — upgrade `ticket-runner` to rewrite it
 
 The fourth is a copy marked with this very version: nothing about the pipeline
 moved, so whatever the difference is, the Target made it. Identical text is not
@@ -63,7 +63,7 @@ own, so it has three lines of its own rather than five:
 
   .claude/skills/ticket-runner/SKILL.md: written
   .claude/skills/ticket-runner/SKILL.md: overwritten, because the copy here said something else
-  .claude/skills/ticket-runner/SKILL.md: left alone, because 0.5.0 set this Target up and this is 0.4.0 — upgrade `ticket-runner` to rewrite it
+  .claude/skills/ticket-runner/SKILL.md: left alone, because 0.5.0 set this repository up and this is 0.4.0 — upgrade `ticket-runner` to rewrite it
 
 A copy with no number to stamp — a pipeline that could not read its own package
 — writes no marker at all, so the document it writes is the document it next
@@ -100,10 +100,10 @@ The Check line passes a config that names `"checks": []`, a Target that runs
 with no Check command on purpose, and fails only where nothing names or infers
 one:
 
-  ✓ a Check is configured or inferable: npm test, npm run typecheck
-  ✓ `checks` is `[]` in ticket-runner.json: a Run starts with no Check command
-  ✗ no Check is configured or inferable — the Stage prompts name the Check commands and a red CI is graded with them at a merge-base; name one in `checks` in ticket-runner.json, or add `test` and `typecheck` scripts to package.json
+  ✓ a check is configured or inferable: npm test, npm run typecheck
+  ✓ `checks` is `[]` in ticket-runner.json: a run starts with no check command
+  ✗ no check is configured or inferable — the stage prompts name the check commands and a red CI is graded with them at a merge-base; name one in `checks` in ticket-runner.json, or add `test` and `typecheck` scripts to package.json
 
-The last line is the exit code in words: `Ready: everything a Run expects of
-this Target is in place.` for 0, and `Not ready: <n> items are yours to put
+The last line is the exit code in words: `Ready: everything a run expects of
+this repository is in place.` for 0, and `Not ready: <n> items are yours to put
 right.` for 1.

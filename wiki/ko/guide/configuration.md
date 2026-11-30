@@ -72,7 +72,7 @@ Run이 동시에 맡는 Ticket 수입니다. [Lane](https://github.com/jjongs2/t
 이 필드가 없으면 `package.json`에 `test`, `typecheck` 스크립트 중 정의된 것을 보고 `npm test`와 `npm run typecheck`를 추론합니다. 둘 다 없으면 Run은 이렇게 시작을 거절합니다.
 
 ```text
-No Check commands are configured and none could be inferred from package.json. The Stage prompts name them, and a red CI is graded with them at the branch's merge-base with the base branch. Add them to `checks` in ticket-runner.json, add `test` and `typecheck` scripts to package.json, or write `"checks": []` in ticket-runner.json to run with no Check command.
+No check commands are configured and none could be inferred from package.json. The stage prompts name them, and a red CI is graded with them at the branch's merge-base with the base branch. Add them to `checks` in ticket-runner.json, add `test` and `typecheck` scripts to package.json, or write `"checks": []` in ticket-runner.json to run with no check command.
 ```
 
 Check 명령이 없는 Target은 `"checks": []`를 적습니다. 그러면 Run은 경고와 함께 시작하고, Stage 프롬프트는 아무 명령도 이름 대지 않고, 어느 Stage도 recorder를 받지 않으며, CI가 실패하면 merge-base에서 아무것도 돌리지 않고 branch에 물립니다.

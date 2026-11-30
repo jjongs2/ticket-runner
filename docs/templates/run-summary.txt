@@ -80,14 +80,14 @@ plain:
   default         read it: every other line, such as the Stage lines
                   (`implemented ·`, `verified ·`, `fixing ·`, `rebased onto`,
                   `resolving a rebase conflict`), `released at`, `stopped the
-                  Run`, `could not push`, `could not be handed off at`, `left
+                  run`, `could not push`, `could not be handed off at`, `left
                   to finish`, `skipped`, the newer-version and transcript
                   notices, the summary's header, its `released`, `skipped` and
                   `billed` rows, and its last line
   dim (SGR 2)     skip it, the Run's own bookkeeping: the opening line, the
                   shallow-clone notice, `claimed`, `resumed from`, `taken from
                   the top`, `keeps agent/`, `noted on`, `opened … to gather
-                  Notes`, `was resumable, but`, `---`, the summary's `noted`
+                  notes`, `was resumable, but`, `---`, the summary's `noted`
                   rows
 
 Every `#<n>` the link rule links is bright blue (SGR 94) at full intensity, in a
@@ -279,7 +279,7 @@ its one line and says so, since one cause tends to fail several steps in turn:
 A Ticket whose CI is green on a Target whose config sets `merge` to `false`
 is handed off rather than merged, with nothing failed, and its row says so:
 
-  handed   #5 Fix Stage with a single retry · merge · left to a human, as this Target merges by hand
+  handed   #5 Fix Stage with a single retry · merge · left to a human, as this repository merges by hand
 
 `skipped` names why a candidate was passed over: `blocked` for one an open
 blocker held back all Run, and otherwise the guard reason that kept it from

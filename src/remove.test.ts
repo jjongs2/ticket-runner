@@ -182,7 +182,7 @@ describe("taking the pipeline out of a Target it set up", () => {
 
     expect(code).toBe(0);
     expect(snapshot()).toEqual(before);
-    expect(out.split("\n").at(-1)).toBe("Done: the pipeline has gone from this Target.");
+    expect(out.split("\n").at(-1)).toBe("Done: the pipeline has gone from this repository.");
   });
 
   it("removes the worktrees, branches, label, state and lock a Run left", async () => {
@@ -268,14 +268,14 @@ describe("what remove leaves for the human", () => {
 
     expect(group(out, "Left for you")).toEqual([
       ...PLANNING_LABELS.map(
-        (name) => `label \`${name}\`: Planning uses it too — \`gh label delete ${name}\` removes it`,
+        (name) => `label \`${name}\`: triage uses it too — \`gh label delete ${name}\` removes it`,
       ),
       "merge settings: squash merging and deleting a pull request's branch when it merges are left as they are, since this repository may have had them before `init` — `gh repo edit --enable-squash-merge=false` or `gh repo edit --delete-branch-on-merge=false` turns one off",
       "branch `agent/12-some-title` on GitHub: pull request #40 is open on it",
       "branch `agent/9-another-title` on GitHub: no pull request is open on it",
-      "issue #88: the standing Notes issue, left open with the Notes on it",
-      `#12: no Run can resume it any more, because its state file, and any hand-off transcripts kept beside it, went with \`${STATE_BRANCH}\``,
-      "comments on issues: the progress, hand-off and Note comments Runs wrote are left as they are, since they are addressed to humans",
+      "issue #88: the standing notes issue, left open with the notes on it",
+      `#12: no run can resume it any more, because its state file, and any hand-off transcripts kept beside it, went with \`${STATE_BRANCH}\``,
+      "comments on issues: the progress, hand-off and note comments runs wrote are left as they are, since they are addressed to humans",
       "nothing was committed: review the changes with `git status` and commit them yourself",
     ]);
     expect(tracker.squashMergeEnabled).toBe(true);
@@ -383,7 +383,7 @@ describe("a removal that fails", () => {
     expect(group(out, "GitHub")).toEqual([
       "✓ the `in-progress` label, from every issue that wore it",
       `✗ the \`${STATE_BRANCH}\` branch: remote hung up`,
-      "✓ the Run lock, released to free",
+      "✓ the run lock, released to free",
     ]);
     expect(group(out, "Left for you")).toContain(
       `${LOCK_BRANCH}: released rather than deleted, because a removal above failed — \`ticket-runner remove\` again deletes it with the rest`,
@@ -464,7 +464,7 @@ describe("a removal that fails", () => {
     expect(group(out, "GitHub")).toEqual([
       "✓ the `in-progress` label, from every issue that wore it",
       `✗ the \`${LOCK_BRANCH}\` branch: protected branch`,
-      "✓ the Run lock, released to free",
+      "✓ the run lock, released to free",
     ]);
     expect(workspace.lock).toBeUndefined();
   });
@@ -510,13 +510,13 @@ describe("a Target with nothing to remove", () => {
     expect(group(out, "Removed")).toEqual(["nothing to remove"]);
     expect(group(out, "GitHub")).toEqual(["nothing to remove"]);
     expect(group(out, "Left for you")).toContain(
-      "label `needs-triage`: Planning uses it too — `gh label delete needs-triage` removes it",
+      "label `needs-triage`: triage uses it too — `gh label delete needs-triage` removes it",
     );
     expect(group(out, "Left for you")).not.toContain(
       "nothing was committed: review the changes with `git status` and commit them yourself",
     );
     expect(out.split("\n").at(-1)).toBe(
-      "Nothing to remove: ticket-runner has not set this Target up.",
+      "Nothing to remove: ticket-runner has not set this repository up.",
     );
   });
 
@@ -531,7 +531,7 @@ describe("a Target with nothing to remove", () => {
     expect(code).toBe(0);
     expect(workspace.calls).not.toContain("takeRunLock");
     expect(out.split("\n").at(-1)).toBe(
-      "Nothing to remove: ticket-runner has not set this Target up.",
+      "Nothing to remove: ticket-runner has not set this repository up.",
     );
   });
 });
@@ -667,7 +667,7 @@ describe("refusing before anything changes", () => {
       () => remove({ env: { CLAUDE_CODE_REMOTE: "true" } }),
     );
 
-    expect(err).toMatch(/cloud Host/);
+    expect(err).toMatch(/cloud machine/);
     expect(err).toMatch(/Run `ticket-runner remove` on a workstation instead\.$/);
   });
 
@@ -704,7 +704,7 @@ describe("refusing before anything changes", () => {
     );
 
     expect(err).toBe(
-      "Refusing to remove: 0.6.0 set this Target up and this is 0.5.2, so it may have left things this version does not know to remove. Upgrade with `npm install -g ticket-runner`, then run `ticket-runner remove` again.",
+      "Refusing to remove: 0.6.0 set this repository up and this is 0.5.2, so it may have left things this version does not know to remove. Upgrade with `npm install -g ticket-runner`, then run `ticket-runner remove` again.",
     );
   });
 
@@ -738,7 +738,7 @@ describe("refusing before anything changes", () => {
     );
 
     expect(err).toBe(
-      "Refusing to remove: `ticket-runner run` (run night-run, pid 4242) holds the Run lock on this Host, started 2026-09-20T22:07:13.000Z. Wait for it to finish, or ask it to with `ticket-runner stop`, then run `ticket-runner remove` again.",
+      "Refusing to remove: `ticket-runner run` (run night-run, pid 4242) holds the run lock on this machine, started 2026-09-20T22:07:13.000Z. Wait for it to finish, or ask it to with `ticket-runner stop`, then run `ticket-runner remove` again.",
     );
   });
 
@@ -751,7 +751,7 @@ describe("refusing before anything changes", () => {
     );
 
     expect(err).toMatch(
-      /^Refusing to remove: `ticket-runner run` \(run night-run, pid 4242\) holds the Run lock, but its process on this Host has gone\. `remove` takes over no lock/,
+      /^Refusing to remove: `ticket-runner run` \(run night-run, pid 4242\) holds the run lock, but its process on this machine has gone\. `remove` takes over no lock/,
     );
     expect(err).toMatch(/`lock\.json` that reads `\{ "held": false \}` to the `ticket-runner\/lock` branch/);
     expect(workspace.calls).not.toContain("takeOverRunLock");
@@ -766,7 +766,7 @@ describe("refusing before anything changes", () => {
     );
 
     expect(err).toMatch(
-      /^Refusing to remove: `ticket-runner run` \(run night-run\) holds the Run lock from the cloud Host of session `session_01other`, started 2026-09-20T22:07:13\.000Z\. Wait for it to finish or, if it is gone, commit/,
+      /^Refusing to remove: `ticket-runner run` \(run night-run\) holds the run lock from the cloud machine of session `session_01other`, started 2026-09-20T22:07:13\.000Z\. Wait for it to finish or, if it is gone, commit/,
     );
   });
 
@@ -777,7 +777,7 @@ describe("refusing before anything changes", () => {
     );
 
     expect(err).toBe(
-      "Refusing to remove: #15 still carries the `in-progress` label, so it is a Stranded Ticket a Run was killed holding. Finish it with `ticket-runner run`, or relabel it, then run `ticket-runner remove` again.",
+      "Refusing to remove: #15 still carries the `in-progress` label, so it is an issue a run was killed holding. Finish it with `ticket-runner run`, or relabel it, then run `ticket-runner remove` again.",
     );
     expect(workspace.calls).toContain("releaseRunLock");
   });

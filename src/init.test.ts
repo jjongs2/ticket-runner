@@ -325,7 +325,7 @@ describe("what init says about another version", () => {
     const { out } = await init();
 
     expect(read(repoRoot, OPERATOR_SKILL_PATH)).toBe(newer);
-    expect(out).toContain(`${OPERATOR_SKILL_PATH}: left alone, because 0.5.0 set this Target up`);
+    expect(out).toContain(`${OPERATOR_SKILL_PATH}: left alone, because 0.5.0 set this repository up`);
   });
 
   it("still writes the Operator's skill a Target a newer pipeline set up is missing", async () => {
@@ -495,7 +495,7 @@ describe("what init only reports", () => {
     expect(out).toMatch(/✓ `gh` is authenticated/);
     expect(out).toMatch(/✓ `claude` runs/);
     expect(out).toMatch(/✓ the `mattpocock-skills` plugin is installed/);
-    expect(out).toMatch(/✓ a Check is configured or inferable: npm test/);
+    expect(out).toMatch(/✓ a check is configured or inferable: npm test/);
     expect(code).toBe(0);
   });
 
@@ -560,7 +560,7 @@ describe("what init only reports", () => {
 
     const { code, out } = await init();
 
-    expect(out).toMatch(/✓ `checks` is `\[\]` in ticket-runner\.json: a Run starts with no Check command/);
+    expect(out).toMatch(/✓ `checks` is `\[\]` in ticket-runner\.json: a run starts with no check command/);
     expect(code).toBe(0);
   });
 
@@ -570,7 +570,7 @@ describe("what init only reports", () => {
 
     const { code, out } = await init();
 
-    expect(out).toMatch(/✗ no Check is configured or inferable/);
+    expect(out).toMatch(/✗ no check is configured or inferable/);
     expect(code).toBe(1);
   });
 

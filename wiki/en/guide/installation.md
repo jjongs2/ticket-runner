@@ -143,7 +143,7 @@ Checked:
   ✓ `gh` is authenticated
   ✓ `claude` runs
   ✓ the `mattpocock-skills` plugin is installed
-  ✗ no Check is configured or inferable — the Stage prompts name the Check commands and a red CI is graded with them at a merge-base; name one in `checks` in ticket-runner.json, or add `test` and `typecheck` scripts to package.json
+  ✗ no check is configured or inferable — the stage prompts name the check commands and a red CI is graded with them at a merge-base; name one in `checks` in ticket-runner.json, or add `test` and `typecheck` scripts to package.json
 
 Not ready: 1 item is yours to put right.
 ```
@@ -175,13 +175,13 @@ So `ticket-runner init && ticket-runner run` stops before a Run that could not w
 
 ```text
 $ ticket-runner run
-This Target is not set up: `.gitignore` does not ignore `.worktrees/`. Run `ticket-runner init` here and start again; a Run puts nothing in place itself.
+This repository is not set up: `.gitignore` does not ignore `.worktrees/`. Run `ticket-runner init` here and start again; a run puts nothing in place itself.
 ```
 
 Readiness asks for presence and the version mark, never content. A conventions document another version wrote is only a warning, and the Run goes on:
 
 ```text
-warning: This Target's `docs/agents/pipeline-conventions.md` was left by 0.4.0, and this Run is 0.5.2 — run `ticket-runner init` here to bring it up to date.
+warning: This repository's `docs/agents/pipeline-conventions.md` was left by 0.4.0, and this run is 0.5.2 — run `ticket-runner init` here to bring it up to date.
 ```
 
 Two refusals come before readiness:

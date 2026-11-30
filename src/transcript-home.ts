@@ -43,7 +43,7 @@ export async function resolveTranscriptHome({
   return {
     home: host,
     said:
-      "could not read whether the Target is public, so it counts as public: " +
-      "a handed-off Ticket's transcripts stay on this Host",
+      "could not read whether the repository is public, so it counts as public: " +
+      "a handed-off issue's transcripts stay on this machine",
   };
 }

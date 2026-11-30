@@ -148,10 +148,10 @@ describe("lockHeldMessage", () => {
   it("names another Host, the Run and its start, and how the lock is released", () => {
     const message = lockHeldMessage({ holder: holder({ host: CLOUD }), onAnotherHost: true });
 
-    expect(message).toContain("the cloud Host of session `session_01abc`");
+    expect(message).toContain("the cloud machine of session `session_01abc`");
     expect(message).toContain("run run-1");
     expect(message).toContain("started 2026-09-17T09:00:00.000Z");
-    expect(message).toContain("through an Operator");
+    expect(message).toContain("through a cloud session");
     expect(message).toContain("free tip to the `ticket-runner/lock` branch");
     expect(message).toContain(FREE_LOCK);
     expect(message).not.toContain("pid");
@@ -178,13 +178,13 @@ describe("unreleasedLockMessage", () => {
 
     const message = unreleasedLockMessage(reason);
 
-    expect(message).toContain("and the repository exists. It still names this Run");
+    expect(message).toContain("and the repository exists. It still names this run");
     expect(message).not.toContain("..");
   });
 
   it("ends a reason that has no full stop with one", () => {
     expect(unreleasedLockMessage("gh: connection reset")).toContain(
-      "gh: connection reset. It still names this Run",
+      "gh: connection reset. It still names this run",
     );
   });
 });

@@ -113,8 +113,8 @@ ticket-runner stop
 A Stop asks the Run to finish the Tickets its Lanes hold, to merge or Hand-off, and take no more. `stop` reads the Run lock from GitHub, sends SIGTERM to the process it names, and says which Run it asked:
 
 ```text
-`ticket-runner run` (run 2026-09-17T09-00-00-000, pid 4321) will stop once the Tickets it holds are finished. It claims no more.
-Ctrl+C in that Run's own terminal stops it at once instead, at the cost of killing the Stages it is running and leaving their Tickets stranded for the next Run.
+`ticket-runner run` (run 2026-09-17T09-00-00-000, pid 4321) will stop once the issues it holds are finished. It claims no more.
+Ctrl+C in that run's own terminal stops it at once instead, at the cost of killing the sessions it is running and leaving their issues stranded for the next run.
 ```
 
 It needs nothing of the Target but the lock: no config, no `gh` login, no readiness.
@@ -122,7 +122,7 @@ It needs nothing of the Target but the lock: no config, no `gh` login, no readin
 | Finds | Prints | Exit |
 |---|---|---|
 | a Run on this Host | the two lines above | `0` |
-| nobody holds the lock, or its Run on this Host is gone | `No Run to stop: …`. A dead lock is left for the next Run to take over. | `2` |
+| nobody holds the lock, or its Run on this Host is gone | `No run to stop: …`. A dead lock is left for the next Run to take over. | `2` |
 | a Run on another Host, which only that Host can signal | names the Host, the Run and its start; `Nothing was sent.` | `2` |
 | the signal could not be delivered | `Could not ask … to stop: <reason>` | `2` |
 
@@ -136,11 +136,11 @@ A second `stop` prints the same, and the Run ignores the second signal. What a S
 
 | Situation | What you see |
 |---|---|
-| Another Run holds the Target, on this Host | ``Another ticket-runner is running on this Host: `ticket-runner run` as run … Wait for it to finish, or ask it to with `ticket-runner stop`.`` |
+| Another Run holds the Target, on this Host | ``Another ticket-runner is running on this machine: `ticket-runner run` as run … Wait for it to finish, or ask it to with `ticket-runner stop`.`` |
 | Another Run holds the Target, on another Host | The Host, the Run and when it started, and how to release the lock if that Run is gone |
 | The shell belongs to a Stage | ``Refusing to start: TICKET_RUNNER_STAGE is set to `implement`, …`` |
-| `--api-key` with no key exported | `` `--api-key` runs every Stage on the `ANTHROPIC_API_KEY` this shell exports, and it exports none. … `` |
-| `--api-key` on a cloud Host | `` `--api-key` needs a workstation Host: a cloud session runs every Stage on the subscription, … `` |
+| `--api-key` with no key exported | `` `--api-key` runs every session on the `ANTHROPIC_API_KEY` this shell exports, and it exports none. … `` |
+| `--api-key` on a cloud Host | `` `--api-key` needs a workstation: on a cloud machine every session runs on the subscription, … `` |
 | The Target is not set up, still holds local state files, or has no Check | See [Target readiness](./installation.md#target-readiness-what-run-refuses) |
 
 One Run at a time per Target, whichever Host it is on. [The Run lock](./stopping-and-resuming.md#the-run-lock) says when a lock is taken over by itself and how to release one another Host left.
@@ -168,7 +168,7 @@ The header says how long the Run ran, in whole minutes cut down rather than roun
 | Row | Meaning |
 |---|---|
 | `merged` | Merged; the pull request is named |
-| `handed` | Handed off to a human: the Stage it stopped at, and why. `merge · left to a human, as this Target merges by hand` is a green Ticket on a Target that [merges by hand](./configuration.md#merge). A row ending `hand-off cut short · GitHub failure` (or `remote unreachable`) is a Hand-off [that fault stopped partway](./stopping-and-resuming.md#release-over-a-github-or-remote-failure): finish it by hand |
+| `handed` | Handed off to a human: the Stage it stopped at, and why. `merge · left to a human, as this repository merges by hand` is a green Ticket on a Target that [merges by hand](./configuration.md#merge). A row ending `hand-off cut short · GitHub failure` (or `remote unreachable`) is a Hand-off [that fault stopped partway](./stopping-and-resuming.md#release-over-a-github-or-remote-failure): finish it by hand |
 | `released` | Released at the named Stage by the `rate limit` (`API rate limit` on an `--api-key` Run), an `API failure`, or `out of API budget`, at `ci` by a `failing base branch`, or at any step by a `GitHub failure` or the `remote unreachable`. Nobody has to do anything about the Ticket |
 | `skipped` | Passed over, with the reason ([guards](./planning.md#guards), or the table above) |
 | `billed` | A Stage of the Ticket above that said, in its `apiKeySource`, it was billed to something other than what the header names: an `apiKeyHelper` in the Host's settings, say, which no environment variable removes. It ends with that Stage's own amount, `· $4.15`, where it gave one, which the header's leaves out |
@@ -218,7 +218,7 @@ In a terminal, each `#4` and `PR #12` on these lines and in the summary is a lin
 |---|---|---|
 | red | act on this Ticket now | `handed off at`, `failed outside the hand-off path`, `has a state file this version cannot use`, the summary's `handed` |
 | green | nothing: it merged | `merged ·`, the summary's `merged` |
-| default | read it | every other line: the Stage lines such as `implemented ·` and `verified ·`, `released at`, `stopped the Run`, `skipped`, the summary's header, its other rows and its last line |
+| default | read it | every other line: the Stage lines such as `implemented ·` and `verified ·`, `released at`, `stopped the run`, `skipped`, the summary's header, its other rows and its last line |
 | dim | skip it: the Run's own bookkeeping | the first line, `claimed`, `resumed from`, `taken from the top`, `keeps agent/`, `noted on`, `---`, the summary's `noted` rows |
 
 A summary row colours its verb alone, so the titles stay plain, and every linked number is bright blue, in a dim line too. Set `NO_COLOR` to anything to turn colour off and keep the links. A log file or a pipe gets the same text with no links and no colour, and standard error is never coloured.

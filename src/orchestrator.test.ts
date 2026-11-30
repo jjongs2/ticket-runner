@@ -23,6 +23,7 @@ import {
   FakeWorkspace,
   stageResult,
 } from "./testing/fakes.js";
+import { lineColour } from "./terminal-colour.js";
 import { settle } from "./testing/settle.js";
 import type { TranscriptHome } from "./transcript-home.js";
 
@@ -906,7 +907,8 @@ describe("the implement Stage names the branch", () => {
     const outcome = await run();
 
     expect(outcome).toMatchObject({ outcome: "merged", branch: BRANCH });
-    expect(kept()).toEqual([`#${TICKET} keeps ${BRANCH} · ${NAMED} is already on this Host`]);
+    expect(kept()).toEqual([`#${TICKET} keeps ${BRANCH} · ${NAMED} is already on this machine`]);
+    expect(lineColour(kept()[0] ?? "")).toBe("dim");
     expect(workspace.calls.some((call) => call.startsWith("renameBranch:"))).toBe(false);
   });
 
@@ -3313,13 +3315,28 @@ describe("a red CI the base branch fails a Check of too", () => {
     expect(state()).toMatchObject({ fixUsed: true });
   });
 
+  it("says so in the default colour when the Note about the base branch could not be posted", async () => {
+    tracker.ci = RED_CI;
+    workspace.failBaseCheck("npm test", "FAIL src/date.test.ts");
+    tracker.createIssue = async () => {
+      throw new Error("boom");
+    };
+
+    expect(await run()).toMatchObject({ outcome: "released", cause: "failing-base" });
+    const line = logged.find((line) => line.includes(" could not note that ")) ?? "";
+    expect(line).toMatch(new RegExp(`^#${TICKET} could not note that main fails a check: `));
+    expect(lineColour(line)).toBeUndefined();
+  });
+
   it("spends the fix budget when the merge-base could not be checked out", async () => {
     tracker.queueCi(RED_CI);
     workspace.failing.set(`createDetachedWorktree:${MERGE_BASE}`, new Error("disk full"));
 
     expect(await run()).toMatchObject({ outcome: "merged" });
     expect(runner.stages()).toEqual(["implement", "verify", "fix", "verify"]);
-    expect(logged.some((line) => line.includes("disk full"))).toBe(true);
+    const line = logged.find((logged) => logged.includes("disk full")) ?? "";
+    expect(line).toBe("could not run the checks at the merge-base with main: disk full");
+    expect(lineColour(line)).toBeUndefined();
   });
 
   it("releases a Ticket whose CI failed when the merge-base fails one of the Check commands", async () => {
@@ -4357,7 +4374,7 @@ describe("a branch that outlived its worktree", () => {
       outcome: "handed-off",
       stage: "setup",
       // The summary the Run summary and the Run log carry, not just the comment.
-      failure: `the branch ${BRANCH} already exists but no worktree of this repo is on it; delete it with \`git branch -D ${BRANCH}\` if the work on it is abandoned, or finish it by hand, then relabel the Ticket ready-for-agent`,
+      failure: `the branch ${BRANCH} already exists but no worktree of this repo is on it; delete it with \`git branch -D ${BRANCH}\` if the work on it is abandoned, or finish it by hand, then relabel the issue ready-for-agent`,
     });
     expect(handoffBody()).toContain(BRANCH);
     expect(handoffBody()).toContain("ready-for-agent");
@@ -4425,8 +4442,9 @@ describe("a branch that outlived its worktree", () => {
       stage: "setup",
       failure: `the branch ${BRANCH} already exists and is checked out at ${SHOWN_WORKTREE}; \
 finish the work there by hand, or throw it away with \`git worktree remove ${SHOWN_WORKTREE} && \
-git branch -D ${BRANCH}\`, then relabel the Ticket ready-for-agent`,
+git branch -D ${BRANCH}\`, then relabel the issue ready-for-agent`,
     });
+    expect(handoffBody()).toContain("then relabel the Ticket ready-for-agent");
     // The advice a branch git is holding cannot take: `git branch -D` on its own.
     expect(handoffBody()).not.toContain(`\`git branch -D ${BRANCH}\``);
     expect(workspace.calls).not.toContain(`createWorktree:${BRANCH}`);
@@ -4742,6 +4760,9 @@ describe("releasing a Ticket GitHub or the remote failed on its own side", () =>
     expect(await run()).toMatchObject({ outcome: "released", cause: "remote" });
     expect(tracker.issue(TICKET).labels).toEqual(["in-progress"]);
     expect(tracker.issue(TICKET).assignees).toEqual(["pipeline-user"]);
+    const stays = logged.find((line) => line.includes(" stays claimed ")) ?? "";
+    expect(stays).toMatch(new RegExp(`^#${TICKET} stays claimed for the next run to resume, as the claim could not come off: `));
+    expect(lineColour(stays)).toBeUndefined();
   });
 
   describe("a GitHub outage that starts during the Release's own board writes", () => {
@@ -5630,6 +5651,11 @@ describe("a Ticket handed back with commits since its hand-off", () => {
     expect(pr.squashCommit?.body).toContain("There was no flag.");
     expect(pr.squashCommit?.body).toContain("It adds one, mended.");
     expect(lastTable()).toContain("| pr | ✅ revised |");
+    const owes = logged.find((line) => line.includes(" owes a pr stage · ")) ?? "";
+    expect(owes).toMatch(new RegExp(`^#${TICKET} owes a pr stage · \\S+ moved since its hand-off$`));
+    expect(lineColour(owes)).toBeUndefined();
+    expect(logged).toContain(`#${TICKET} pr stage · ✅ revised`);
+    expect(lineColour(`#${TICKET} pr stage · ✅ revised`)).toBeUndefined();
   });
 
   it("gives the pr Stage the recorded answers, the recorded head, the base branch and the passing verdict", async () => {
@@ -6279,10 +6305,13 @@ describe("a Target that merges by hand", () => {
       title: "Skeleton: one Ticket end to end",
       branch: BRANCH,
       stage: "merge",
-      failure: "left to a human, as this Target merges by hand",
+      failure: "left to a human, as this repository merges by hand",
       pullRequest: 100,
       notes: [],
     });
+    const handed = `#${TICKET} handed off at merge · left to a human, as this repository merges by hand`;
+    expect(logged).toContain(handed);
+    expect(lineColour(handed)).toBe("red");
     expect(tracker.pullRequest(100).merged).toBe(false);
     expect(tracker.calls).not.toContain("squashMerge:100");
     expect(tracker.issue(TICKET).labels).toEqual(["ready-for-human"]);
@@ -6426,7 +6455,7 @@ describe("a Target that merges by hand, with every criterion met", () => {
       title: "Skeleton: one Ticket end to end",
       branch: BRANCH,
       stage: "merge",
-      failure: "left to a human, as this Target merges by hand",
+      failure: "left to a human, as this repository merges by hand",
       pullRequest: 100,
       notes: [],
     });
@@ -7214,9 +7243,9 @@ describe("the Check record", () => {
     expect(statuses(verify?.jsonSchema)).toEqual(["met", "unmet", "unverifiable"]);
     expect(progressTable()).toMatch(/^\| ci \| ⚠️ no workflow runs \|/m);
     expect(tracker.issue(TICKET).body).toBe("- [x] it works\n- [x] The existing tests pass.\n");
-    expect(logged).toContain(
-      `#${TICKET} no workflow can run on the pull request · verify is given the implement Stage's Check record`,
-    );
+    const given = `#${TICKET} no workflow can run on the pull request · verify is given the implement stage's check record`;
+    expect(logged).toContain(given);
+    expect(lineColour(given)).toBeUndefined();
   });
 
   it.each([
@@ -7261,7 +7290,9 @@ describe("the Check record", () => {
       "No valid Check record covers the tree you are grading, so run yourself the commands such a criterion names",
     );
     expect(statuses(verify?.jsonSchema)).not.toContain("ci");
-    expect(logged).toContain(`#${TICKET} no workflow can run on the pull request · verify is given no Check record`);
+    const none = `#${TICKET} no workflow can run on the pull request · verify is given no check record`;
+    expect(logged).toContain(none);
+    expect(lineColour(none)).toBeUndefined();
   });
 
   it("gives verify no record an earlier code Stage left once a fix Stage has run", async () => {
@@ -7334,5 +7365,121 @@ describe("the Check record", () => {
     expect(withRecord?.prompt).toContain("answer `ci`");
     expect(withRecord?.prompt).not.toContain("## The Check record");
     expect(statuses(withRecord?.jsonSchema)).toEqual(["met", "unmet", "unverifiable", "ci"]);
+  });
+});
+
+/**
+ * The few messages a hand-off writes on GitHub and prints in the terminal
+ * alike. GitHub keeps the glossary's terms; the terminal says them in plain
+ * words, on the `handed off at` line and in the outcome the summary's `handed`
+ * row prints.
+ */
+describe("a hand-off's failure, on GitHub and in the terminal", () => {
+  const handedLine = () => logged.find((line) => line.startsWith(`#${TICKET} handed off at `));
+
+  it("says a Stage that failed in plain words, and in the glossary's on GitHub", async () => {
+    runner.queue("implement", { ok: false, failure: "nonzero-exit" });
+
+    const outcome = await run();
+
+    expect(outcome).toMatchObject({ failure: "the implement stage exited non-zero" });
+    expect(handedLine()).toBe(`#${TICKET} handed off at implement · the implement stage exited non-zero`);
+    expect(lineColour(handedLine() ?? "")).toBe("red");
+    expect(handoffBody()).toContain("- Failure: the implement Stage exited non-zero");
+    expect(tracker.pullRequest(100).body).toContain(
+      "**Handed off at implement.** the implement Stage exited non-zero",
+    );
+  });
+
+  it("says a Stage that left no commits in plain words", async () => {
+    workspace.commits = [];
+
+    const outcome = await run();
+
+    expect(outcome).toMatchObject({ failure: "the implement stage left no new commits on the branch" });
+    expect(handedLine()).toBe(
+      `#${TICKET} handed off at implement · the implement stage left no new commits on the branch`,
+    );
+    expect(handoffBody()).toContain("- Failure: the implement Stage left no new commits on the branch");
+  });
+
+  it("says a verify Stage with no usable verdict in plain words", async () => {
+    runner.queue("verify", { result: { nonsense: true } });
+
+    const outcome = await run();
+
+    expect(outcome).toMatchObject({ failure: "the verify stage did not return a usable verdict" });
+    expect(handedLine()).toBe(
+      `#${TICKET} handed off at verify · the verify stage did not return a usable verdict`,
+    );
+    expect(handoffBody()).toContain("- Failure: the verify Stage did not return a usable verdict");
+    expect(tracker.pullRequest(100).body).toContain(
+      "**Handed off at verify.** the verify Stage did not return a usable verdict",
+    );
+  });
+
+  it("says a rebase the conflict Stage did not finish in plain words, on the fixing line too", async () => {
+    workspace.rebaseOutcome = { ok: false, conflict: CONFLICT };
+    workspace.rebaseStateAfterStage = UNRESOLVED;
+
+    const outcome = await run();
+
+    expect(logged).toContain(`#${TICKET} fixing · the conflict stage did not finish the rebase onto main`);
+    expect(lineColour(`#${TICKET} fixing · the conflict stage did not finish the rebase onto main`)).toBeUndefined();
+    expect(lineColour(handedLine() ?? "")).toBe("red");
+    expect(outcome).toMatchObject({ failure: "the conflict stage did not finish the rebase onto main" });
+    expect(handoffBody()).toContain("- Failure: the conflict Stage did not finish the rebase onto main");
+  });
+
+  it("says a branch in the way in plain words", async () => {
+    workspace.branches.add(BRANCH);
+
+    const outcome = await run();
+
+    const line = `the branch ${BRANCH} already exists but no worktree of this repo is on it; \
+delete it with \`git branch -D ${BRANCH}\` if the work on it is abandoned, or finish it by hand, \
+then relabel the issue ready-for-agent`;
+    expect(outcome).toMatchObject({ failure: line });
+    expect(handedLine()).toBe(`#${TICKET} handed off at setup · ${line}`);
+    expect(lineColour(handedLine() ?? "")).toBe("red");
+    expect(handoffBody()).toContain("or finish it by hand, then relabel the Ticket ready-for-agent");
+  });
+
+  it("says a branch in the way in plain words when the hand-off is cut short", async () => {
+    workspace.branches.add(BRANCH);
+    tracker.comment = async () => {
+      throw badGateway(["api", "--method", "POST", "comments"]);
+    };
+
+    expect(await run()).toMatchObject({
+      failure: expect.stringContaining("then relabel the issue ready-for-agent"),
+      fault: { side: "github" },
+    });
+  });
+
+  it("says a branch parted from the remote in plain words", async () => {
+    workspace.recordState({
+      ticket: TICKET,
+      branch: BRANCH,
+      state: "implemented",
+      fixUsed: false,
+      runId: "run-0",
+      updatedAt: "2026-09-17T09:00:00.000Z",
+    });
+    workspace.remoteBranches.add(BRANCH);
+    workspace.branches.add(BRANCH);
+    workspace.partedBranches.add(BRANCH);
+
+    const outcome = await run();
+
+    const line = `the branch ${BRANCH} on this machine and the branch ${BRANCH} on the remote have parted, \
+each holding commits the other lacks; keep the remote's by throwing this machine's away with \
+\`git branch -D ${BRANCH}\`, or force-push this machine's over it by hand, then relabel the issue ready-for-agent`;
+    expect(outcome).toMatchObject({ failure: line });
+    expect(handedLine()).toBe(`#${TICKET} handed off at setup · ${line}`);
+    expect(handoffBody()).toContain(
+      `the branch ${BRANCH} on this Host and the branch ${BRANCH} on the remote have parted`,
+    );
+    expect(handoffBody()).toContain("then relabel the Ticket ready-for-agent");
   });
 });

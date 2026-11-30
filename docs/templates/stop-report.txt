@@ -1,5 +1,5 @@
-`ticket-runner run` (run <runId>, pid <pid>) will stop once the Tickets it holds are finished. It claims no more.
-Ctrl+C in that Run's own terminal stops it at once instead, at the cost of killing the Stages it is running and leaving their Tickets stranded for the next Run.
+`ticket-runner run` (run <runId>, pid <pid>) will stop once the issues it holds are finished. It claims no more.
+Ctrl+C in that run's own terminal stops it at once instead, at the cost of killing the sessions it is running and leaving their issues stranded for the next run.
 
 Two lines on stdout, and exit code 0: the Stop reached the process the Run lock
 names. The first says which Run was asked, in the three things the lock knows
@@ -11,7 +11,7 @@ the one thing about a Stop worth saying twice.
 Everything else is one line on stderr with exit code 2 and no signal sent. No
 Run holds the lock, or the Run on this Host it names is gone:
 
-No Run to stop: nothing holds the Run lock on the `ticket-runner/lock` branch, or the Run on this Host that left it there is gone. A lock like that is the next Run's to reclaim, so nothing here removes it.
+No run to stop: nothing holds the run lock on the `ticket-runner/lock` branch, or the run on this machine that left it there is gone. A lock like that is the next run's to reclaim, so nothing here removes it.
 
 One line for both, because they are one thing to whoever asked: there is nobody
 to stop. A dead lock is left exactly where it is — reclaiming one belongs to the
@@ -21,12 +21,12 @@ A Run on another Host is named rather than signalled, because a Stop is a
 signal to a process and only the Host the Run is on can send one (ADR-0006).
 The Host is the workstation by its hostname, or the cloud Host by its session:
 
-`ticket-runner run` (run <runId>) holds the Run lock from <the workstation `<hostname>` | the cloud Host of session `<session>`>, started <startedAt>. Only that Host can send it a Stop: `ticket-runner stop` there, or its Operator on a cloud Host. Nothing was sent.
+`ticket-runner run` (run <runId>) holds the run lock from <the workstation `<hostname>` | the cloud machine of session `<session>`>, started <startedAt>. Only that machine can ask it to stop: `ticket-runner stop` there, or the cloud session that started it. Nothing was sent.
 
 A Run given Ticket numbers is asked like any other, and its first line names
 the command line it was started with, numbers and all:
 
-`ticket-runner run 12 13` (run <runId>, pid <pid>) will stop once the Tickets it holds are finished. It claims no more.
+`ticket-runner run 12 13` (run <runId>, pid <pid>) will stop once the issues it holds are finished. It claims no more.
 
 A signal that could not be delivered — the Run ended between the liveness check
 and the SIGTERM, or it belongs to a user this shell may not signal — says why:

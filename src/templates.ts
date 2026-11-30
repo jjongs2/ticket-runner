@@ -459,7 +459,7 @@ function whereTheWorkIs(
 }
 
 /** Why a Ticket handed off on a Target that merges by hand was handed off, in the words its row and log line give. */
-export const LEFT_TO_HUMAN = "left to a human, as this Target merges by hand";
+export const LEFT_TO_HUMAN = "left to a human, as this repository merges by hand";
 
 export interface MergeByHandComment extends Pick<HandoffComment, "branch" | "onRemote" | "worktree"> {
   /** The pull request a human is to merge, published ready for review. */

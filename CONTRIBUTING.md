@@ -88,7 +88,7 @@ Write issue titles in the glossary's words and keep them short. Describe behavio
 - Tests reach the orchestrator through in-memory fakes of the ports. The git-backed `Workspace` is tested against a real temporary repository. Tests never spawn `gh` or `claude`.
 - Every external effect goes through a port, the pipeline's own state included: the Run lock and a Ticket's state go through `Workspace` like every other external effect (ADR-0004), so the tests that reach them use the in-memory fake rather than a temporary repo root.
 - `scripts/` is this repository's own plumbing, what a workflow runs and no install carries. It stays thin: the judgement it needs is a module in `src/`, where the tests are.
-- Name things with the glossary where a term fits. A capitalised term is coined, renamed or redefined only in Planning, and a Stage edits `GLOSSARY.md` only where an Acceptance Criterion gives the wording. Which words are terms follows the `domain-modeling` skill, applied strictly: a word that reads right in lowercase is not one.
+- Name things in code with the glossary where a term fits; what the CLI prints says the terms in plain words, as the [Language](#language) section sets out. A capitalised term is coined, renamed or redefined only in Planning, and a Stage edits `GLOSSARY.md` only where an Acceptance Criterion gives the wording. Which words are terms follows the `domain-modeling` skill, applied strictly: a word that reads right in lowercase is not one.
 
 ## Language
 
@@ -117,8 +117,10 @@ In that Korean text, git's terms are written in English, never transliterated (`
 | release PR (once version PR) | 릴리스 PR |
 | release notes (once version notes) | 릴리스 노트 |
 
-The two renamed words, release PR and release notes, are set phrases, and neither is the Release the glossary lists, which is always capitalised.
+The two renamed words, release PR and release notes, are set phrases, and neither is the Release the glossary lists, which is capitalised in prose.
 
 Commands, program output and the strings it prints, such as labels and progress cells, stay as they are; a comment in a code block is translated, its code is not. The prose of the wiki and the READMEs, in either language, uses no em-dash (—), and an empty cell in a table's body is an en dash (–).
 
 In English and Korean text alike, prose says pull request, never PR; PR stays only where space is tight — a `PR #<n>` reference, a table cell, a label, a name — and in the set phrase release PR.
+
+What a `ticket-runner` command prints on standard output or standard error, to a terminal, a log or a pipe, is written in plain words, as `--help` is, for someone who has not read the glossary: a glossary term is said in ordinary words (an issue, the repository, this machine, left to a human) or written in lowercase (run, lanes, stage), never capitalised, and the glossary's _Avoid_ lists do not bind these words. A line that opens in lowercase stays so, and the first word of a sentence keeps its capital, a term's included (`Frontier empty.`). Names such as GitHub, Claude Code and npm keep their own case. What the pipeline writes on GitHub (comments, issue and pull request bodies, labels), the files `init` writes into a Target, and the Stage prompts keep the glossary's terms capitalised.

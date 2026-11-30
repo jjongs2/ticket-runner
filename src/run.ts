@@ -230,7 +230,7 @@ export async function processRun(
           runStop = { reason: side, command, line };
           status?.takingNoMore(false);
           pipeline.log?.(
-            `#${outcome.ticket} stopped the Run · ${releaseWords(side, pipeline.credential)}`,
+            `#${outcome.ticket} stopped the run · ${releaseWords(side, pipeline.credential)}`,
           );
           return;
         }
@@ -239,7 +239,7 @@ export async function processRun(
           runStop = releaseStop(outcome, pipeline.baseBranch);
           status?.takingNoMore(false);
           pipeline.log?.(
-            `#${outcome.ticket} stopped the Run · ${releaseWords(outcome.cause, pipeline.credential)}`,
+            `#${outcome.ticket} stopped the run · ${releaseWords(outcome.cause, pipeline.credential)}`,
           );
         } else if (outranks(outcome, runStop)) {
           runStop = releaseStop(outcome, pipeline.baseBranch);
@@ -346,7 +346,7 @@ export async function processRun(
 /** The one line a look at the Frontier that could not list it earns. */
 function pollFailure(error: unknown): string {
   const minutes = POLL_MS / 60_000;
-  return `listing the Frontier failed, trying again in ${minutes} minutes · ${(error as Error).message}`;
+  return `listing the ready issues failed, trying again in ${minutes} minutes · ${(error as Error).message}`;
 }
 
 /**

@@ -339,7 +339,7 @@ What a Run makes of a held lock depends on where the holder is:
 
 | Holder | Standing | The new Run |
 |---|---|---|
-| on this Host, its process alive, start time matching | running | refused: `Another ticket-runner is running on this Host: …` |
+| on this Host, its process alive, start time matching | running | refused: `Another ticket-runner is running on this machine: …` |
 | on this Host, its process gone (or its pid reused by another program) | abandoned | takes the lock over by itself, so a Run ended by Ctrl+C costs nothing |
 | on another Host | elsewhere | refused, never presumed dead |
 

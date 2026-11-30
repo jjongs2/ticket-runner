@@ -3,7 +3,7 @@ import { basename, dirname, join, relative } from "node:path";
 import { AGENT_BRANCH_PREFIX } from "./branch.js";
 import { CONFIG_FILENAME, type Config } from "./config.js";
 import { CONVENTIONS_PATH } from "./conventions.js";
-import { describeHost, hostKind } from "./host.js";
+import { describeMachine, hostKind } from "./host.js";
 import { newerSetUp } from "./init.js";
 import { FREE_LOCK, LOCK_BRANCH, LOCK_FILE } from "./lock.js";
 import { findStandingNotes } from "./notes.js";
@@ -134,7 +134,7 @@ export async function removeTarget(options: RemoveOptions): Promise<number> {
   // the lock and state branches behind whatever else it took out.
   if (hostKind(env) === "cloud") {
     return refuse(
-      "Refusing to remove on a cloud Host: it can delete no branch on the remote, so the Run" +
+      "Refusing to remove on a cloud machine: it can delete no branch on the remote, so the run" +
         " lock and state branches would stay. Run `ticket-runner remove` on a workstation instead.",
     );
   }
@@ -151,7 +151,7 @@ export async function removeTarget(options: RemoveOptions): Promise<number> {
   const newer = newerSetUp(repoRoot, options.version);
   if (newer !== undefined) {
     return refuse(
-      `Refusing to remove: ${newer.mark} set this Target up and this is ${newer.own}, so it may` +
+      `Refusing to remove: ${newer.mark} set this repository up and this is ${newer.own}, so it may` +
         ` have left things this version does not know to remove. Upgrade with \`${UPGRADE_COMMAND}\`,` +
         " then run `ticket-runner remove` again.",
     );
@@ -168,7 +168,7 @@ export async function removeTarget(options: RemoveOptions): Promise<number> {
     logGroup(log, "GitHub", []);
     logGroup(log, "Left for you", await leftForYou(options, { removed: false }));
     log("");
-    log("Nothing to remove: ticket-runner has not set this Target up.");
+    log("Nothing to remove: ticket-runner has not set this repository up.");
     return 0;
   }
 
@@ -231,7 +231,7 @@ export async function removeTarget(options: RemoveOptions): Promise<number> {
 
   log("");
   if (outcome.failed === 0) {
-    log("Done: the pipeline has gone from this Target.");
+    log("Done: the pipeline has gone from this repository.");
     return 0;
   }
   log(
@@ -261,8 +261,8 @@ async function heldWorkRefusal({
     const them = one ? "it" : "them";
     return (
       `Refusing to remove: ${listed} still ${one ? "carries" : "carry"} the` +
-      ` \`${config.labels.inProgress}\` label, so ${one ? "it is a Stranded Ticket" : "they are Stranded Tickets"}` +
-      ` a Run was killed holding. Finish ${them} with \`ticket-runner run\`, or relabel ${them},` +
+      ` \`${config.labels.inProgress}\` label, so ${one ? "it is an issue" : "they are issues"}` +
+      ` a run was killed holding. Finish ${them} with \`ticket-runner run\`, or relabel ${them},` +
       " then run `ticket-runner remove` again."
     );
   }
@@ -298,20 +298,20 @@ function lockRefusal(taken: Exclude<LockTake, { outcome: "taken" }>): string {
     ` ${again}`;
   if (taken.outcome === "abandoned") {
     return (
-      `Refusing to remove: ${describeHolder(holder)} holds the Run lock, but its process on this` +
-      " Host has gone. `remove` takes over no lock: start `ticket-runner run` to take it over" +
+      `Refusing to remove: ${describeHolder(holder)} holds the run lock, but its process on this` +
+      " machine has gone. `remove` takes over no lock: start `ticket-runner run` to take it over" +
       ` and finish what it held, or ${release}`
     );
   }
   if (taken.onAnotherHost) {
     return (
-      `Refusing to remove: \`${holder.command}\` (run ${holder.runId}) holds the Run lock from` +
-      ` ${describeHost(holder.host)}, started ${holder.startedAt}. Wait for it to finish or, if` +
+      `Refusing to remove: \`${holder.command}\` (run ${holder.runId}) holds the run lock from` +
+      ` ${describeMachine(holder.host)}, started ${holder.startedAt}. Wait for it to finish or, if` +
       ` it is gone, ${release}`
     );
   }
   return (
-    `Refusing to remove: ${describeHolder(holder)} holds the Run lock on this Host, started` +
+    `Refusing to remove: ${describeHolder(holder)} holds the run lock on this machine, started` +
     ` ${holder.startedAt}. Wait for it to finish, or ask it to with \`ticket-runner stop\`, ${again}`
   );
 }
@@ -526,7 +526,7 @@ async function removeFound(options: RemoveOptions, found: Found): Promise<Remova
       workspace.deleteRemoteBranch(LOCK_BRANCH),
     ));
   if (!deleted) {
-    const released = await attempt(removal.github, "the Run lock, released to free", () =>
+    const released = await attempt(removal.github, "the run lock, released to free", () =>
       workspace.releaseRunLock(),
     );
     if (released) {
@@ -624,7 +624,7 @@ async function leftForYou(
       .filter(([role, name]) => role !== "inProgress" && existing.has(name))
       .map(
         ([, name]) =>
-          `label \`${name}\`: Planning uses it too — \`gh label delete ${name}\` removes it`,
+          `label \`${name}\`: triage uses it too — \`gh label delete ${name}\` removes it`,
       );
   });
   lines.push(
@@ -644,23 +644,23 @@ async function leftForYou(
         : `branch \`${branch}\` on GitHub: pull request #${pull.number} is open on it`;
     });
   });
-  await asking("the Notes issue", async () => {
+  await asking("the notes issue", async () => {
     const notes = await findStandingNotes({ tracker, needsTriage: config.labels.needsTriage });
     return notes === undefined
       ? []
-      : [`issue #${notes}: the standing Notes issue, left open with the Notes on it`];
+      : [`issue #${notes}: the standing notes issue, left open with the notes on it`];
   });
 
   if (states.length > 0) {
     lines.push(
-      `${states.map((ticket) => `#${ticket}`).join(", ")}: no Run can resume ${states.length === 1 ? "it" : "them"}` +
+      `${states.map((ticket) => `#${ticket}`).join(", ")}: no run can resume ${states.length === 1 ? "it" : "them"}` +
         ` any more, because ${states.length === 1 ? "its state file" : "their state files"}, and any` +
         ` hand-off transcripts kept beside ${states.length === 1 ? "it" : "them"}, went with \`${STATE_BRANCH}\``,
     );
   }
 
   lines.push(
-    "comments on issues: the progress, hand-off and Note comments Runs wrote are left as they" +
+    "comments on issues: the progress, hand-off and note comments runs wrote are left as they" +
       " are, since they are addressed to humans",
   );
 

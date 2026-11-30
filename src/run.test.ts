@@ -10,6 +10,7 @@ import { OutsideFault } from "./outside-fault.js";
 import type { TicketState } from "./ports/workspace.js";
 import { type RunResult, processRun } from "./run.js";
 import { StopSignal } from "./stop.js";
+import { lineColour } from "./terminal-colour.js";
 import { FakeClock } from "./testing/clock.js";
 import {
   FAKE_PLUGIN_DIR,
@@ -430,7 +431,7 @@ describe("the time a rate-limited Run says the limit resets", () => {
     const result = await processRun(pipeline(2));
 
     expect(result.stop).toEqual({ reason: "rate-limited", resetsAt: RESETS_AT });
-    expect(logged.filter((line) => line.includes("stopped the Run"))).toHaveLength(1);
+    expect(logged.filter((line) => line.includes("stopped the run"))).toHaveLength(1);
   });
 });
 
@@ -458,8 +459,8 @@ describe("which Release a Run ends on when its Releases differ", () => {
       [5, "rate-limited"],
     ]);
     // The line stays with the Release that first stopped the Run.
-    expect(logged.filter((line) => line.includes("stopped the Run"))).toEqual([
-      "#4 stopped the Run · API failure",
+    expect(logged.filter((line) => line.includes("stopped the run"))).toEqual([
+      "#4 stopped the run · API failure",
     ]);
   });
 
@@ -550,7 +551,8 @@ describe("a Ticket a transient API failure released", () => {
     const result = await processRun(pipeline());
 
     expect(result.stop).toEqual({ reason: "api-error" });
-    expect(logged).toContain("#4 stopped the Run · API failure");
+    expect(logged).toContain("#4 stopped the run · API failure");
+    expect(lineColour("#4 stopped the run · API failure")).toBeUndefined();
   });
 });
 
@@ -573,7 +575,7 @@ describe("a Ticket whose API key ran out of budget", () => {
 
     expect(processed()).toEqual([4]);
     expect(result.stop).toEqual({ reason: "out-of-budget" });
-    expect(logged).toContain("#4 stopped the Run · out of API budget");
+    expect(logged).toContain("#4 stopped the run · out of API budget");
   });
 
   it.each([
@@ -630,7 +632,7 @@ describe("a Ticket the rate limit released on a Run on the API key", () => {
 
     await processRun(pipeline(1, "api-key"));
 
-    expect(logged).toContain("#4 stopped the Run · API rate limit");
+    expect(logged).toContain("#4 stopped the run · API rate limit");
   });
 });
 
@@ -660,7 +662,7 @@ describe("a Ticket released over a failing base branch", () => {
       commit: workspace.mergeBaseCommit,
       command: "npm test",
     });
-    expect(logged).toContain("#4 stopped the Run · failing base branch");
+    expect(logged).toContain("#4 stopped the run · failing base branch");
   });
 });
 
@@ -685,7 +687,7 @@ describe("a Ticket the rate limit released", () => {
     const result = await processRun(pipeline());
 
     expect(result.stop).toEqual({ reason: "rate-limited" });
-    expect(logged).toContain("#4 stopped the Run · rate limit");
+    expect(logged).toContain("#4 stopped the run · rate limit");
     // Every line a Run logs about a Ticket leads with that Ticket's number,
     // this one included, so interleaved Lanes stay readable one at a time.
     for (const line of logged) expect(line).toMatch(/^#\d+ /);
@@ -1219,7 +1221,7 @@ describe("Lanes", () => {
       [5, "merged"],
     ]);
     expect(result.stop).toEqual({ reason: "rate-limited" });
-    expect(logged).toContain("#4 stopped the Run · rate limit");
+    expect(logged).toContain("#4 stopped the run · rate limit");
   });
 
   it("says the limit stopped the Run once, however many Lanes were released", async () => {
@@ -1233,8 +1235,8 @@ describe("Lanes", () => {
       "released",
       "released",
     ]);
-    expect(logged.filter((line) => line.endsWith("stopped the Run · rate limit"))).toEqual([
-      "#4 stopped the Run · rate limit",
+    expect(logged.filter((line) => line.endsWith("stopped the run · rate limit"))).toEqual([
+      "#4 stopped the run · rate limit",
     ]);
   });
 
@@ -1542,8 +1544,9 @@ describe("a free Lane while another is busy", () => {
 
     expect(attempts()).toBe(2);
     expect(logged.slice(before)).toEqual([
-      "listing the Frontier failed, trying again in 5 minutes · gh: connection reset",
+      "listing the ready issues failed, trying again in 5 minutes · gh: connection reset",
     ]);
+    expect(logged.slice(before).map(lineColour)).toEqual([undefined]);
 
     tracker.addIssue({ number: 5 });
     await clock.advance(5 * MINUTE - 1);
@@ -1578,7 +1581,7 @@ describe("a free Lane while another is busy", () => {
 
     expect(attempts()).toBeGreaterThanOrEqual(3);
     expect(logged.filter((line) => line.includes("gh: connection reset"))).toEqual([
-      "listing the Frontier failed, trying again in 5 minutes · gh: connection reset",
+      "listing the ready issues failed, trying again in 5 minutes · gh: connection reset",
     ]);
     expect(result.outcomes.map((outcome) => [outcome.ticket, outcome.outcome])).toEqual([
       [4, "merged"],
@@ -1802,7 +1805,7 @@ describe("a Run a human stopped", () => {
     // The Release is what stopped the Run; the Stop asked for what was already
     // happening, and is answered all the same.
     expect(result.stop).toEqual({ reason: "rate-limited" });
-    expect(logged).toContain("#4 stopped the Run · rate limit");
+    expect(logged).toContain("#4 stopped the run · rate limit");
     expect(stopLines()).toEqual(["#5 left to finish · stopped"]);
   });
 
@@ -1826,7 +1829,7 @@ describe("a Run a human stopped", () => {
       busy: [4],
     });
     // The Release stopped nothing that the Stop had not stopped already.
-    expect(logged).not.toContain("#4 stopped the Run · rate limit");
+    expect(logged).not.toContain("#4 stopped the run · rate limit");
   });
 });
 
@@ -2036,7 +2039,7 @@ describe("a Ticket GitHub or the remote failed on its own side", () => {
       command: "git pull --ff-only origin main",
       line: PUBLICKEY,
     });
-    expect(logged).toContain("#4 stopped the Run · remote unreachable");
+    expect(logged).toContain("#4 stopped the run · remote unreachable");
   });
 
   it("ends it over a fault met before the claim too, leaving the Ticket as it was", async () => {
@@ -2111,7 +2114,7 @@ describe("a Ticket GitHub or the remote failed on its own side", () => {
       command: "gh api --method POST comments",
       line: BAD_GATEWAY,
     });
-    expect(logged).toContain("#4 stopped the Run · GitHub failure");
+    expect(logged).toContain("#4 stopped the run · GitHub failure");
     expect(tracker.issue(5).assignees).toEqual([]);
   });
 
@@ -2132,8 +2135,8 @@ describe("a Ticket GitHub or the remote failed on its own side", () => {
       { outcome: "released", ticket: 4, cause: "remote" },
     ]);
     expect(result.stop).toMatchObject({ reason: "github", command: "gh api --method POST comments" });
-    expect(logged).toContain("#5 stopped the Run · GitHub failure");
-    expect(logged).not.toContain("#4 stopped the Run · remote unreachable");
+    expect(logged).toContain("#5 stopped the run · GitHub failure");
+    expect(logged).not.toContain("#4 stopped the run · remote unreachable");
   });
 
   it("is resumed by the next Run as stranded when the hand-off kept its state and claim", async () => {

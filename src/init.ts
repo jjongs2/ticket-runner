@@ -134,7 +134,7 @@ export async function initTarget(options: InitOptions): Promise<number> {
   log("");
   log(
     failed === 0
-      ? "Ready: everything a Run expects of this Target is in place."
+      ? "Ready: everything a run expects of this repository is in place."
       : `Not ready: ${failed} ${failed === 1 ? "item is" : "items are"} yours to put right.`,
   );
   return failed === 0 ? 0 : 1;
@@ -189,7 +189,7 @@ export interface NewerSetUp {
 
 /** The line for a file of the pipeline's own that a newer pipeline wrote. */
 function leftAlone(path: string, { mark, own }: NewerSetUp): string {
-  return `${path}: left alone, because ${mark} set this Target up and this is ${own} — upgrade \`ticket-runner\` to rewrite it`;
+  return `${path}: left alone, because ${mark} set this repository up and this is ${own} — upgrade \`ticket-runner\` to rewrite it`;
 }
 
 /**
@@ -366,7 +366,7 @@ function reportedItems(
     report(
       preflight.pluginDir !== undefined,
       `the \`${SKILLS_PLUGIN}\` plugin is installed`,
-      `the \`${SKILLS_PLUGIN}\` plugin is not installed — an implement Stage has no skill without it`,
+      `the \`${SKILLS_PLUGIN}\` plugin is not installed — an implement stage has no skill without it`,
     ),
     checksReported(config),
   ];
@@ -379,14 +379,14 @@ function reportedItems(
  */
 function checksReported(config: Config): Reported {
   if (config.checks.length > 0) {
-    return { ok: true, line: `a Check is configured or inferable: ${config.checks.join(", ")}` };
+    return { ok: true, line: `a check is configured or inferable: ${config.checks.join(", ")}` };
   }
   if (config.checksNamed) {
-    return { ok: true, line: `\`checks\` is \`[]\` in ${CONFIG_FILENAME}: a Run starts with no Check command` };
+    return { ok: true, line: `\`checks\` is \`[]\` in ${CONFIG_FILENAME}: a run starts with no check command` };
   }
   return {
     ok: false,
-    line: `no Check is configured or inferable — the Stage prompts name the Check commands and a red CI is graded with them at a merge-base; name one in \`checks\` in ${CONFIG_FILENAME}, or add \`test\` and \`typecheck\` scripts to package.json`,
+    line: `no check is configured or inferable — the stage prompts name the check commands and a red CI is graded with them at a merge-base; name one in \`checks\` in ${CONFIG_FILENAME}, or add \`test\` and \`typecheck\` scripts to package.json`,
   };
 }
 

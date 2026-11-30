@@ -187,7 +187,7 @@ describe("asking a Run to stop", () => {
 
     expect(code).toBe(2);
     expect(signalled).toEqual([]);
-    expect(err).toContain("No Run to stop");
+    expect(err).toContain("No run to stop");
     expect(err).toContain("`ticket-runner/lock` branch");
     expect(out).toBe("");
   });
@@ -200,7 +200,7 @@ describe("asking a Run to stop", () => {
 
     expect(code).toBe(2);
     expect(signalled).toEqual([]);
-    expect(err).toContain("No Run to stop");
+    expect(err).toContain("No run to stop");
     expect(workspace.lock).toBeDefined();
   });
 
@@ -214,7 +214,7 @@ describe("asking a Run to stop", () => {
     expect(out).toBe("");
     expect(err).toContain("`ticket-runner run`");
     expect(err).toContain("run 2026-09-17T09-00-00-000");
-    expect(err).toContain("the cloud Host of session `session_01other`");
+    expect(err).toContain("the cloud machine of session `session_01other`");
     expect(err).toContain("started 2026-09-17T09:00:00.000Z");
     expect(err).toContain("Nothing was sent.");
   });
@@ -229,7 +229,7 @@ describe("asking a Run to stop", () => {
 
     expect(code).toBe(2);
     expect(signalled).toEqual([]);
-    expect(err).toContain("holds the Run lock from the cloud Host");
+    expect(err).toContain("holds the run lock from the cloud machine");
   });
 
   it("names a Run a Run on the other Host sees as its own", async () => {
