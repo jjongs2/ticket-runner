@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LiveScreen, LiveStatus, type Screen, describeToolCall, laneTime } from "./live-status.js";
-import { terminalPaint } from "./terminal-colour.js";
+import { terminalPaint, withoutColour } from "./terminal-colour.js";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -24,10 +24,10 @@ describe("the live status's shape", () => {
     for (const ticket of [368, 371, 372, 375]) status.took(ticket);
     time.now = 7 * MINUTE;
     status.at(375, "fix");
-    status.doing(375, "Edit src/landing.ts");
+    status.doing(375, "Edit(src/landing.ts)");
     time.now = 59 * MINUTE + 57 * SECOND;
     status.at(368, "implement");
-    status.doing(368, "Bash npm test");
+    status.doing(368, "Bash(npm test)");
     time.now = 69 * MINUTE + 50 * SECOND;
     status.at(371, "ci");
     time.now = 71 * MINUTE + 20 * SECOND;
@@ -38,19 +38,19 @@ describe("the live status's shape", () => {
       "",
       "---",
       "",
-      "run · 4/4 lanes · 1h 12m",
+      "Running · 4/4 lanes · 1h 12m",
       "",
-      "  implement  #368  12m 03s  Bash npm test",
+      "  implement  #368  12m 03s · Bash(npm test)",
       "  ci         #371   2m 10s",
-      "  waiting    #372      40s  for #371 to land",
-      "  fix        #375   1h 05m  Edit src/landing.ts",
+      "  waiting    #372      40s · for #371 to land",
+      "  fix        #375   1h 05m · Edit(src/landing.ts)",
     ]);
   });
 
   it("says lane for a Run of one, and draws no row for a free Lane", () => {
     const status = new LiveStatus(1, () => 0);
 
-    expect(shown(status)).toEqual(["", "---", "", "run · 0/1 lane · 0m", ""]);
+    expect(shown(status)).toEqual(["", "---", "", "Running · 0/1 lane · 0m", ""]);
   });
 
   it("keeps a Ticket's row where it was while the Lanes around it come and go", () => {
@@ -90,10 +90,10 @@ describe("the live status's shape", () => {
 
     expect(shown(status)[5]).toBe("  implement  #4       0s");
 
-    status.doing(4, "Read src/run.ts");
-    status.doing(4, "Bash npm test");
+    status.doing(4, "Read(src/run.ts)");
+    status.doing(4, "Bash(npm test)");
 
-    expect(shown(status)[5]).toBe("  implement  #4       0s  Bash npm test");
+    expect(shown(status)[5]).toBe("  implement  #4       0s · Bash(npm test)");
 
     status.doing(4, undefined);
 
@@ -104,7 +104,7 @@ describe("the live status's shape", () => {
     const status = new LiveStatus(1, () => 0);
     status.took(4);
     status.at(4, "verify");
-    status.doing(4, "Bash npm test");
+    status.doing(4, "Bash(npm test)");
     status.at(4, "rebase");
 
     expect(shown(status)[5]).toBe("  rebase     #4       0s");
@@ -116,21 +116,21 @@ describe("the live status's shape", () => {
     status.took(4);
     status.waiting(4, () => holder);
 
-    expect(shown(status)[5]).toBe("  waiting    #4       0s  for #5 to land");
+    expect(shown(status)[5]).toBe("  waiting    #4       0s · for #5 to land");
 
     holder = 6;
 
-    expect(shown(status)[5]).toBe("  waiting    #4       0s  for #6 to land");
+    expect(shown(status)[5]).toBe("  waiting    #4       0s · for #6 to land");
   });
 
   it("ignores what it is told about a Ticket no Lane holds", () => {
     const status = new LiveStatus(1, () => 0);
     status.at(4, "verify");
-    status.doing(4, "Bash ls");
+    status.doing(4, "Bash(ls)");
     status.waiting(4, () => 5);
     status.ended(4);
 
-    expect(shown(status)).toEqual(["", "---", "", "run · 0/1 lane · 0m", ""]);
+    expect(shown(status)).toEqual(["", "---", "", "Running · 0/1 lane · 0m", ""]);
   });
 });
 
@@ -142,15 +142,15 @@ describe("the header", () => {
     status.nextLook(5 * MINUTE);
     time.now = 25 * SECOND;
 
-    expect(shown(status)[3]).toBe("run · 1/2 lanes · 0m · nothing to take, next look in 4m 35s");
+    expect(shown(status)[3]).toBe("Running · 1/2 lanes · 0m · nothing to take, next look in 4m 35s");
 
     time.now = 6 * MINUTE;
 
-    expect(shown(status)[3]).toBe("run · 1/2 lanes · 6m · nothing to take, next look in 0s");
+    expect(shown(status)[3]).toBe("Running · 1/2 lanes · 6m · nothing to take, next look in 0s");
 
     status.nextLook(undefined);
 
-    expect(shown(status)[3]).toBe("run · 1/2 lanes · 6m");
+    expect(shown(status)[3]).toBe("Running · 1/2 lanes · 6m");
   });
 
   it("says nothing of a look while every Lane is busy", () => {
@@ -158,7 +158,7 @@ describe("the header", () => {
     status.took(4);
     status.nextLook(5 * MINUTE);
 
-    expect(shown(status)[3]).toBe("run · 1/1 lane · 0m");
+    expect(shown(status)[3]).toBe("Running · 1/1 lane · 0m");
   });
 
   it("says the Run takes no more, and that a Stop is why where it is, in place of the look", () => {
@@ -168,12 +168,12 @@ describe("the header", () => {
     // A Stop after a Release asked for what was already happening.
     released.takingNoMore(true);
 
-    expect(shown(released)[3]).toBe("run · 0/2 lanes · 0m · taking no more");
+    expect(shown(released)[3]).toBe("Running · 0/2 lanes · 0m · taking no more");
 
     const stopped = new LiveStatus(2, () => 0);
     stopped.takingNoMore(true);
 
-    expect(shown(stopped)[3]).toBe("run · 0/2 lanes · 0m · stop asked, taking no more");
+    expect(shown(stopped)[3]).toBe("Running · 0/2 lanes · 0m · stop asked, taking no more");
   });
 
   it("writes how long the Run has run in whole minutes cut down, hours from an hour", () => {
@@ -181,11 +181,11 @@ describe("the header", () => {
     const status = new LiveStatus(1, now);
     time.now = 59 * MINUTE + 59 * SECOND;
 
-    expect(shown(status)[3]).toBe("run · 0/1 lane · 59m");
+    expect(shown(status)[3]).toBe("Running · 0/1 lane · 59m");
 
     time.now = 84 * MINUTE + 59 * SECOND;
 
-    expect(shown(status)[3]).toBe("run · 0/1 lane · 1h 24m");
+    expect(shown(status)[3]).toBe("Running · 0/1 lane · 1h 24m");
   });
 });
 
@@ -238,24 +238,35 @@ describe("the columns", () => {
     const status = new LiveStatus(1, () => 0);
     status.took(4);
     status.at(4, "implement");
-    status.doing(4, "Bash npm test -- --reporter verbose");
+    status.doing(4, "Bash(npm test -- --reporter verbose)");
 
     const rows = shown(status, 30);
 
-    expect(rows[5]).toBe("  implement  #4       0s  Bas…");
-    expect(rows[3]).toBe("run · 1/1 lane · 0m");
+    expect(rows[5]).toBe("  implement  #4       0s · Ba…");
+    expect(rows[3]).toBe("Running · 1/1 lane · 0m");
     // As wide as the terminal and no wider.
     expect(rows[5]).toHaveLength(30);
+  });
+
+  it("end a call cut inside its parentheses with the ellipsis and no closing parenthesis", () => {
+    const status = new LiveStatus(1, () => 0);
+    status.took(4);
+    status.at(4, "implement");
+    status.doing(4, "Bash(npm test)");
+
+    // The whole row is 41 columns: one fewer cuts the `)` and the `t` before it.
+    expect(shown(status, 41)[5]).toBe("  implement  #4       0s · Bash(npm test)");
+    expect(shown(status, 40)[5]).toBe("  implement  #4       0s · Bash(npm tes…");
   });
 
   it("count a wide character such as Hangul as two columns when they cut", () => {
     const status = new LiveStatus(1, () => 0);
     status.took(4);
     status.at(4, "implement");
-    status.doing(4, "Bash echo 한국어");
+    status.doing(4, "Bash(echo 한국어)");
 
-    // `  implement  #4       0s  Bash echo ` is 36 columns, and each syllable two.
-    expect(shown(status, 40)[5]).toBe("  implement  #4       0s  Bash echo 한…");
+    // `  implement  #4       0s · Bash(echo ` is 37 columns, and each syllable two.
+    expect(shown(status, 40)[5]).toBe("  implement  #4       0s · Bash(echo 한…");
   });
 });
 
@@ -263,29 +274,77 @@ describe("colour and links", () => {
   const paint = terminalPaint("acme/shop", true);
   const link = (number: number) =>
     `\x1b[94m\x1b]8;;https://github.com/acme/shop/issues/${number}\x1b\\#${number}\x1b]8;;\x1b\\\x1b[0m`;
+  const dim = (text: string) => `\x1b[2m${text}\x1b[0m`;
+  const COUNTDOWN_HEAD = "Running · 3/4 lanes · 0m · nothing to take, next look in ";
 
-  it("dims the rule, links every number, and colours nothing else", () => {
-    const status = new LiveStatus(2, () => 0);
+  /** Four Lanes: one at a Stage's point with a tool call, one at `ci`, one `waiting`, one free. */
+  function threeLanes(): LiveStatus {
+    const { time, now } = clock();
+    const status = new LiveStatus(4, now);
     status.took(4);
-    status.waiting(4, () => 5);
+    status.at(4, "implement");
+    status.doing(4, "Bash(npm test)");
+    status.took(5);
+    status.at(5, "ci");
+    status.took(6);
+    status.waiting(6, () => 5);
+    status.nextLook(5 * MINUTE);
+    time.now = 25 * SECOND;
+    return status;
+  }
 
-    expect(status.lines(undefined, paint)).toEqual([
+  it("dims each row's time and what its Lane is doing, and in the header only the countdown's time", () => {
+    expect(threeLanes().lines(undefined, paint)).toEqual([
       "",
-      "\x1b[2m---\x1b[0m",
+      dim("---"),
       "",
-      "run · 1/2 lanes · 0m",
+      `${COUNTDOWN_HEAD}${dim("4m 35s")}`,
       "",
-      `  waiting    ${link(4)}       0s  for ${link(5)} to land`,
+      `  implement  ${link(4)}  ${dim("    25s · Bash(npm test)")}`,
+      `  ci         ${link(5)}  ${dim("    25s")}`,
+      // The linked number keeps the link colour at full intensity inside the dim stretch.
+      `  waiting    ${link(6)}  ${dim("    25s · for ")}${link(5)}${dim(" to land")}`,
     ]);
   });
 
-  it("leaves plain a number the cut shortens", () => {
+  it("leaves the Ticket at the terminal's default where GitHub named no repository to link it to", () => {
+    const status = new LiveStatus(1, () => 0);
+    status.took(4);
+
+    expect(status.lines(undefined, terminalPaint(undefined, true))[5]).toBe(`  setup      #4  ${dim("     0s")}`);
+  });
+
+  it("leaves unlinked a number the cut shortens, in the colour of the text around it", () => {
     const status = new LiveStatus(2, () => 0);
     status.took(4);
     status.waiting(4, () => 12834);
 
-    // `  waiting    #4       0s  for #1` and the ellipsis.
-    expect(status.lines(33, paint)[5]).toBe(`  waiting    ${link(4)}       0s  for #1…`);
+    // `  waiting    #4       0s · for #1` and the ellipsis.
+    expect(status.lines(34, paint)[5]).toBe(`  waiting    ${link(4)}  ${dim("     0s · for ")}${dim("#1…")}`);
+  });
+
+  it("gives the ellipsis the colour of the text it stands in for", () => {
+    const lines = (width: number) => threeLanes().lines(width, paint);
+
+    // Cut inside the countdown, and at its first character.
+    expect(lines(COUNTDOWN_HEAD.length + 5)[3]).toBe(`${COUNTDOWN_HEAD}${dim("4m 3…")}`);
+    expect(lines(COUNTDOWN_HEAD.length + 1)[3]).toBe(`${COUNTDOWN_HEAD}${dim("…")}`);
+    // Cut before the countdown, and inside a row's point.
+    expect(lines(COUNTDOWN_HEAD.length)[3]).toBe(`${COUNTDOWN_HEAD.slice(0, -1)}…`);
+    expect(lines(8)[5]).toBe("  imple…");
+  });
+
+  it("draws, without its colour codes, what it draws where NO_COLOR is set, at every width", () => {
+    const coloured = terminalPaint("acme/shop", true);
+    const uncoloured = terminalPaint("acme/shop", false);
+    for (const width of [undefined, ...Array.from({ length: 80 }, (_, index) => index + 1)]) {
+      const plain = threeLanes().lines(width, uncoloured);
+
+      expect(threeLanes().lines(width, coloured).map(withoutColour)).toEqual(plain);
+    }
+    const plain = threeLanes().lines(undefined, uncoloured);
+    expect(plain[3]).toBe(`${COUNTDOWN_HEAD}4m 35s`);
+    expect(plain[5]).toBe(`  implement  ${withoutColour(link(4))}      25s · Bash(npm test)`);
   });
 });
 
@@ -293,19 +352,21 @@ describe("what a Stage's call shows as", () => {
   const WORKTREE = "/repo/.worktrees/ticket-4";
 
   it.each([
-    [{ name: "Bash", input: { command: "npm test" } }, "Bash npm test"],
-    [{ name: "Read", input: { file_path: `${WORKTREE}/src/run.ts` } }, "Read src/run.ts"],
-    [{ name: "Edit", input: { file_path: `${WORKTREE}/src/run.ts` } }, "Edit src/run.ts"],
-    [{ name: "Write", input: { file_path: "/tmp/notes.md" } }, "Write /tmp/notes.md"],
-    [{ name: "Read", input: { file_path: "/repo/.worktrees/ticket-40/a.ts" } }, "Read /repo/.worktrees/ticket-40/a.ts"],
-    [{ name: "Grep", input: { pattern: "LiveStatus" } }, "Grep LiveStatus"],
-    [{ name: "Glob", input: { pattern: "src/**/*.ts" } }, "Glob src/**/*.ts"],
-    [{ name: "Agent", input: { description: "Review the diff" } }, "Agent Review the diff"],
-    [{ name: "Skill", input: { skill: "mattpocock-skills:tdd" } }, "Skill mattpocock-skills:tdd"],
+    [{ name: "Bash", input: { command: "npm test" } }, "Bash(npm test)"],
+    [{ name: "Read", input: { file_path: `${WORKTREE}/src/run.ts` } }, "Read(src/run.ts)"],
+    [{ name: "Edit", input: { file_path: `${WORKTREE}/src/run.ts` } }, "Edit(src/run.ts)"],
+    [{ name: "Write", input: { file_path: "/tmp/notes.md" } }, "Write(/tmp/notes.md)"],
+    [{ name: "Read", input: { file_path: "/repo/.worktrees/ticket-40/a.ts" } }, "Read(/repo/.worktrees/ticket-40/a.ts)"],
+    [{ name: "Grep", input: { pattern: "LiveStatus" } }, "Grep(LiveStatus)"],
+    [{ name: "Glob", input: { pattern: "src/**/*.ts" } }, "Glob(src/**/*.ts)"],
+    [{ name: "Agent", input: { description: "Review the diff" } }, "Agent(Review the diff)"],
+    [{ name: "Skill", input: { skill: "mattpocock-skills:tdd" } }, "Skill(mattpocock-skills:tdd)"],
     [{ name: "TodoWrite", input: { todos: [] } }, "TodoWrite"],
     [{ name: "Bash", input: { cmd: "renamed" } }, "Bash"],
     [{ name: "Bash", input: "npm test" }, "Bash"],
     [{ name: "Bash", input: null }, "Bash"],
+    [{ name: "Bash", input: { command: " \n\t " } }, "Bash"],
+    [{ name: "Read", input: { file_path: "" } }, "Read"],
   ])("shows %j as %s", (call, written) => {
     expect(describeToolCall(call, WORKTREE)).toBe(written);
   });
@@ -313,7 +374,7 @@ describe("what a Stage's call shows as", () => {
   it("folds line breaks into one space, and keeps escape codes off the terminal", () => {
     const call = { name: "Bash", input: { command: "git commit -m 'one'  \n\n  -m 'two'\r\nprintf '\x1b[2J'" } };
 
-    expect(describeToolCall(call, WORKTREE)).toBe("Bash git commit -m 'one' -m 'two' printf ' [2J'");
+    expect(describeToolCall(call, WORKTREE)).toBe("Bash(git commit -m 'one' -m 'two' printf ' [2J')");
   });
 });
 
@@ -338,7 +399,7 @@ function ticks() {
 }
 
 describe("the live status on a terminal", () => {
-  const BLOCK = "\n---\n\nrun · 0/1 lane · 0m\n\n";
+  const BLOCK = "\n---\n\nRunning · 0/1 lane · 0m\n\n";
 
   it("prints each line above the status and draws the status below it, in one write", () => {
     const { writes, screen } = terminal();
@@ -417,7 +478,7 @@ describe("the live status on a terminal", () => {
     width = undefined;
     live.redraw();
 
-    expect(writes[0]).toBe("opening\n\n---\n\nrun · 0/1…\n\n");
+    expect(writes[0]).toBe("opening\n\n---\n\nRunning ·…\n\n");
     expect(writes[1]).toBe(`\r\x1b[5A\x1b[J${BLOCK}`);
   });
 });

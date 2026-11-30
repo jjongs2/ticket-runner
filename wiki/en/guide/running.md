@@ -244,28 +244,29 @@ The command line and the prompt are written before the Stage starts and output a
 In a terminal, the Run draws a live status below its lines and redraws it every second. It has the summary's shape, and the summary takes its place when the Run ends:
 
 ```text
-#365 verified · 5 met
-#365 merged · PR #370
-
 ---
 
-run · 4/4 lanes · 1h 12m
+Running · 4/5 lanes · 1h 12m · nothing to take, next look in 4m 35s
 
-  implement  #368  12m 03s  Bash npm test
+  implement  #368  12m 03s · Bash(npm test)
   ci         #371   2m 10s
-  waiting    #372      40s  for #371 to land
-  fix        #375   1h 05m  Edit src/landing.ts
+  waiting    #372      40s · for #371 to land
+  verify     #376      12s · TodoWrite
 ```
 
-The header counts the busy Lanes and says how long the Run has run, written as the summary's header writes it. While a Lane is free and the Run will look at the Frontier again, it adds `· nothing to take, next look in 4m 35s`. Once the Run takes no more Tickets it adds `· taking no more` instead, or `· stop asked, taking no more` after a Stop. Each row is a Lane holding a Ticket, and a free Lane has none: the point it is at, as the progress comment names it, or `waiting` while it waits for another Lane's Ticket to leave the [Landing](./ticket-to-merge.md#the-landing), then the Ticket, how long it has been at that point, and what it is doing:
+The header counts the busy Lanes and says how long the Run has run, written as the summary's header writes it. While a Lane is free and the Run will look at the Frontier again, it adds `· nothing to take, next look in 4m 35s`. Once the Run takes no more Tickets it adds `· taking no more` instead, or `· stop asked, taking no more` after a Stop. Each row is a Lane holding a Ticket, and a free Lane has none: the point it is at, as the progress comment names it, or `waiting` while it waits for another Lane's Ticket to leave the [Landing](./ticket-to-merge.md#the-landing), then the Ticket, how long it has been at that point, and, after a ` · `, what it is doing:
 
 | Point | What the row ends with |
 |---|---|
-| A Stage's: `implement`, `verify`, `fix`, `conflict`, and `pr` while the pr Stage runs | The main session's last tool call: `Bash` and its command, `Read`, `Edit` or `Write` and the path, relative to the worktree inside it, `Grep` or `Glob` and the pattern, `Agent` and its description, `Skill` and the skill, any other tool by its name. Empty until the Stage's first call and again once it has ended. A subagent's calls are left out |
+| A Stage's: `implement`, `verify`, `fix`, `conflict`, and `pr` while the pr Stage runs | The main session's last tool call, written as Claude Code writes one but under the tool's own name: `Bash(<command>)`, `Read(<path>)`, `Edit(<path>)` or `Write(<path>)` with a path inside the worktree relative to it, `Grep(<pattern>)` or `Glob(<pattern>)`, `Agent(<description>)`, `Skill(<skill name>)`, and any other tool by its name alone, such as `TodoWrite`. Empty until the Stage's first call and again once it has ended, and the row then ends at its time. A subagent's calls are left out |
 | `waiting` | `for #<n> to land`, naming the Ticket in the Landing |
 | `setup`, `rebase`, `ci`, `merge`, and `pr` while the pull request is published | – |
 
-The columns keep their width for the whole Run, and a line wider than the terminal is cut at its end with `…`. The `---` is dim and the numbers are links, as on the Run's lines; nothing else in it is coloured. It costs no call to GitHub and writes no file. A Run killed with Ctrl+C (SIGINT) or SIGKILL, or one that ends in an error, leaves the last live status on screen, which shows where each Ticket was. A log file or a pipe gets none of it, which is also how to turn it off. A line on stderr, or a terminal resized between redraws, can leave stale rows behind.
+The columns keep their width for the whole Run, and a line wider than the terminal is cut at its end with `…`, with no `)` when the cut falls inside a call's parentheses.
+
+Where colour is on, a row's time, its ` · ` and what it is doing are dim, and in the header only the countdown's time, `4m 35s`. A clock draws the eye by changing, and what a Stage is doing is there to skim rather than to act on, so neither needs the brightness. The header's duration changes once a minute and stays the terminal's default, as the summary's header does, and so do the point and the Ticket. The `---` is dim and the numbers are links, as on the Run's lines, bright blue inside a dim stretch too; nothing else in it is coloured. The dim is the one the Run's lines use, which follows your terminal's theme. With `NO_COLOR` set, the ` · ` still keeps the time and what the Lane is doing apart.
+
+It costs no call to GitHub and writes no file. A Run killed with Ctrl+C (SIGINT) or SIGKILL, or one that ends in an error, leaves the last live status on screen, which shows where each Ticket was. A log file or a pipe gets none of it, which is also how to turn it off. A line on stderr, or a terminal resized between redraws, can leave stale rows behind.
 
 ## From the Claude app
 

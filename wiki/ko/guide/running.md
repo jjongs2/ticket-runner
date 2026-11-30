@@ -244,28 +244,29 @@ Stage가 한 일은 모두 Target의 gitignore된 `.ticket-runner/` 아래 디�
 터미널에서 Run은 자기 줄들 아래에 실시간 상태를 그리고 1초마다 다시 그립니다. 요약과 같은 모양이라, Run이 끝나면 요약이 그 자리를 차지합니다.
 
 ```text
-#365 verified · 5 met
-#365 merged · PR #370
-
 ---
 
-run · 4/4 lanes · 1h 12m
+Running · 4/5 lanes · 1h 12m · nothing to take, next look in 4m 35s
 
-  implement  #368  12m 03s  Bash npm test
+  implement  #368  12m 03s · Bash(npm test)
   ci         #371   2m 10s
-  waiting    #372      40s  for #371 to land
-  fix        #375   1h 05m  Edit src/landing.ts
+  waiting    #372      40s · for #371 to land
+  verify     #376      12s · TodoWrite
 ```
 
-머리 줄은 일하는 Lane의 수와 Run이 얼마나 돌았는지를 요약의 머리 줄과 같은 꼴로 적습니다. 빈 Lane이 있고 Run이 Frontier를 다시 볼 예정이면 `· nothing to take, next look in 4m 35s`를 붙입니다. Run이 더는 Ticket을 가져가지 않게 되면 그 대신 `· taking no more`를, Stop 때문이면 `· stop asked, taking no more`를 붙입니다. 줄마다 Ticket을 쥔 Lane 하나이고, 빈 Lane에는 줄이 없습니다. 진행 상황 코멘트가 부르는 이름으로 그 Lane이 있는 단계, 또는 다른 Lane의 Ticket이 [Landing](./ticket-to-merge.md#the-landing)을 떠나기를 기다리는 동안이면 `waiting`, 그다음 Ticket, 그 단계에 머문 시간, 그리고 하고 있는 일이 옵니다.
+머리 줄은 일하는 Lane의 수와 Run이 얼마나 돌았는지를 요약의 머리 줄과 같은 꼴로 적습니다. 빈 Lane이 있고 Run이 Frontier를 다시 볼 예정이면 `· nothing to take, next look in 4m 35s`를 붙입니다. Run이 더는 Ticket을 가져가지 않게 되면 그 대신 `· taking no more`를, Stop 때문이면 `· stop asked, taking no more`를 붙입니다. 줄마다 Ticket을 쥔 Lane 하나이고, 빈 Lane에는 줄이 없습니다. 진행 상황 코멘트가 부르는 이름으로 그 Lane이 있는 단계, 또는 다른 Lane의 Ticket이 [Landing](./ticket-to-merge.md#the-landing)을 떠나기를 기다리는 동안이면 `waiting`, 그다음 Ticket, 그 단계에 머문 시간, 그리고 ` · ` 뒤에 하고 있는 일이 옵니다.
 
 | 단계 | 줄 끝에 오는 것 |
 |---|---|
-| Stage의 단계: `implement`, `verify`, `fix`, `conflict`, pr Stage가 도는 동안의 `pr` | 메인 세션의 마지막 도구 호출. `Bash`와 그 명령, `Read`, `Edit`, `Write`와 경로(worktree 안이면 worktree 기준 상대 경로), `Grep`, `Glob`과 패턴, `Agent`와 그 설명, `Skill`과 그 skill, 그 밖의 도구는 이름만. Stage의 첫 호출 전과 Stage가 끝난 뒤에는 비어 있음. subagent의 호출은 빠짐 |
+| Stage의 단계: `implement`, `verify`, `fix`, `conflict`, pr Stage가 도는 동안의 `pr` | 메인 세션의 마지막 도구 호출. Claude Code가 적는 꼴을 따르되 도구의 원래 이름으로 적음. `Bash(<command>)`, `Read(<path>)`, `Edit(<path>)`, `Write(<path>)`(worktree 안의 경로는 worktree 기준 상대 경로), `Grep(<pattern>)`, `Glob(<pattern>)`, `Agent(<description>)`, `Skill(<skill name>)`, 그 밖의 도구는 `TodoWrite`처럼 이름만. Stage의 첫 호출 전과 Stage가 끝난 뒤에는 비어 있고, 그때 줄은 시간에서 끝남. subagent의 호출은 빠짐 |
 | `waiting` | `for #<n> to land`, Landing에 있는 Ticket |
 | `setup`, `rebase`, `ci`, `merge`, pull request를 게시하는 동안의 `pr` | – |
 
-열 너비는 Run 내내 그대로이고, 터미널보다 넓은 줄은 끝을 잘라 `…`로 맺습니다. `---`는 흐리게, 번호는 Run의 줄들처럼 링크가 되며, 그 밖에는 색을 칠하지 않습니다. GitHub를 한 번도 부르지 않고 파일도 쓰지 않습니다. Ctrl+C(SIGINT)나 SIGKILL로 kill된 Run, 또는 오류로 끝난 Run은 마지막 실시간 상태를 화면에 남기니, 각 Ticket이 어디에 있었는지 보입니다. 로그 파일이나 파이프에는 전혀 가지 않으니, 끄는 방법도 출력을 돌리는 것입니다. stderr에 찍힌 줄이나 다시 그리는 사이에 크기가 바뀐 터미널은 낡은 줄을 남길 수 있습니다.
+열 너비는 Run 내내 그대로이고, 터미널보다 넓은 줄은 끝을 잘라 `…`로 맺습니다. 호출의 괄호 안에서 잘리면 `)` 없이 `…`로 끝납니다.
+
+색이 켜져 있으면 줄의 시간, 그 뒤의 ` · `, 하고 있는 일이 흐리게 나오고, 머리 줄에서는 카운트다운의 시간 `4m 35s`만 흐리게 나옵니다. 시계는 바뀌는 것만으로 눈길을 끌고, Stage가 하고 있는 일은 훑어볼 것이지 처리할 것이 아니니, 둘 다 밝을 필요가 없습니다. 머리 줄의 Run 시간은 1분에 한 번 바뀌므로 요약의 머리 줄처럼 터미널 기본색으로 두고, 단계와 Ticket도 기본색입니다. `---`는 흐리게, 번호는 Run의 줄들처럼 링크가 되고 흐린 부분 안에서도 밝은 파랑이며, 그 밖에는 색을 칠하지 않습니다. 이 흐림은 Run의 줄들과 같은 흐림이라 터미널 테마를 따릅니다. `NO_COLOR`를 설정해도 ` · `가 시간과 Lane이 하는 일을 갈라 놓습니다.
+
+GitHub를 한 번도 부르지 않고 파일도 쓰지 않습니다. Ctrl+C(SIGINT)나 SIGKILL로 kill된 Run, 또는 오류로 끝난 Run은 마지막 실시간 상태를 화면에 남기니, 각 Ticket이 어디에 있었는지 보입니다. 로그 파일이나 파이프에는 전혀 가지 않으니, 끄는 방법도 출력을 돌리는 것입니다. stderr에 찍힌 줄이나 다시 그리는 사이에 크기가 바뀐 터미널은 낡은 줄을 남길 수 있습니다.
 
 ## Claude 앱에서 실행하기 {#from-the-claude-app}
 

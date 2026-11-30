@@ -17,7 +17,7 @@ import { isAbsolute, relative } from "node:path";
 import type { ToolCall } from "./ports/agent-runner.js";
 import { type ProgressPoint, durationWords } from "./progress.js";
 import { SUMMARY_RULE, columns, runDuration } from "./templates.js";
-import { PLAIN, type Paint } from "./terminal-colour.js";
+import { type Colour, PLAIN, type Paint } from "./terminal-colour.js";
 
 /**
  * The point a Lane is at: the progress comment's, or `waiting` while its
@@ -75,6 +75,19 @@ const TIME_WIDTH = 7;
 
 /** What a line cut at the terminal's edge ends with. */
 const ELLIPSIS = "…";
+
+/** What sets a row's time apart from what its Lane is doing, as the Run's lines set their parts apart. */
+const SEPARATOR = " · ";
+
+/**
+ * A stretch of a line in one colour, the terminal's default where it has none.
+ * What changes every second and what a Stage is doing are dim: a clock draws
+ * the eye by changing, and what a Stage is doing is there to skim.
+ */
+interface Stretch {
+  text: string;
+  colour?: Colour | undefined;
+}
 
 /**
  * What the live status knows of a Run: each Lane's Ticket, the point it is at
@@ -157,26 +170,33 @@ export class LiveStatus implements LiveReport {
     ];
   }
 
-  private header(busy: number, now: number): string {
+  /**
+   * The header, with the countdown's time dim: the Run's duration changes once
+   * a minute, and stays the default as the summary's header does.
+   */
+  private header(busy: number, now: number): Stretch[] {
     const lanes = this.lanes.length;
-    const head = `run · ${busy}/${lanes} ${lanes === 1 ? "lane" : "lanes"} · ${runDuration(now - this.startedAt)}`;
+    const head = `Running · ${busy}/${lanes} ${lanes === 1 ? "lane" : "lanes"} · ${runDuration(now - this.startedAt)}`;
     if (this.noMore !== undefined) {
-      return `${head} · ${this.noMore.stopAsked ? "stop asked, " : ""}taking no more`;
+      return [{ text: `${head} · ${this.noMore.stopAsked ? "stop asked, " : ""}taking no more` }];
     }
     if (this.nextLookAt !== undefined && busy < lanes) {
-      return `${head} · nothing to take, next look in ${durationWords(Math.max(0, this.nextLookAt - now))}`;
+      return [
+        { text: `${head} · nothing to take, next look in ` },
+        { text: durationWords(Math.max(0, this.nextLookAt - now)), colour: "dim" },
+      ];
     }
-    return head;
+    return [{ text: head }];
   }
 
-  private row(lane: Lane, now: number): string {
+  /** A row: the point and the Ticket at the default, then the time and what the Lane is doing dim. */
+  private row(lane: Lane, now: number): Stretch[] {
     const activity = lane.point === "waiting" ? landingWait(lane.holder?.()) : (lane.activity ?? "");
-    const cells = [
-      lane.point.padEnd(POINT_WIDTH),
-      `#${lane.ticket}`.padEnd(this.ticketWidth),
-      laneTime(now - lane.since).padStart(TIME_WIDTH),
-    ].join("  ");
-    return activity === "" ? `  ${cells}` : `  ${cells}  ${activity}`;
+    const time = laneTime(now - lane.since).padStart(TIME_WIDTH);
+    return [
+      { text: `  ${lane.point.padEnd(POINT_WIDTH)}  ${`#${lane.ticket}`.padEnd(this.ticketWidth)}  ` },
+      { text: activity === "" ? time : `${time}${SEPARATOR}${activity}`, colour: "dim" },
+    ];
   }
 
   private lane(ticket: number): Lane | undefined {
@@ -214,23 +234,69 @@ function twoDigits(count: number): string {
 }
 
 /**
- * `text` handed through `paint`, cut at its end with `…` where it is wider than
- * `width`, as the summary measures a row's width: a wide character such as
- * Hangul counting two. A `#N` the cut shortens stays plain, since `#1283…` may
- * have been `#12834` and a link would open another issue.
+ * `line`, each stretch handed through `paint` in its colour, cut at its end
+ * with `…` where it is wider than `width`, as the summary measures a row's
+ * width: a wide character such as Hangul counting two. The `…` takes the colour
+ * of the text it stands in for. A `#N` the cut shortens is left unlinked, in
+ * the colour of the text around it, since `#1283…` may have been `#12834` and a
+ * link would open another issue.
  */
-function fitted(text: string, width: number | undefined, paint: Paint): string {
-  if (width === undefined || columns(text) <= width) return paint(text);
+function fitted(line: Stretch[], width: number | undefined, paint: Paint): string {
+  const text = line.map((stretch) => stretch.text).join("");
+  if (width === undefined || columns(text) <= width) return painted(line, paint);
   let kept = "";
   for (const character of text) {
     if (columns(kept + character) + columns(ELLIPSIS) > width) break;
     kept += character;
   }
+  const ellipsis: Stretch = { text: ELLIPSIS, colour: colourAt(line, kept.length) };
   const cut = /#\d*$/.exec(kept);
-  if (cut !== null && /\d/.test(text.charAt(kept.length))) {
-    return `${paint(kept.slice(0, cut.index))}${cut[0]}${ELLIPSIS}`;
+  if (cut === null || !/\d/.test(text.charAt(kept.length))) {
+    return painted(joined([...slice(line, 0, kept.length), ellipsis]), paint);
   }
-  return `${paint(kept)}${ELLIPSIS}`;
+  return [
+    painted(slice(line, 0, cut.index), paint),
+    painted(joined([...slice(line, cut.index, kept.length), ellipsis]), paint, false),
+  ].join("");
+}
+
+/** `line`'s stretches each handed through `paint`, its numbers linked unless `linked` is false. */
+function painted(line: Stretch[], paint: Paint, linked = true): string {
+  return line.map(({ text, colour }) => paint(text, colour, linked)).join("");
+}
+
+/** `line` with each run of stretches in one colour made one stretch. */
+function joined(line: Stretch[]): Stretch[] {
+  const runs: Stretch[] = [];
+  for (const stretch of line) {
+    const last = runs.at(-1);
+    if (last !== undefined && last.colour === stretch.colour) last.text += stretch.text;
+    else runs.push({ ...stretch });
+  }
+  return runs;
+}
+
+/** The part of `line` from index `start` of its text up to `end`, each stretch keeping its colour. */
+function slice(line: Stretch[], start: number, end: number): Stretch[] {
+  const sliced: Stretch[] = [];
+  let at = 0;
+  for (const stretch of line) {
+    const from = Math.max(start - at, 0);
+    const to = Math.min(end - at, stretch.text.length);
+    if (from < to) sliced.push({ ...stretch, text: stretch.text.slice(from, to) });
+    at += stretch.text.length;
+  }
+  return sliced;
+}
+
+/** The colour of the stretch holding index `at` of `line`'s text. */
+function colourAt(line: Stretch[], at: number): Colour | undefined {
+  let end = 0;
+  for (const stretch of line) {
+    end += stretch.text.length;
+    if (at < end) return stretch.colour;
+  }
+  return line.at(-1)?.colour;
 }
 
 /**
@@ -250,10 +316,11 @@ const SHOWN_ARGUMENT: Partial<Record<string, { field: string; path?: true }>> = 
 
 /**
  * What a Stage's tool call shows as in the live status: the tool's name and its
- * main argument, on one line. A path inside the worktree is shown relative to
+ * main argument in parentheses, on one line, as Claude Code writes a call, but
+ * under the tool's own name. A path inside the worktree is shown relative to
  * it, any other as it is. A tool the table does not list, or a listed one whose
  * input lacks the field, shows by its name alone, which is all a tool the CLI
- * renames costs.
+ * renames costs. So does an argument that is empty once folded.
  */
 export function describeToolCall({ name, input }: ToolCall, worktree: string): string {
   const shown = SHOWN_ARGUMENT[name];
@@ -263,7 +330,7 @@ export function describeToolCall({ name, input }: ToolCall, worktree: string): s
       : (input as Record<string, unknown>)[shown.field];
   if (shown === undefined || typeof value !== "string") return name;
   const argument = oneLine(shown.path === true ? shownPath(value, worktree) : value);
-  return argument === "" ? name : `${name} ${argument}`;
+  return argument === "" ? name : `${name}(${argument})`;
 }
 
 /** `path` relative to `worktree` where it is inside it, and as it is anywhere else. */
