@@ -16,6 +16,7 @@ import type {
   StageName,
   StageRequest,
   StageResult,
+  ToolCall,
 } from "../ports/agent-runner.js";
 import type {
   Authentication,
@@ -445,6 +446,8 @@ export class FakeAgentRunner implements AgentRunner {
   private effects = new Map<StageName, () => void>();
   /** Where a Stage parks before it comes back; see {@link holds}. */
   private held = new Map<StageName, Hold>();
+  /** The tool calls each Stage's main session makes; see {@link makes}. */
+  private madeCalls = new Map<StageName, ToolCall[]>();
 
   constructor(private readonly defaults: Partial<Record<StageName, StageResult>> = {}) {}
 
@@ -475,6 +478,16 @@ export class FakeAgentRunner implements AgentRunner {
     return hold;
   }
 
+  /**
+   * Say which tool calls a Stage's main session makes every time it runs,
+   * handed on as they are made, before the Stage parks at any hold, to a Run
+   * that asks for them.
+   */
+  makes(stage: StageName, calls: ToolCall[]): this {
+    this.madeCalls.set(stage, calls);
+    return this;
+  }
+
   /** Queue the next result for a Stage, overriding the default. */
   queue(stage: StageName, result: Partial<StageResult>): this {
     const existing = this.queued.get(stage) ?? [];
@@ -501,6 +514,7 @@ export class FakeAgentRunner implements AgentRunner {
     // Before the result is read, and whatever it turns out to be: a session
     // that committed and then ran out of time still committed.
     this.effects.get(request.stage)?.();
+    for (const call of this.madeCalls.get(request.stage) ?? []) request.onToolCall?.(call);
     await this.held.get(request.stage)?.reached();
     const queued = this.queued.get(request.stage);
     if (queued && queued.length > 0) return queued.shift() as StageResult;

@@ -1,5 +1,14 @@
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -8,6 +17,7 @@ import { CLAUDE_SECTION, CONVENTIONS_PATH, conventionsDoc } from "./conventions.
 import { OPERATOR_SKILL_PATH, operatorSkill } from "./operator-skill.js";
 import { SELF_HOSTING_GUIDANCE, STAGE_BOUNDARY_GUIDANCE } from "./prompts.js";
 import { type Work, startRun } from "./start.js";
+import type { Repeat, Screen } from "./live-status.js";
 import { withoutColour } from "./terminal-colour.js";
 import type { StopSource } from "./stop.js";
 import {
@@ -44,6 +54,11 @@ let runner: FakeAgentRunner;
 let workspace: FakeWorkspace;
 
 beforeEach(() => {
+  setUpTarget();
+});
+
+/** A fresh Target as `init` leaves it, with fresh fakes beside it. */
+function setUpTarget(): void {
   repoRoot = mkdtempSync(join(tmpdir(), "ticket-runner-start-"));
   // A Target as `init` leaves it: its own package.json, the two ignored
   // directories, the conventions document, a `CLAUDE.md` pointing at it and
@@ -61,7 +76,7 @@ beforeEach(() => {
   workspace = new FakeWorkspace();
   // And pushed, so every Ticket's worktree has them too.
   pushInitFiles("main");
-});
+}
 
 afterEach(() => {
   rmSync(repoRoot, { recursive: true, force: true });
@@ -89,6 +104,7 @@ async function start(
   repository?: string,
   env: Record<string, string | undefined> = {},
   terminal?: boolean,
+  drawn?: { screen: Screen; repeat?: Repeat },
 ) {
   const out: string[] = [];
   const err: string[] = [];
@@ -108,6 +124,7 @@ async function start(
     error: (line) => err.push(line),
     ...(signals === undefined ? {} : { signals }),
     ...(terminal === undefined ? {} : { terminal }),
+    ...drawn,
   });
   return { code, out: out.join("\n"), lines: out, err: err.join("\n") };
 }
@@ -1611,5 +1628,242 @@ describe("what a Run says about the Target's conventions document", () => {
     await start();
 
     expect(readFileSync(join(repoRoot, CONVENTIONS_PATH), "utf8")).toBe(older);
+  });
+});
+
+/**
+ * Where standard output is a terminal, the Run draws the live status below its
+ * lines; anywhere else it prints what it always printed. Either way it is the
+ * same Run: the live status asks nothing of anything and writes no file.
+ */
+describe("the live status", () => {
+  /** A terminal that keeps every write, as wide as a terminal is. */
+  function screen() {
+    const writes: string[] = [];
+    const drawn: Screen = { write: (text) => writes.push(text), columns: () => 120 };
+    return { writes, drawn };
+  }
+
+  /** Redraws the test fires itself, and whether the Run stopped them. */
+  function redraws() {
+    const state = { tick: (): void => {}, stopped: false };
+    const repeat: Repeat = (_ms, tick) => {
+      state.tick = tick;
+      return () => {
+        state.stopped = true;
+      };
+    };
+    return { state, repeat };
+  }
+
+  /**
+   * What a terminal shows once every write has landed: each erase takes back
+   * the lines the status drew, and every line printed above it stays.
+   */
+  function onScreen(writes: string[]): string {
+    let lines: string[] = [];
+    for (const write of writes) {
+      const erase = /^\r\x1b\[(\d+)A\x1b\[J/.exec(write);
+      if (erase !== null) lines = lines.slice(0, lines.length - Number(erase[1]));
+      lines.push(...write.slice(erase?.[0].length ?? 0).split("\n").slice(0, -1));
+    }
+    return lines.join("\n");
+  }
+
+  /** The status drawn last: the lines from the last `---` down. */
+  function lastStatus(writes: string[]): string[] {
+    const shown = onScreen(writes).split("\n");
+    return shown.slice(shown.lastIndexOf("---") - 1);
+  }
+
+  /**
+   * Two Lanes and three Tickets: #4 and #6 merge, #5 is handed off when its
+   * implement Stage fails, and every implement Stage makes two tool calls.
+   */
+  function threeTickets(): void {
+    write(CONFIG_FILENAME, JSON.stringify({ lanes: 2 }));
+    for (const number of [4, 5, 6]) tracker.addIssue({ number });
+    tracker.repositoryName = undefined;
+    runner.queue("implement", stageResult());
+    runner.queue("implement", { ok: false, failure: "nonzero-exit" });
+    runner.makes("implement", [
+      { name: "Read", input: { file_path: join(repoRoot, "src/a.ts") } },
+      { name: "Bash", input: { command: "npm test" } },
+    ]);
+  }
+
+  /**
+   * `target` with every method it is asked counted in `calls`, reads included,
+   * with the arguments it was given, the Target's root and the clock's times
+   * named as such, since two Runs share neither.
+   */
+  function counted<T extends object>(target: T, name: string, calls: string[]): T {
+    return new Proxy(target, {
+      get(object, key, receiver) {
+        const value: unknown = Reflect.get(object, key, receiver);
+        if (typeof value !== "function") return value;
+        return (...args: unknown[]) => {
+          const given = (JSON.stringify(args) ?? "")
+            .replaceAll(repoRoot, "<root>")
+            .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g, "<time>");
+          calls.push(`${name}.${String(key)}(${given})`);
+          return (value as (...given: unknown[]) => unknown).apply(object, args);
+        };
+      },
+    });
+  }
+
+  /** Every file under `.ticket-runner/`, by its path there, with the Target's root named as such. */
+  function runFiles(): Record<string, string> {
+    const directory = join(repoRoot, ".ticket-runner");
+    const files: Record<string, string> = {};
+    for (const name of readdirSync(directory, { recursive: true, encoding: "utf8" }).sort()) {
+      const path = join(directory, name);
+      if (statSync(path).isFile()) {
+        files[name] = readFileSync(path, "utf8").replaceAll(repoRoot, "<root>");
+      }
+    }
+    return files;
+  }
+
+  it("makes the same calls in the same order, and leaves the same files, in a terminal and out of one", async () => {
+    const runs: { calls: string[]; files: Record<string, string>; code: number }[] = [];
+    for (const terminal of [true, false]) {
+      const firstRoot = repoRoot;
+      setUpTarget();
+      rmSync(firstRoot, { recursive: true, force: true });
+      threeTickets();
+      const calls: string[] = [];
+      tracker = counted(tracker, "tracker", calls);
+      workspace = counted(workspace, "workspace", calls);
+      const { drawn } = screen();
+
+      const { code } = await start(
+        { command: "run" },
+        undefined,
+        undefined,
+        { NO_COLOR: "1" },
+        terminal,
+        terminal ? { screen: drawn, repeat: redraws().repeat } : undefined,
+      );
+
+      runs.push({ calls, files: runFiles(), code });
+    }
+    const [inTerminal, elsewhere] = runs;
+
+    expect(inTerminal?.code).toBe(1);
+    expect(inTerminal?.calls.length).toBeGreaterThan(50);
+    expect(inTerminal?.calls).toContain("tracker.getIssue([4])");
+    expect(inTerminal?.calls).toContain("workspace.readState([4])");
+    expect(inTerminal?.calls).toEqual(elsewhere?.calls);
+    expect(Object.keys(inTerminal?.files ?? {})).toContain("runs/run-1/version.txt");
+    expect(inTerminal?.files).toEqual(elsewhere?.files);
+  });
+
+  it("prints every line above it in the same words, and the summary in its place", async () => {
+    threeTickets();
+    const { out: plain } = await start({ command: "run" }, undefined, undefined, { NO_COLOR: "1" });
+    setUpTarget();
+    threeTickets();
+    const { writes, drawn } = screen();
+    const { state, repeat } = redraws();
+
+    const { code, lines } = await start(
+      { command: "run" },
+      undefined,
+      undefined,
+      { NO_COLOR: "1" },
+      true,
+      { screen: drawn, repeat },
+    );
+
+    expect(code).toBe(1);
+    // Nothing went to the log: a terminal is written as a screen.
+    expect(lines).toEqual([]);
+    expect(writes.length).toBeGreaterThan(5);
+    expect(writes.join("")).toContain("\n---\n\nrun · ");
+    expect(onScreen(writes)).toBe(plain);
+    expect(state.stopped).toBe(true);
+  });
+
+  it("draws each Lane's point, Ticket, time and the Stage's last call while the Run works", async () => {
+    threeTickets();
+    const implementing = runner.holds("implement");
+    const { writes, drawn } = screen();
+    const { state, repeat } = redraws();
+
+    const run = start({ command: "run" }, undefined, undefined, { NO_COLOR: "1" }, true, {
+      screen: drawn,
+      repeat,
+    });
+    await implementing.started();
+    await settle();
+    state.tick();
+
+    expect(lastStatus(writes)).toEqual([
+      "",
+      "---",
+      "",
+      "run · 2/2 lanes · 0m",
+      "",
+      "  implement  #4       0s  Bash npm test",
+      "  implement  #5       0s  Bash npm test",
+    ]);
+
+    implementing.release();
+    await run;
+  });
+
+  it("names the Ticket in the Landing for a Lane that waits behind it", async () => {
+    threeTickets();
+    const ci = tracker.holdsCi();
+    const { writes, drawn } = screen();
+    const { state, repeat } = redraws();
+
+    const run = start({ command: "run" }, undefined, undefined, { NO_COLOR: "1" }, true, {
+      screen: drawn,
+      repeat,
+    });
+    // #4 waits for its CI inside the Landing; #5 was handed off, and #6
+    // reaches its rebase behind #4.
+    await ci.started();
+    await settle();
+    state.tick();
+
+    expect(lastStatus(writes).slice(5)).toEqual([
+      "  ci         #4       0s",
+      "  waiting    #6       0s  for #4 to land",
+    ]);
+
+    ci.release();
+    await run;
+  });
+
+  it("leaves the last status drawn, and stops redrawing, when the Run ends in an error", async () => {
+    write(CONFIG_FILENAME, JSON.stringify({ lanes: 2 }));
+    tracker.addIssue({ number: 4 });
+    tracker.repositoryName = undefined;
+    const listCandidates = tracker.listCandidates.bind(tracker);
+    let listings = 0;
+    tracker.listCandidates = async (label) => {
+      listings += 1;
+      if (listings > 1) throw new Error("gh: HTTP 502");
+      return listCandidates(label);
+    };
+    const { writes, drawn } = screen();
+    const { state, repeat } = redraws();
+
+    const started = start({ command: "run" }, undefined, undefined, { NO_COLOR: "1" }, true, {
+      screen: drawn,
+      repeat,
+    });
+
+    await expect(started).rejects.toThrow("gh: HTTP 502");
+    expect(state.stopped).toBe(true);
+    // The last write drew the status, and nothing erased it: it shows where
+    // #4 was when it was last drawn, and the cursor is below it.
+    expect(writes.at(-1)).toMatch(/\n---\n\nrun · [^\n]*\n\n {2}merge {6}#4 {7}0s\n$/);
+    expect(lastStatus(writes)[3]).toMatch(/^run · 1\/2 lanes · 0m/);
+    expect(writes.join("")).not.toContain("Frontier");
   });
 });

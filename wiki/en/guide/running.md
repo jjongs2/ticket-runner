@@ -152,7 +152,7 @@ When a Run ends it prints `---` between blank lines, which sets the summary apar
 ```text
 ---
 
-ticket-runner 0.5.2 run 2026-09-17T09-00-00-000 · 84m · subscription
+ticket-runner 0.5.2 run 2026-09-17T09-00-00-000 · 1h 24m · subscription
 
   merged   #4 Planning guards (PR #12)
   noted    #8 comment · from #4 implement · the CLI help drifts
@@ -163,7 +163,7 @@ ticket-runner 0.5.2 run 2026-09-17T09-00-00-000 · 84m · subscription
 Frontier blocked.
 ```
 
-The header ends with what the Stages were billed to: `subscription`, or `API key` on an `--api-key` Run. An `--api-key` Run follows it with its spend, `API key · $12.34`: what that key was billed for the Stages that ran on it, as the CLI prices them, which can differ from the Console's. It ends `+`, `$12.34+`, when a Stage stopped before reporting all of its figure, so the Run spent at least that much. A subscription Run shows no amount, and adds `extra usage` when a Stage ran on the plan's extra usage. A Run that took nothing prints `  nothing to do` in place of the rows.
+The header says how long the Run ran, in whole minutes cut down rather than rounded: `1h 24m` from an hour, `24m` below it. It ends with what the Stages were billed to: `subscription`, or `API key` on an `--api-key` Run. An `--api-key` Run follows it with its spend, `API key · $12.34`: what that key was billed for the Stages that ran on it, as the CLI prices them, which can differ from the Console's. It ends `+`, `$12.34+`, when a Stage stopped before reporting all of its figure, so the Run spent at least that much. A subscription Run shows no amount, and adds `extra usage` when a Stage ran on the plan's extra usage. A Run that took nothing prints `  nothing to do` in place of the rows.
 
 | Row | Meaning |
 |---|---|
@@ -210,7 +210,7 @@ ticket-runner 0.5.2 run 2026-09-17T09-00-00-000 · 1 lane
 #4 merged · PR #12
 ```
 
-The first line names the version as the summary's header does, so the log of a Run killed before its summary still says which version ran. The notices that go with it follow it, such as a newer version being out, and a blank line comes before the first Ticket line. Nothing is printed while a Stage runs or CI is awaited, which can take an hour; a Stage's own output is in its `.transcript.jsonl` file below, appended as the session prints it. A narrowed Run's first line adds the Tickets named. A Ticket is claimed on `agent/<n>`, so `claimed` names no branch, and `implemented` names it once the implement Stage has named it ([The worktree and branch](./ticket-to-merge.md#the-worktree-and-branch)); a Ticket whose branch keeps `agent/<n>` says why first, `#4 keeps agent/4 · …`. `verified` reads as the verify row does: the met criteria, then `· <c> to CI` and `· <u> unverifiable` when there are any. A resumed Ticket says `resumed from <state>` in place of `claimed`, with its branch after it when it resumes past the implement Stage. A Stage billed to something other than what the Run bills its Stages to is named as it comes back: `#4 implement ran on apiKeySource apiKeyHelper, not the subscription (none)`. Warnings and refusals go to stderr.
+The first line names the version as the summary's header does, so the log of a Run killed before its summary still says which version ran. The notices that go with it follow it, such as a newer version being out, and a blank line comes before the first Ticket line. While a Stage runs or CI is awaited, which can take an hour, the [live status](#the-live-status) below these lines shows what each Lane is doing in a terminal; a Stage's whole output is in its `.transcript.jsonl` file below, appended as the session prints it. A narrowed Run's first line adds the Tickets named. A Ticket is claimed on `agent/<n>`, so `claimed` names no branch, and `implemented` names it once the implement Stage has named it ([The worktree and branch](./ticket-to-merge.md#the-worktree-and-branch)); a Ticket whose branch keeps `agent/<n>` says why first, `#4 keeps agent/4 · …`. `verified` reads as the verify row does: the met criteria, then `· <c> to CI` and `· <u> unverifiable` when there are any. A resumed Ticket says `resumed from <state>` in place of `claimed`, with its branch after it when it resumes past the implement Stage. A Stage billed to something other than what the Run bills its Stages to is named as it comes back: `#4 implement ran on apiKeySource apiKeyHelper, not the subscription (none)`. Warnings and refusals go to stderr.
 
 In a terminal, each `#4` and `PR #12` on these lines and in the summary is a link to it on GitHub, where your terminal supports links, and each line takes the colour of what it asks of you:
 
@@ -238,6 +238,34 @@ Everything a Stage did goes to disk, under the Target's gitignored `.ticket-runn
 | `<n>/added-criteria/` | The fix Stage for [criteria added after a Hand-off](./ticket-to-merge.md#criteria-added-after-a-hand-off), which spends no fix budget, and the pass behind it |
 
 The command line and the prompt are written before the Stage starts and output as it arrives, so a Run killed mid-Stage still leaves what it had reached. Wherever a Stage printed the `ANTHROPIC_API_KEY` your shell exports, its files say `<ANTHROPIC_API_KEY>` instead. A handed-off Ticket's command lines, prompts and transcripts are also kept on the Target's remote where [`keepTranscripts`](./configuration.md#keeptranscripts) says so; elsewhere these files are the only copy ([What stays where](./stopping-and-resuming.md#what-stays-where)).
+
+### The live status
+
+In a terminal, the Run draws a live status below its lines and redraws it every second. It has the summary's shape, and the summary takes its place when the Run ends:
+
+```text
+#365 verified · 5 met
+#365 merged · PR #370
+
+---
+
+run · 4/4 lanes · 1h 12m
+
+  implement  #368  12m 03s  Bash npm test
+  ci         #371   2m 10s
+  waiting    #372      40s  for #371 to land
+  fix        #375   1h 05m  Edit src/landing.ts
+```
+
+The header counts the busy Lanes and says how long the Run has run, written as the summary's header writes it. While a Lane is free and the Run will look at the Frontier again, it adds `· nothing to take, next look in 4m 35s`. Once the Run takes no more Tickets it adds `· taking no more` instead, or `· stop asked, taking no more` after a Stop. Each row is a Lane holding a Ticket, and a free Lane has none: the point it is at, as the progress comment names it, or `waiting` while it waits for another Lane's Ticket to leave the [Landing](./ticket-to-merge.md#the-landing), then the Ticket, how long it has been at that point, and what it is doing:
+
+| Point | What the row ends with |
+|---|---|
+| A Stage's: `implement`, `verify`, `fix`, `conflict`, and `pr` while the pr Stage runs | The main session's last tool call: `Bash` and its command, `Read`, `Edit` or `Write` and the path, relative to the worktree inside it, `Grep` or `Glob` and the pattern, `Agent` and its description, `Skill` and the skill, any other tool by its name. Empty until the Stage's first call and again once it has ended. A subagent's calls are left out |
+| `waiting` | `for #<n> to land`, naming the Ticket in the Landing |
+| `setup`, `rebase`, `ci`, `merge`, and `pr` while the pull request is published | – |
+
+The columns keep their width for the whole Run, and a line wider than the terminal is cut at its end with `…`. The `---` is dim and the numbers are links, as on the Run's lines; nothing else in it is coloured. It costs no call to GitHub and writes no file. A Run killed with Ctrl+C (SIGINT) or SIGKILL, or one that ends in an error, leaves the last live status on screen, which shows where each Ticket was. A log file or a pipe gets none of it, which is also how to turn it off. A line on stderr, or a terminal resized between redraws, can leave stale rows behind.
 
 ## From the Claude app
 
@@ -300,6 +328,6 @@ In everything else a cloud Host runs the same Run against the same Target as a w
 - [`src/cli.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/cli.ts), [`src/command-line.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/command-line.ts), [`src/start.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/start.ts), [`src/run.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/run.ts)
 - [`src/credential.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/credential.ts), [`src/adapters/claude-agent-runner.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/claude-agent-runner.ts), [`src/adapters/gh-tracker.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/gh-tracker.ts)
 - [`src/stop.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/stop.ts), [`src/lock.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/lock.ts), [`src/stage-guard.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/stage-guard.ts), [`src/host.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/host.ts)
-- [`src/templates.ts` · `runSummary`](https://github.com/jjongs2/ticket-runner/blob/main/src/templates.ts), [`src/run-log.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/run-log.ts), [`src/check-record.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/check-record.ts), [`src/adapters/version.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/version.ts), [`src/terminal-links.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/terminal-links.ts), [`src/terminal-colour.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/terminal-colour.ts)
-- [`docs/templates/run-summary.txt`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/run-summary.txt), [`docs/templates/stop-report.txt`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/stop-report.txt), [`docs/templates/operator-skill.md`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/operator-skill.md)
+- [`src/templates.ts` · `runSummary`](https://github.com/jjongs2/ticket-runner/blob/main/src/templates.ts), [`src/run-log.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/run-log.ts), [`src/check-record.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/check-record.ts), [`src/adapters/version.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/version.ts), [`src/terminal-links.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/terminal-links.ts), [`src/terminal-colour.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/terminal-colour.ts), [`src/live-status.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/live-status.ts)
+- [`docs/templates/run-summary.txt`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/run-summary.txt), [`docs/templates/live-status.txt`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/live-status.txt), [`docs/templates/stop-report.txt`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/stop-report.txt), [`docs/templates/operator-skill.md`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/operator-skill.md)
 - [ADR-0006](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0006-stop-is-a-signal-and-ctrl-c-is-a-kill.md), [ADR-0007](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0007-a-version-is-cut-by-a-human-and-installs-follow-tags.md), [ADR-0008](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0008-a-cloud-host-is-a-claude-code-cloud-session.md)

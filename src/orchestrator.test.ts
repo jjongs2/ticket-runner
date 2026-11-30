@@ -3355,7 +3355,7 @@ describe("a red CI the base branch fails a Check of too", () => {
     const runCheck = workspace.runCheck.bind(workspace);
     workspace.runCheck = async (command, cwd, timeoutMs) => {
       if (cwd === baseWorktree) {
-        const other = landing.turn();
+        const other = landing.turn(99);
         let inside = false;
         void other.enter().then(() => {
           inside = true;

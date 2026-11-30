@@ -857,7 +857,7 @@ export function runSummary({
     "",
     ...(newer === undefined ? [] : [paint(newer)]),
     paint(
-      `ticket-runner ${version} run ${runId} · ${Math.round(durationMs / 60_000)}m · ${billedTo(credential, billing)}`,
+      `ticket-runner ${version} run ${runId} · ${runDuration(durationMs)} · ${billedTo(credential, billing)}`,
     ),
     "",
     ...(rows.length === 0 ? ["  nothing to do"] : rows),
@@ -865,6 +865,18 @@ export function runSummary({
     paint(lastLine(stop, credential)),
     "",
   ].join("\n");
+}
+
+/**
+ * How long a Run has run, as the summary's header and the live status's write
+ * it: `<h>h <m>m` from an hour, `<m>m` below it, in whole minutes cut down
+ * rather than rounded, so a clock redrawn every second never runs ahead of the
+ * time it has been. A clock stepped back reads `0m`.
+ */
+export function runDuration(durationMs: number): string {
+  const minutes = Math.max(0, Math.floor(durationMs / 60_000));
+  const hours = Math.floor(minutes / 60);
+  return hours === 0 ? `${minutes}m` : `${hours}h ${minutes % 60}m`;
 }
 
 /**

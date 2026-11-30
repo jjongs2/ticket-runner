@@ -703,6 +703,85 @@ describe("logs written while the Stage runs", () => {
 });
 
 /**
+ * Where the Run draws a live status, the main session's tool calls are handed
+ * on as the session prints them, read off the same chunks the transcript is
+ * appended from.
+ */
+describe("the tool calls a Stage makes", () => {
+  const KEY = "sk-ant-api03-host-key-value";
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  function toolUse(name: string, input: unknown, parent: string | null = null) {
+    return {
+      type: "assistant",
+      parent_tool_use_id: parent,
+      message: { content: [{ type: "text", text: "next" }, { type: "tool_use", id: "t1", name, input }] },
+    };
+  }
+
+  it("hands on each call of the main session once its line is whole, as the chunks arrive", async () => {
+    const printed = transcript(
+      { type: "system", subtype: "init", session_id: "abc" },
+      toolUse("Bash", { command: "npm test" }),
+      toolUse("Read", { file_path: "/repo/a.ts" }, "toolu_agent"),
+      toolUse("Edit", { file_path: "/repo/b.ts" }),
+      SUCCESS_RESULT,
+    );
+    const seen: string[][] = [];
+    const calls: { name: string; input: unknown }[] = [];
+    const streaming = new ClaudeAgentRunner({
+      run: async (_command, _args, options) => {
+        // Cut mid-line, so a call is handed on only once its line is whole.
+        const cut = printed.indexOf("npm test");
+        options.onStdout?.(printed.slice(0, cut));
+        seen.push(calls.map((call) => call.name));
+        options.onStdout?.(printed.slice(cut));
+        seen.push(calls.map((call) => call.name));
+        return execution({ stdout: printed });
+      },
+    });
+
+    await streaming.run(request({ onToolCall: (call) => calls.push(call) }));
+
+    expect(seen).toEqual([[], ["Bash", "Edit"]]);
+    // A subagent's call is not the main session's, and is left out.
+    expect(calls).toEqual([
+      { name: "Bash", input: { command: "npm test" } },
+      { name: "Edit", input: { file_path: "/repo/b.ts" } },
+    ]);
+  });
+
+  it("redacts the Host's API key from a call as the transcript does", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", KEY);
+    const calls: { name: string; input: unknown }[] = [];
+
+    await runner(
+      execution({ stdout: transcript(toolUse("Bash", { command: `echo ${KEY}` }), SUCCESS_RESULT) }),
+    ).run(request({ credential: "api-key", onToolCall: (call) => calls.push(call) }));
+
+    expect(calls).toEqual([{ name: "Bash", input: { command: "echo <ANTHROPIC_API_KEY>" } }]);
+  });
+
+  it("goes on with the Stage when the listener throws, and still writes the transcript", async () => {
+    const stdout = transcript(toolUse("Bash", { command: "ls" }), SUCCESS_RESULT);
+
+    const result = await runner(execution({ stdout })).run(
+      request({
+        onToolCall: () => {
+          throw new Error("the screen went away");
+        },
+      }),
+    );
+
+    expect(result.ok).toBe(true);
+    expect(readFileSync(stageFile("transcript.jsonl"), "utf8")).toBe(stdout);
+  });
+});
+
+/**
  * A session that spawns a background agent ends its main turn with a `result`
  * event, then wakes once per finished agent and ends each waking with another
  * `result` event that counts only its own waking. A waking usually carries no

@@ -1,0 +1,103 @@
+#365 verified · 5 met
+#365 merged · PR #370
+
+---
+
+run · <busy>/<lanes> lanes · <duration>
+
+  <point>  #<n>  <time>  <activity>
+
+Where standard output is a terminal, a Run draws this below its lines and
+redraws it every second, in the shape of the Run summary, so that the summary
+takes its place when the Run ends. Every line the Run prints is printed above
+it, in the same words it is printed in anywhere else. Where standard output is
+anything else, such as a log file or a pipe, nothing of it is printed. No
+setting or flag turns it off: redirecting the output does.
+
+A blank line, the `---`, a blank line, the header, a blank line, then one row
+per Lane holding a Ticket, each indented two spaces. A free Lane has no row.
+There is no spinner and there are no column headings. With every Lane busy:
+
+---
+
+run · 4/4 lanes · 1h 12m
+
+  implement  #368  12m 03s  Bash npm test
+  ci         #371   2m 10s
+  waiting    #372      40s  for #371 to land
+  fix        #375   1h 05m  Edit src/landing.ts
+
+The header is `run · <busy>/<lanes> lanes · <duration>`, `lane` for a Run of
+one, as the Run's first line writes it. The duration is written as the
+summary's header writes it: `<h>h <m>m` from an hour, `<m>m` below it, in whole
+minutes cut down rather than rounded, so a clock redrawn every second never
+runs ahead. The header carries no version, run id or billing: the first line
+has the first two, and the summary all three.
+
+While a Lane is free and the Run will look at the Frontier again, the header
+adds when it looks next, written as the progress comment writes a duration and
+never below `0s`:
+
+run · 1/2 lanes · 14m · nothing to take, next look in 4m 35s
+
+Once the Run takes no more Tickets, after a Release, a Hand-off a fault cut
+short, or a Frontier it could not list, it says so instead, since such a Run
+looks at the Frontier no more; when a Stop is why, it says that:
+
+run · 1/2 lanes · 1h 3m · taking no more
+run · 1/2 lanes · 1h 3m · stop asked, taking no more
+
+A row is one Lane holding a Ticket:
+
+- `<point>` is where the Ticket is: `setup`, `implement`, `verify`, `fix`,
+  `conflict`, `rebase`, `pr`, `ci` or `merge`, as the progress comment names
+  them, or `waiting` while the Lane waits for another Lane's Ticket to leave
+  the Landing.
+- `<time>` is how long the Lane has been at that point, the first unit as it
+  is and the rest two digits: `40s`, `2m 10s`, `12m 03s`, `1h 05m`.
+- `<activity>` at a point a Stage runs is the last tool call of the Stage's
+  main session, empty until its first call, kept until the next, and empty
+  again once the Stage has ended. A subagent's calls are left out. At
+  `waiting` it is `for #<n> to land`, naming the Ticket in the Landing. At
+  `setup`, `rebase`, `ci`, `merge` and a `pr` that publishes the pull request
+  rather than runs the pr Stage it is empty: what CI has left would take calls
+  to GitHub, and the live status makes none.
+
+A tool call is shown as the tool's name and its main argument:
+
+| Tool              | Shown as                                                   |
+|-------------------|------------------------------------------------------------|
+| Bash              | `Bash <command>`                                           |
+| Read, Edit, Write | `<tool> <path>`: a path inside the worktree relative to it |
+| Grep, Glob        | `<tool> <pattern>`                                         |
+| Agent             | `Agent <description>`                                      |
+| Skill             | `Skill <skill name>`                                       |
+| any other         | `<tool>`                                                   |
+
+A path outside the worktree is shown as it is, and a listed tool whose input
+lacks the field by its name alone. Line breaks fold into one space, and the
+Host's API key is redacted as the transcript redacts it. The tool names and
+input fields are the CLI's own: a tool it renames shows by its name alone.
+
+The columns hold their width for the whole Run, so nothing shifts as a time
+gains a digit or a Lane empties: the point column is as wide as `implement`,
+the time column seven, right-aligned, and the Ticket column as wide as the
+largest number the Run has shown, never narrowing. A line wider than the
+terminal at that redraw is cut at its end with `…`, so what a Stage is doing
+goes first; its width is measured as the summary measures a row's, a wide
+character such as Hangul counting two and an escape code none.
+
+The `---` is dim where colour is on, as the summary's is, and every `#<n>` is
+a link where the Run's lines are, except one a cut shortens, which stays plain
+as one a `noted` row cuts short does. Nothing else in it is coloured.
+
+Each redraw goes out in one write, and between redraws the cursor stands at the
+start of the line below the live status and is never hidden. A Run that ends
+with its summary erases the live status and prints the summary where it stood.
+One that ends in an error, or is killed by Ctrl+C (SIGINT) or SIGKILL, leaves
+the last live status on screen, showing where each Ticket was, and the shell's
+prompt below its last row. However the Run ends, the redraws stop with it.
+
+A line written to standard error, a terminal resized between redraws, or one
+shorter than the live status can leave stale rows on screen until the next
+redraw or for good.

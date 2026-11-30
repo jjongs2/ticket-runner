@@ -191,7 +191,14 @@ function decimal(tenthsCount: number): string {
  * reads `0s` rather than a negative.
  */
 function duration(durationMs: number | undefined): string {
-  if (durationMs === undefined) return NO_ANSWER;
+  return durationMs === undefined ? NO_ANSWER : durationWords(durationMs);
+}
+
+/**
+ * A duration that is there, in the shape {@link duration} writes one, which
+ * the live status's countdown to the next look at the Frontier shares.
+ */
+export function durationWords(durationMs: number): string {
   const total = Math.max(0, Math.round(durationMs / 1000));
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);

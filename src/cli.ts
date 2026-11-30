@@ -7,6 +7,7 @@ import { pipelineRepository, pipelineVersion } from "./adapters/version.js";
 import { USAGE, readCommandLine } from "./command-line.js";
 import { ConfigError, loadConfig } from "./config.js";
 import { initTarget } from "./init.js";
+import type { Screen } from "./live-status.js";
 import { removeTarget } from "./remove.js";
 import { newRunId } from "./run-log.js";
 import { nestedRunRefusal } from "./stage-guard.js";
@@ -95,6 +96,7 @@ async function main(argv: string[]): Promise<number> {
 
   const repoRoot = await findRepoRoot();
   const config = loadConfig(repoRoot, version);
+  const terminal = process.stdout.isTTY === true;
   return startRun({
     work: commandLine.work,
     repoRoot,
@@ -114,9 +116,19 @@ async function main(argv: string[]): Promise<number> {
     // the Run was started.
     command: ["ticket-runner", ...argv].join(" "),
     // Where the Run's lines go, since only a terminal is handed links and colour.
-    terminal: process.stdout.isTTY === true,
+    terminal,
+    // And only a terminal is drawn the live status on, below the Run's lines.
+    ...(terminal ? { screen: STDOUT_SCREEN } : {}),
   });
 }
+
+/** Standard output, as the live status draws on it. */
+const STDOUT_SCREEN: Screen = {
+  write: (text) => {
+    process.stdout.write(text);
+  },
+  columns: () => process.stdout.columns,
+};
 
 /** Put a question to the human at the terminal, and give back what they typed. */
 async function ask(question: string): Promise<string> {

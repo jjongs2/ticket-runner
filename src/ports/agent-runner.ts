@@ -94,6 +94,23 @@ export interface StageRequest {
    * Ticket over an empty one would be failing it for finding nothing.
    */
   resultRequired?: boolean;
+  /**
+   * Called with each tool call the main session makes, as its output arrives,
+   * where the Run draws a live status. A subagent's calls are not the main
+   * session's and are left out, as its context is. Nothing is read for it where
+   * this is absent.
+   */
+  onToolCall?: (call: ToolCall) => void;
+}
+
+/**
+ * One tool call of a Stage's main session, as the CLI printed it: the tool's
+ * name and its input, with the Host's API key redacted as the transcript
+ * redacts it. Both are the CLI's own, and may change.
+ */
+export interface ToolCall {
+  name: string;
+  input: unknown;
 }
 
 /** What the recorder a code Stage is given runs. */
