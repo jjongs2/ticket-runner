@@ -7126,3 +7126,213 @@ function handoffBody(): string {
   if (!comment) throw new Error("no hand-off comment was written");
   return comment.body;
 }
+
+/**
+ * The Check record a code Stage leaves when it runs the Checks through the
+ * pipeline's recorder, which verify may grade a criterion on when no workflow
+ * can run on the pull request.
+ */
+describe("the Check record", () => {
+  const TIP = "tree-tip";
+  const BODY = "- [ ] it works\n- [ ] The existing tests pass.\n";
+  /** The Bash cap two Checks of fifteen minutes each come to, with the recorder's own minute. */
+  const CAP = 2 * 15 * 60_000 + 60_000;
+  const passed = (command: string) => ({ command, exitCode: 0, timedOut: false });
+  /** A record of both configured Checks passing on a clean worktree at the tip. */
+  const VALID = {
+    before: { tree: TIP, clean: true },
+    checks: [passed("npm test"), passed("npm run typecheck")],
+    after: { tree: TIP, clean: true },
+  };
+  const ON_THE_RECORD = verdictResult([
+    { text: "it works", status: "met", evidence: "ran it" },
+    { text: "The existing tests pass.", status: "met", evidence: "the Check record: npm test exit 0" },
+  ]);
+  const verifyRequests = () => runner.requests.filter(({ stage }) => stage === "verify");
+  const statuses = (schema: unknown) =>
+    (schema as { properties: { criteria: { items: { properties: { status: { enum: string[] } } } } } })
+      .properties.criteria.items.properties.status.enum;
+
+  /** The Target's only workflow, which GitHub reports disabled. */
+  function onlyWorkflowDisabled(): void {
+    tracker.workflowStatesAnswer = [{ path: ".github/workflows/ci.yml", state: "disabled_manually" }];
+    tracker.ci = { state: "none" };
+  }
+
+  beforeEach(() => {
+    workspace.tree = TIP;
+    tracker.issue(TICKET).body = BODY;
+  });
+
+  it("gives each code Stage the recorder, named in its prompt, and every Stage the Bash cap", async () => {
+    runner.queue("verify", { result: UNMET_VERDICT });
+    runner.queue("verify", { result: PASSING_VERDICT });
+    ticketReads("it works");
+
+    await run();
+
+    const recorder = { commands: ["npm test", "npm run typecheck"], checkTimeoutMs: 15 * 60_000 };
+    const [implement, , fix, verify] = runner.requests;
+    expect(runner.stages()).toEqual(["implement", "verify", "fix", "verify"]);
+    expect(implement).toMatchObject({ recorder, bashTimeoutMs: CAP });
+    expect(fix).toMatchObject({ recorder, bashTimeoutMs: CAP });
+    expect(verify).toMatchObject({ bashTimeoutMs: CAP });
+    expect(verify).not.toHaveProperty("recorder");
+    const logs = join(repoRoot, ".ticket-runner", "runs", "run-1", String(TICKET));
+    expect(implement?.prompt).toContain(`The recorder is \`${join(logs, "implement.record-checks")}\``);
+    expect(implement?.prompt).toContain(`a \`timeout\` of ${CAP}`);
+    expect(fix?.prompt).toContain(`The recorder is \`${join(logs, "retry", "fix.record-checks")}\``);
+    expect(fix?.prompt).toContain(`a \`timeout\` of ${CAP}`);
+  });
+
+  it("gives no Stage a recorder or a Bash cap where the config names no Check", async () => {
+    ticketReads("it works");
+
+    await run({ checks: [] });
+
+    for (const request of runner.requests) {
+      expect(request).not.toHaveProperty("recorder");
+      expect(request).not.toHaveProperty("bashTimeoutMs");
+      expect(request.prompt).not.toContain("recorder");
+    }
+  });
+
+  it("ticks a criterion asking for nothing but the Checks at the merge, on a Target whose only workflow is disabled", async () => {
+    onlyWorkflowDisabled();
+    runner.queue("implement", { checkRecord: VALID });
+    runner.queue("verify", { result: ON_THE_RECORD });
+
+    expect(await run()).toMatchObject({ outcome: "merged" });
+
+    const [verify] = verifyRequests();
+    expect(verify?.prompt).toContain("No workflow can run on this pull request");
+    expect(verify?.prompt).toContain(
+      `## The Check record\n\nThe pipeline's recorder ran these Checks for the implement Stage on tree \`${TIP}\``,
+    );
+    expect(verify?.prompt).toContain("- `npm test`: exit 0\n- `npm run typecheck`: exit 0");
+    expect(verify?.prompt).not.toContain("answer `ci`");
+    expect(statuses(verify?.jsonSchema)).toEqual(["met", "unmet", "unverifiable"]);
+    expect(progressTable()).toMatch(/^\| ci \| ⚠️ no workflow runs \|/m);
+    expect(tracker.issue(TICKET).body).toBe("- [x] it works\n- [x] The existing tests pass.\n");
+    expect(logged).toContain(
+      `#${TICKET} no workflow can run on the pull request · verify is given the implement Stage's Check record`,
+    );
+  });
+
+  it.each([
+    ["no workflow file", () => (workspace.workflows = [])],
+    ["Actions off", () => (tracker.actionsEnabledAnswer = false)],
+  ])("judges no workflow can run with %s, as the wait for CI does", async (_, judged) => {
+    judged();
+    tracker.ci = { state: "none" };
+    runner.queue("implement", { checkRecord: VALID });
+    runner.queue("verify", { result: ON_THE_RECORD });
+
+    await run();
+
+    const [verify] = verifyRequests();
+    expect(verify?.prompt).toContain("## The Check record");
+    expect(statuses(verify?.jsonSchema)).not.toContain("ci");
+  });
+
+  it.each([
+    ["misses an exit code", { checks: [passed("npm test")] }],
+    ["holds a non-zero exit code", { checks: [passed("npm test"), { ...passed("npm run typecheck"), exitCode: 2 }] }],
+    [
+      "holds a Check the time limit killed",
+      { checks: [passed("npm test"), { command: "npm run typecheck", exitCode: null, timedOut: true }] },
+    ],
+    ["read a dirty worktree first", { before: { tree: TIP, clean: false } }],
+    ["read a dirty worktree last", { after: { tree: TIP, clean: false } }],
+    ["read another tree first", { before: { tree: "tree-earlier", clean: true } }],
+    ["read another tree last", { after: { tree: "tree-later", clean: true } }],
+    ["is not a record", { checks: "npm test passed" }],
+  ])("is not given to verify when it %s, and verify is told to run the commands", async (_, broken) => {
+    onlyWorkflowDisabled();
+    runner.queue("implement", { checkRecord: { ...VALID, ...broken } });
+    runner.queue("verify", { result: ON_THE_RECORD });
+
+    await run();
+
+    const [verify] = verifyRequests();
+    expect(verify?.prompt).toContain("No workflow can run on this pull request");
+    expect(verify?.prompt).not.toContain("## The Check record");
+    expect(verify?.prompt).toContain(
+      "No valid Check record covers the tree you are grading, so run yourself the commands such a criterion names",
+    );
+    expect(statuses(verify?.jsonSchema)).not.toContain("ci");
+    expect(logged).toContain(`#${TICKET} no workflow can run on the pull request · verify is given no Check record`);
+  });
+
+  it("gives verify no record an earlier code Stage left once a fix Stage has run", async () => {
+    onlyWorkflowDisabled();
+    runner.queue("implement", { checkRecord: VALID });
+    runner.queue("verify", { result: verdictResult([
+      { text: "it works", status: "unmet", evidence: "it does not" },
+      { text: "The existing tests pass.", status: "met", evidence: "the Check record" },
+    ], false) });
+    runner.queue("verify", { result: ON_THE_RECORD });
+
+    expect(await run()).toMatchObject({ outcome: "merged" });
+
+    const [first, second] = verifyRequests();
+    expect(first?.prompt).toContain("## The Check record");
+    expect(second?.prompt).not.toContain("## The Check record");
+    expect(second?.prompt).toContain("No valid Check record");
+  });
+
+  it("gives verify the fix Stage's record once it left one", async () => {
+    onlyWorkflowDisabled();
+    runner.queue("verify", { result: verdictResult([
+      { text: "it works", status: "unmet", evidence: "it does not" },
+      { text: "The existing tests pass.", status: "unverifiable", evidence: "no record" },
+    ], false) });
+    runner.queue("fix", { checkRecord: VALID });
+    runner.queue("verify", { result: ON_THE_RECORD });
+
+    await run();
+
+    const [first, second] = verifyRequests();
+    expect(first?.prompt).not.toContain("## The Check record");
+    expect(second?.prompt).toContain("The pipeline's recorder ran these Checks for the fix Stage");
+  });
+
+  it("gives a Ticket an earlier Run implemented no record", async () => {
+    onlyWorkflowDisabled();
+    workspace.worktrees.set(worktree, BRANCH);
+    workspace.branches.add(BRANCH);
+    workspace.recordState({
+      ticket: TICKET,
+      branch: BRANCH,
+      state: "implemented",
+      fixUsed: false,
+      runId: "run-0",
+      updatedAt: "2026-09-17T09:00:00.000Z",
+    });
+    runner.queue("verify", { result: ON_THE_RECORD });
+
+    await run();
+
+    expect(runner.stages()).toEqual(["verify"]);
+    expect(verifyRequests()[0]?.prompt).toContain("No valid Check record");
+  });
+
+  it("leaves verify's prompt and schema as they are where a workflow can run, record or not", async () => {
+    await run();
+    const without = verifyRequests()[0];
+
+    runner = new FakeAgentRunner({ verify: stageResult({ result: PASSING_VERDICT }) });
+    tracker = new FakeTracker();
+    tracker.addIssue({ number: TICKET, title: "Skeleton: one Ticket end to end", url: URL, body: BODY });
+    workspace = new FakeWorkspace();
+    workspace.tree = TIP;
+    runner.queue("implement", { checkRecord: VALID });
+    await run();
+    const withRecord = verifyRequests()[0];
+
+    expect(withRecord?.prompt).toBe(without?.prompt);
+    expect(withRecord?.prompt).toContain("answer `ci`");
+    expect(withRecord?.prompt).not.toContain("## The Check record");
+    expect(statuses(withRecord?.jsonSchema)).toEqual(["met", "unmet", "unverifiable", "ci"]);
+  });
+});
