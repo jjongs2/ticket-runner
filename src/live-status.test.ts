@@ -381,6 +381,19 @@ describe("the live status on a terminal", () => {
     ]);
   });
 
+  it("draws no status again after the summary, below a line printed after it", () => {
+    const { writes, screen } = terminal();
+    const live = new LiveScreen(screen, new LiveStatus(1, () => 0), (text) => text, ticks().every);
+    live.print("opening");
+    live.end("summary");
+
+    // A Stop that arrived while the lock was being released.
+    live.print("stop asked");
+    live.redraw();
+
+    expect(writes.slice(2)).toEqual(["stop asked\n"]);
+  });
+
   it("leaves the last status drawn where the redraws stop without a summary", () => {
     const { writes, screen } = terminal();
     const { state, every } = ticks();

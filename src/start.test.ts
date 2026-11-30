@@ -1692,14 +1692,21 @@ describe("the live status", () => {
     ]);
   }
 
-  /** `target` with every method it is asked counted in `calls`, reads included. */
+  /**
+   * `target` with every method it is asked counted in `calls`, reads included,
+   * with the arguments it was given, the Target's root and the clock's times
+   * named as such, since two Runs share neither.
+   */
   function counted<T extends object>(target: T, name: string, calls: string[]): T {
     return new Proxy(target, {
       get(object, key, receiver) {
         const value: unknown = Reflect.get(object, key, receiver);
         if (typeof value !== "function") return value;
         return (...args: unknown[]) => {
-          calls.push(`${name}.${String(key)}`);
+          const given = (JSON.stringify(args) ?? "")
+            .replaceAll(repoRoot, "<root>")
+            .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g, "<time>");
+          calls.push(`${name}.${String(key)}(${given})`);
           return (value as (...given: unknown[]) => unknown).apply(object, args);
         };
       },
@@ -1746,8 +1753,8 @@ describe("the live status", () => {
 
     expect(inTerminal?.code).toBe(1);
     expect(inTerminal?.calls.length).toBeGreaterThan(50);
-    expect(inTerminal?.calls).toContain("tracker.getIssue");
-    expect(inTerminal?.calls).toContain("workspace.readState");
+    expect(inTerminal?.calls).toContain("tracker.getIssue([4])");
+    expect(inTerminal?.calls).toContain("workspace.readState([4])");
     expect(inTerminal?.calls).toEqual(elsewhere?.calls);
     expect(Object.keys(inTerminal?.files ?? {})).toContain("runs/run-1/version.txt");
     expect(inTerminal?.files).toEqual(elsewhere?.files);

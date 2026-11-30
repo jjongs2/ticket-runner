@@ -223,6 +223,22 @@ In a terminal, each `#4` and `PR #12` on these lines and in the summary is a lin
 
 A summary row colours its verb alone, so the titles stay plain, and every linked number is bright blue, in a dim line too. Set `NO_COLOR` to anything to turn colour off and keep the links. A log file or a pipe gets the same text with no links and no colour, and standard error is never coloured.
 
+Everything a Stage did goes to disk, under the Target's gitignored `.ticket-runner/`. The run id is the start time in UTC, such as `2026-09-17T09-00-00-000`.
+
+| Path under `.ticket-runner/runs/<runId>/` | Holds |
+|---|---|
+| `version.txt` | The version that ran, written before the first Stage |
+| `<n>/<stage>.command` | The exact command line, environment included, to rerun the Stage by hand in its worktree: `env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_PLUGIN_DIRS …` for a Stage run without the key, `env -u CLAUDE_CODE_PLUGIN_DIRS ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" …` for one run on it, never its value. It reads the prompt from `<stage>.prompt`, ending `< <absolute path of <stage>.prompt>` |
+| `<n>/<stage>.prompt` | The prompt exactly as the session read it on standard input, which no argument of the command line carries |
+| `<n>/<stage>.transcript.jsonl` | The session's stream-json output as it printed it, appended live, a line that is not JSON included |
+| `<n>/<stage>.stderr` | The session's standard error as it printed it, appended live |
+| `<n>/<stage>.record-checks` | The recorder an implement or fix Stage runs the Checks through, where the config names any: a shell script naming everything it needs by its absolute path |
+| `<n>/<stage>.check-record.json` | The [Check record](https://github.com/jjongs2/ticket-runner/blob/main/GLOSSARY.md) that recorder wrote: each Check's exit code, and the tree at `HEAD` and whether the worktree was clean, before the first Check and after the last. Written once its last Check ends, so a run that was interrupted leaves none, and removed when a Stage of the same name starts in the same directory |
+| `<n>/retry/` | The fix Stage the fix budget bought and the pass behind it, so the failing pass's files survive beside them |
+| `<n>/added-criteria/` | The fix Stage for [criteria added after a Hand-off](./ticket-to-merge.md#criteria-added-after-a-hand-off), which spends no fix budget, and the pass behind it |
+
+The command line and the prompt are written before the Stage starts and output as it arrives, so a Run killed mid-Stage still leaves what it had reached. Wherever a Stage printed the `ANTHROPIC_API_KEY` your shell exports, its files say `<ANTHROPIC_API_KEY>` instead. A handed-off Ticket's command lines, prompts and transcripts are also kept on the Target's remote where [`keepTranscripts`](./configuration.md#keeptranscripts) says so; elsewhere these files are the only copy ([What stays where](./stopping-and-resuming.md#what-stays-where)).
+
 ### The live status
 
 In a terminal, the Run draws a live status below its lines and redraws it every second. It has the summary's shape, and the summary takes its place when the Run ends:
@@ -241,7 +257,7 @@ run · 4/4 lanes · 1h 12m
   fix        #375   1h 05m  Edit src/landing.ts
 ```
 
-The header counts the busy Lanes and says how long the Run has run, written as the summary's header writes it. While a Lane is free and the Run will look at the Frontier again, it adds `· nothing to take, next look in 4m 35s`. Once the Run takes no more Tickets it adds `· taking no more` instead, or `· stop asked, taking no more` after a Stop. Each row is a Lane holding a Ticket, and a free Lane has none: the point it is at, as the progress comment names it, or `waiting` while it waits for another Lane's Ticket to leave the [Landing](https://github.com/jjongs2/ticket-runner/blob/main/GLOSSARY.md), then the Ticket, how long it has been at that point, and what it is doing:
+The header counts the busy Lanes and says how long the Run has run, written as the summary's header writes it. While a Lane is free and the Run will look at the Frontier again, it adds `· nothing to take, next look in 4m 35s`. Once the Run takes no more Tickets it adds `· taking no more` instead, or `· stop asked, taking no more` after a Stop. Each row is a Lane holding a Ticket, and a free Lane has none: the point it is at, as the progress comment names it, or `waiting` while it waits for another Lane's Ticket to leave the [Landing](./ticket-to-merge.md#the-landing), then the Ticket, how long it has been at that point, and what it is doing:
 
 | Point | What the row ends with |
 |---|---|
@@ -249,23 +265,7 @@ The header counts the busy Lanes and says how long the Run has run, written as t
 | `waiting` | `for #<n> to land`, naming the Ticket in the Landing |
 | `setup`, `rebase`, `ci`, `merge`, and `pr` while the pull request is published | – |
 
-The columns keep their width for the whole Run, and a line wider than the terminal is cut at its end with `…`. The `---` is dim and the numbers are links, as on the Run's lines; nothing else in it is coloured. It costs no call to GitHub and writes no file. A Run killed with Ctrl+C, or one that ends in an error, leaves the last live status on screen, which shows where each Ticket was. A log file or a pipe gets none of it, which is also how to turn it off. A line on stderr, or a terminal resized between redraws, can leave stale rows behind.
-
-Everything a Stage did goes to disk, under the Target's gitignored `.ticket-runner/`. The run id is the start time in UTC, such as `2026-09-17T09-00-00-000`.
-
-| Path under `.ticket-runner/runs/<runId>/` | Holds |
-|---|---|
-| `version.txt` | The version that ran, written before the first Stage |
-| `<n>/<stage>.command` | The exact command line, environment included, to rerun the Stage by hand in its worktree: `env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_PLUGIN_DIRS …` for a Stage run without the key, `env -u CLAUDE_CODE_PLUGIN_DIRS ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" …` for one run on it, never its value. It reads the prompt from `<stage>.prompt`, ending `< <absolute path of <stage>.prompt>` |
-| `<n>/<stage>.prompt` | The prompt exactly as the session read it on standard input, which no argument of the command line carries |
-| `<n>/<stage>.transcript.jsonl` | The session's stream-json output as it printed it, appended live, a line that is not JSON included |
-| `<n>/<stage>.stderr` | The session's standard error as it printed it, appended live |
-| `<n>/<stage>.record-checks` | The recorder an implement or fix Stage runs the Checks through, where the config names any: a shell script naming everything it needs by its absolute path |
-| `<n>/<stage>.check-record.json` | The [Check record](https://github.com/jjongs2/ticket-runner/blob/main/GLOSSARY.md) that recorder wrote: each Check's exit code, and the tree at `HEAD` and whether the worktree was clean, before the first Check and after the last. Written once its last Check ends, so a run that was interrupted leaves none, and removed when a Stage of the same name starts in the same directory |
-| `<n>/retry/` | The fix Stage the fix budget bought and the pass behind it, so the failing pass's files survive beside them |
-| `<n>/added-criteria/` | The fix Stage for [criteria added after a Hand-off](./ticket-to-merge.md#criteria-added-after-a-hand-off), which spends no fix budget, and the pass behind it |
-
-The command line and the prompt are written before the Stage starts and output as it arrives, so a Run killed mid-Stage still leaves what it had reached. Wherever a Stage printed the `ANTHROPIC_API_KEY` your shell exports, its files say `<ANTHROPIC_API_KEY>` instead. A handed-off Ticket's command lines, prompts and transcripts are also kept on the Target's remote where [`keepTranscripts`](./configuration.md#keeptranscripts) says so; elsewhere these files are the only copy ([What stays where](./stopping-and-resuming.md#what-stays-where)).
+The columns keep their width for the whole Run, and a line wider than the terminal is cut at its end with `…`. The `---` is dim and the numbers are links, as on the Run's lines; nothing else in it is coloured. It costs no call to GitHub and writes no file. A Run killed with Ctrl+C (SIGINT) or SIGKILL, or one that ends in an error, leaves the last live status on screen, which shows where each Ticket was. A log file or a pipe gets none of it, which is also how to turn it off. A line on stderr, or a terminal resized between redraws, can leave stale rows behind.
 
 ## From the Claude app
 

@@ -223,6 +223,22 @@ ticket-runner 0.5.2 run 2026-09-17T09-00-00-000 · 1 lane
 
 요약의 줄은 동사에만 색을 칠해 제목은 그대로 두고, 링크가 걸린 번호는 흐린 줄에서도 모두 밝은 파랑입니다. `NO_COLOR`를 아무 값으로나 설정하면 색은 꺼지고 링크는 남습니다. 로그 파일이나 파이프에는 링크도 색도 없이 같은 텍스트가 가고, stderr에는 색을 칠하지 않습니다.
 
+Stage가 한 일은 모두 Target의 gitignore된 `.ticket-runner/` 아래 디스크에 남습니다. run id는 `2026-09-17T09-00-00-000`처럼 UTC 시작 시각입니다.
+
+| `.ticket-runner/runs/<runId>/` 아래 경로 | 담는 것 |
+|---|---|
+| `version.txt` | 돌린 버전. 첫 Stage 전에 씀 |
+| `<n>/<stage>.command` | 환경 변수까지 포함한 정확한 명령줄. Stage의 worktree에서 그대로 붙여 넣으면 Stage를 다시 돌릴 수 있음. 키 없이 실행한 Stage는 `env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_PLUGIN_DIRS …`, 키로 실행한 Stage는 `env -u CLAUDE_CODE_PLUGIN_DIRS ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" …`로 시작하고, 키 값은 적지 않음. prompt는 `<stage>.prompt`에서 읽으며, 명령줄은 `< <stage>.prompt의 절대 경로>`로 끝남 |
+| `<n>/<stage>.prompt` | 세션이 표준 입력으로 읽은 그대로의 prompt. 명령줄의 어느 인자에도 들어 있지 않음 |
+| `<n>/<stage>.transcript.jsonl` | 세션이 출력한 그대로의 stream-json 출력, JSON이 아닌 줄까지 실시간으로 덧붙인 것 |
+| `<n>/<stage>.stderr` | 세션이 출력한 그대로의 stderr, 실시간으로 덧붙인 것 |
+| `<n>/<stage>.record-checks` | config가 Check를 하나라도 지정할 때 implement나 fix Stage가 Check를 돌리는 recorder. 필요한 것을 모두 절대 경로로 적어 둔 shell script |
+| `<n>/<stage>.check-record.json` | 그 recorder가 쓴 [Check record](https://github.com/jjongs2/ticket-runner/blob/main/GLOSSARY.md). 각 Check의 종료 코드, 그리고 첫 Check 전과 마지막 Check 뒤의 `HEAD` tree와 worktree가 깨끗했는지. 마지막 Check가 끝나야 쓰므로 중간에 끊긴 실행은 남기지 않고, 같은 디렉터리에서 같은 이름의 Stage가 시작되면 지움 |
+| `<n>/retry/` | fix 기회를 쓴 fix Stage와, 그 덕에 한 번 더 도는 시도. 실패한 시도의 파일은 옆에 그대로 남음 |
+| `<n>/added-criteria/` | [Hand-off 뒤 더해진 기준](./ticket-to-merge.md#criteria-added-after-a-hand-off)을 위한, fix 기회를 쓰지 않는 fix Stage와 그 뒤의 시도 |
+
+명령줄과 prompt는 Stage가 시작되기 전에, 출력은 나오는 대로 쓰니, Stage 도중에 kill된 Run도 거기까지 한 것은 남깁니다. Stage가 셸이 export한 `ANTHROPIC_API_KEY`를 출력한 곳에서는 파일에 그 값 대신 `<ANTHROPIC_API_KEY>`가 적힙니다. Hand-off된 Ticket의 명령줄, prompt, transcript는 [`keepTranscripts`](./configuration.md#keeptranscripts)가 그러라고 할 때 Target의 remote에도 남고, 그 밖에는 이 파일이 유일한 사본입니다([무엇이 어디에 남나](./stopping-and-resuming.md#what-stays-where)).
+
 ### 실시간 상태 {#the-live-status}
 
 터미널에서 Run은 자기 줄들 아래에 실시간 상태를 그리고 1초마다 다시 그립니다. 요약과 같은 모양이라, Run이 끝나면 요약이 그 자리를 차지합니다.
@@ -241,7 +257,7 @@ run · 4/4 lanes · 1h 12m
   fix        #375   1h 05m  Edit src/landing.ts
 ```
 
-머리 줄은 일하는 Lane의 수와 Run이 얼마나 돌았는지를 요약의 머리 줄과 같은 꼴로 적습니다. 빈 Lane이 있고 Run이 Frontier를 다시 볼 예정이면 `· nothing to take, next look in 4m 35s`를 붙입니다. Run이 더는 Ticket을 가져가지 않게 되면 그 대신 `· taking no more`를, Stop 때문이면 `· stop asked, taking no more`를 붙입니다. 줄마다 Ticket을 쥔 Lane 하나이고, 빈 Lane에는 줄이 없습니다. 진행 상황 코멘트가 부르는 이름으로 그 Lane이 있는 단계, 또는 다른 Lane의 Ticket이 [Landing](https://github.com/jjongs2/ticket-runner/blob/main/GLOSSARY.md)을 떠나기를 기다리는 동안이면 `waiting`, 그다음 Ticket, 그 단계에 머문 시간, 그리고 하고 있는 일이 옵니다.
+머리 줄은 일하는 Lane의 수와 Run이 얼마나 돌았는지를 요약의 머리 줄과 같은 꼴로 적습니다. 빈 Lane이 있고 Run이 Frontier를 다시 볼 예정이면 `· nothing to take, next look in 4m 35s`를 붙입니다. Run이 더는 Ticket을 가져가지 않게 되면 그 대신 `· taking no more`를, Stop 때문이면 `· stop asked, taking no more`를 붙입니다. 줄마다 Ticket을 쥔 Lane 하나이고, 빈 Lane에는 줄이 없습니다. 진행 상황 코멘트가 부르는 이름으로 그 Lane이 있는 단계, 또는 다른 Lane의 Ticket이 [Landing](./ticket-to-merge.md#the-landing)을 떠나기를 기다리는 동안이면 `waiting`, 그다음 Ticket, 그 단계에 머문 시간, 그리고 하고 있는 일이 옵니다.
 
 | 단계 | 줄 끝에 오는 것 |
 |---|---|
@@ -249,23 +265,7 @@ run · 4/4 lanes · 1h 12m
 | `waiting` | `for #<n> to land`, Landing에 있는 Ticket |
 | `setup`, `rebase`, `ci`, `merge`, pull request를 게시하는 동안의 `pr` | – |
 
-열 너비는 Run 내내 그대로이고, 터미널보다 넓은 줄은 끝을 잘라 `…`로 맺습니다. `---`는 흐리게, 번호는 Run의 줄들처럼 링크가 되며, 그 밖에는 색을 칠하지 않습니다. GitHub를 한 번도 부르지 않고 파일도 쓰지 않습니다. Ctrl+C로 kill된 Run이나 오류로 끝난 Run은 마지막 실시간 상태를 화면에 남기니, 각 Ticket이 어디에 있었는지 보입니다. 로그 파일이나 파이프에는 전혀 가지 않으니, 끄는 방법도 출력을 돌리는 것입니다. stderr에 찍힌 줄이나 다시 그리는 사이에 크기가 바뀐 터미널은 낡은 줄을 남길 수 있습니다.
-
-Stage가 한 일은 모두 Target의 gitignore된 `.ticket-runner/` 아래 디스크에 남습니다. run id는 `2026-09-17T09-00-00-000`처럼 UTC 시작 시각입니다.
-
-| `.ticket-runner/runs/<runId>/` 아래 경로 | 담는 것 |
-|---|---|
-| `version.txt` | 돌린 버전. 첫 Stage 전에 씀 |
-| `<n>/<stage>.command` | 환경 변수까지 포함한 정확한 명령줄. Stage의 worktree에서 그대로 붙여 넣으면 Stage를 다시 돌릴 수 있음. 키 없이 실행한 Stage는 `env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_PLUGIN_DIRS …`, 키로 실행한 Stage는 `env -u CLAUDE_CODE_PLUGIN_DIRS ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" …`로 시작하고, 키 값은 적지 않음. prompt는 `<stage>.prompt`에서 읽으며, 명령줄은 `< <stage>.prompt의 절대 경로>`로 끝남 |
-| `<n>/<stage>.prompt` | 세션이 표준 입력으로 읽은 그대로의 prompt. 명령줄의 어느 인자에도 들어 있지 않음 |
-| `<n>/<stage>.transcript.jsonl` | 세션이 출력한 그대로의 stream-json 출력, JSON이 아닌 줄까지 실시간으로 덧붙인 것 |
-| `<n>/<stage>.stderr` | 세션이 출력한 그대로의 stderr, 실시간으로 덧붙인 것 |
-| `<n>/<stage>.record-checks` | config가 Check를 하나라도 지정할 때 implement나 fix Stage가 Check를 돌리는 recorder. 필요한 것을 모두 절대 경로로 적어 둔 shell script |
-| `<n>/<stage>.check-record.json` | 그 recorder가 쓴 [Check record](https://github.com/jjongs2/ticket-runner/blob/main/GLOSSARY.md). 각 Check의 종료 코드, 그리고 첫 Check 전과 마지막 Check 뒤의 `HEAD` tree와 worktree가 깨끗했는지. 마지막 Check가 끝나야 쓰므로 중간에 끊긴 실행은 남기지 않고, 같은 디렉터리에서 같은 이름의 Stage가 시작되면 지움 |
-| `<n>/retry/` | fix 기회를 쓴 fix Stage와, 그 덕에 한 번 더 도는 시도. 실패한 시도의 파일은 옆에 그대로 남음 |
-| `<n>/added-criteria/` | [Hand-off 뒤 더해진 기준](./ticket-to-merge.md#criteria-added-after-a-hand-off)을 위한, fix 기회를 쓰지 않는 fix Stage와 그 뒤의 시도 |
-
-명령줄과 prompt는 Stage가 시작되기 전에, 출력은 나오는 대로 쓰니, Stage 도중에 kill된 Run도 거기까지 한 것은 남깁니다. Stage가 셸이 export한 `ANTHROPIC_API_KEY`를 출력한 곳에서는 파일에 그 값 대신 `<ANTHROPIC_API_KEY>`가 적힙니다. Hand-off된 Ticket의 명령줄, prompt, transcript는 [`keepTranscripts`](./configuration.md#keeptranscripts)가 그러라고 할 때 Target의 remote에도 남고, 그 밖에는 이 파일이 유일한 사본입니다([무엇이 어디에 남나](./stopping-and-resuming.md#what-stays-where)).
+열 너비는 Run 내내 그대로이고, 터미널보다 넓은 줄은 끝을 잘라 `…`로 맺습니다. `---`는 흐리게, 번호는 Run의 줄들처럼 링크가 되며, 그 밖에는 색을 칠하지 않습니다. GitHub를 한 번도 부르지 않고 파일도 쓰지 않습니다. Ctrl+C(SIGINT)나 SIGKILL로 kill된 Run, 또는 오류로 끝난 Run은 마지막 실시간 상태를 화면에 남기니, 각 Ticket이 어디에 있었는지 보입니다. 로그 파일이나 파이프에는 전혀 가지 않으니, 끄는 방법도 출력을 돌리는 것입니다. stderr에 찍힌 줄이나 다시 그리는 사이에 크기가 바뀐 터미널은 낡은 줄을 남길 수 있습니다.
 
 ## Claude 앱에서 실행하기 {#from-the-claude-app}
 

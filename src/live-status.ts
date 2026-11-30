@@ -94,8 +94,10 @@ export class LiveStatus implements LiveReport {
   constructor(
     lanes: number,
     private readonly now: () => number = Date.now,
+    /** When the Run started, on the same clock, which the summary counts from too. */
+    startedAt: number = now(),
   ) {
-    this.startedAt = now();
+    this.startedAt = startedAt;
     this.lanes = Array.from({ length: lanes }, () => undefined);
   }
 
@@ -107,9 +109,8 @@ export class LiveStatus implements LiveReport {
   }
 
   at(ticket: number, point: ProgressPoint): void {
-    const lane = this.lane(ticket);
-    if (lane === undefined || lane.point === point) return;
-    this.lanes[this.lanes.indexOf(lane)] = { ticket, point, since: this.now() };
+    if (this.lane(ticket)?.point === point) return;
+    this.replace(ticket, { ticket, point, since: this.now() });
   }
 
   doing(ticket: number, activity: string | undefined): void {
@@ -120,19 +121,11 @@ export class LiveStatus implements LiveReport {
   }
 
   waiting(ticket: number, holder: () => number | undefined): void {
-    const lane = this.lane(ticket);
-    if (lane === undefined) return;
-    this.lanes[this.lanes.indexOf(lane)] = {
-      ticket,
-      point: "waiting",
-      since: this.now(),
-      holder,
-    };
+    this.replace(ticket, { ticket, point: "waiting", since: this.now(), holder });
   }
 
   ended(ticket: number): void {
-    const lane = this.lane(ticket);
-    if (lane !== undefined) this.lanes[this.lanes.indexOf(lane)] = undefined;
+    this.replace(ticket, undefined);
   }
 
   nextLook(inMs: number | undefined): void {
@@ -189,6 +182,12 @@ export class LiveStatus implements LiveReport {
   private lane(ticket: number): Lane | undefined {
     return this.lanes.find((lane) => lane?.ticket === ticket);
   }
+
+  /** Put `next` in the place of the Lane holding `ticket`, where one holds it. */
+  private replace(ticket: number, next: Lane | undefined): void {
+    const place = this.lanes.findIndex((lane) => lane?.ticket === ticket);
+    if (place !== -1) this.lanes[place] = next;
+  }
 }
 
 /** What a Lane at `waiting` is doing: waiting for the Ticket in the Landing to land. */
@@ -234,20 +233,20 @@ function fitted(text: string, width: number | undefined, paint: Paint): string {
   return `${paint(kept)}${ELLIPSIS}`;
 }
 
-/** The argument each listed tool is shown by, as the CLI names its input field. */
-const SHOWN_FIELD: Partial<Record<string, string>> = {
-  Bash: "command",
-  Read: "file_path",
-  Edit: "file_path",
-  Write: "file_path",
-  Grep: "pattern",
-  Glob: "pattern",
-  Agent: "description",
-  Skill: "skill",
+/**
+ * The argument each listed tool is shown by, as the CLI names its input field,
+ * and whether it is a path, shown relative to the worktree where it is inside it.
+ */
+const SHOWN_ARGUMENT: Partial<Record<string, { field: string; path?: true }>> = {
+  Bash: { field: "command" },
+  Read: { field: "file_path", path: true },
+  Edit: { field: "file_path", path: true },
+  Write: { field: "file_path", path: true },
+  Grep: { field: "pattern" },
+  Glob: { field: "pattern" },
+  Agent: { field: "description" },
+  Skill: { field: "skill" },
 };
-
-/** The tools whose argument is a path, shown relative to the worktree where it is inside it. */
-const PATH_TOOLS = new Set(["Read", "Edit", "Write"]);
 
 /**
  * What a Stage's tool call shows as in the live status: the tool's name and its
@@ -257,13 +256,13 @@ const PATH_TOOLS = new Set(["Read", "Edit", "Write"]);
  * renames costs.
  */
 export function describeToolCall({ name, input }: ToolCall, worktree: string): string {
-  const field = SHOWN_FIELD[name];
+  const shown = SHOWN_ARGUMENT[name];
   const value =
-    field === undefined || typeof input !== "object" || input === null
+    shown === undefined || typeof input !== "object" || input === null
       ? undefined
-      : (input as Record<string, unknown>)[field];
-  if (typeof value !== "string") return name;
-  const argument = oneLine(PATH_TOOLS.has(name) ? shownPath(value, worktree) : value);
+      : (input as Record<string, unknown>)[shown.field];
+  if (shown === undefined || typeof value !== "string") return name;
+  const argument = oneLine(shown.path === true ? shownPath(value, worktree) : value);
   return argument === "" ? name : `${name} ${argument}`;
 }
 
@@ -325,6 +324,8 @@ export class LiveScreen {
   /** How many lines the status took when it was last drawn. */
   private drawn = 0;
   private stopTicking: (() => void) | undefined;
+  /** Whether the summary has taken the status's place, after which it is never drawn again. */
+  private ended = false;
 
   constructor(
     private readonly screen: Screen,
@@ -335,8 +336,16 @@ export class LiveScreen {
     this.stopTicking = every(REDRAW_MS, () => this.redraw());
   }
 
-  /** Print one of the Run's lines above the status, and draw the status below it. */
+  /**
+   * Print one of the Run's lines above the status, and draw the status below
+   * it. A line printed after the summary, such as a Stop that arrived while the
+   * lock was being released, goes below the summary with no status after it.
+   */
   print(line: string): void {
+    if (this.ended) {
+      this.screen.write(`${line}\n`);
+      return;
+    }
     this.screen.write(`${this.erase()}${line}\n${this.draw()}`);
   }
 
@@ -351,6 +360,7 @@ export class LiveScreen {
     this.stop();
     this.screen.write(`${this.erase()}${summary}\n`);
     this.drawn = 0;
+    this.ended = true;
   }
 
   /** Stop the redraws, and leave the status on the screen as it was last drawn. */

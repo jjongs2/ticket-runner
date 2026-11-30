@@ -258,10 +258,6 @@ async function execute(
   // Drawn below the Run's lines where standard output is a terminal, from the
   // opening on: until then there is nothing to draw it below.
   let live: LiveScreen | undefined;
-  const status =
-    options.terminal === true && options.screen !== undefined
-      ? new LiveStatus(config.lanes)
-      : undefined;
   const out = (line: string) => (live === undefined ? write(line) : live.print(line));
   const print = (line: string) => out(paint(line, lineColour(line)));
   // The opening and its notices are one block, and a blank line sets the
@@ -292,6 +288,12 @@ async function execute(
   // later, so every hand-off of the Run keeps its transcripts in one place.
   const transcriptHome = await resolveTranscriptHome({ config, tracker, host });
 
+  // Taken here, after everything the Run asks before its opening line, so the
+  // live status's clock and the summary's count from the same moment.
+  const startedAt = Date.now();
+  const screen = options.terminal === true ? options.screen : undefined;
+  const status = screen === undefined ? undefined : new LiveStatus(config.lanes, Date.now, startedAt);
+
   const pipeline: Pipeline = {
     tracker,
     runner,
@@ -320,9 +322,8 @@ async function execute(
     ...(status === undefined ? {} : { status }),
   };
 
-  const startedAt = Date.now();
-  if (status !== undefined && options.screen !== undefined) {
-    live = new LiveScreen(options.screen, status, paint, options.repeat);
+  if (screen !== undefined && status !== undefined) {
+    live = new LiveScreen(screen, status, paint, options.repeat);
   }
   try {
     print(opening(version, runId, work, config.lanes));

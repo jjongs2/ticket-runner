@@ -2407,6 +2407,9 @@ async function conflictStage(
       cwd: worktree,
       logDir,
     });
+    // Back at the rebase once the Stage is done: what is left of it, the check
+    // and the push, is the rebase's, not the conflict Stage's.
+    pipeline.status?.at(issue.number, "rebase");
 
     const state = await pipeline.workspace.rebaseState(worktree, pipeline.baseBranch);
     if (state.resolved) {

@@ -206,7 +206,7 @@ export class ClaudeAgentRunner implements AgentRunner {
     env: Record<string, string>,
     session: Mark,
     log: StageLog,
-    toolCalls: ((chunk: string) => void) | undefined,
+    readToolCalls: ((chunk: string) => void) | undefined,
   ): Promise<Execution> {
     try {
       return await this.runProcess(this.binary, args, {
@@ -221,11 +221,11 @@ export class ClaudeAgentRunner implements AgentRunner {
         // would find every Stage.
         input: request.prompt,
         onStdout:
-          toolCalls === undefined
+          readToolCalls === undefined
             ? log.appendStdout
             : (chunk) => {
                 log.appendStdout(chunk);
-                toolCalls(chunk);
+                readToolCalls(chunk);
               },
         onStderr: log.appendStderr,
       });
@@ -248,9 +248,9 @@ export class ClaudeAgentRunner implements AgentRunner {
     const key = process.env[API_KEY_ENV_VAR];
     const log = startStageLog(request, commandLine, promptPath, key);
     const record = writeRecorder(request);
-    const toolCalls =
+    const readToolCalls =
       request.onToolCall === undefined ? undefined : toolCallReader(request.onToolCall, key);
-    const execution = await this.spawn(request, args, env, session, log, toolCalls);
+    const execution = await this.spawn(request, args, env, session, log, readToolCalls);
 
     log.close(execution);
     const checkRecord = record === undefined ? undefined : readCheckRecord(record);
@@ -609,8 +609,7 @@ function startStageLog(
   const path = (suffix: string) => join(request.logDir, `${request.stage}.${suffix}`);
   // Each stream's file: standard output is written as the transcript.
   const files = { stdout: path("transcript.jsonl"), stderr: path("stderr") };
-  const redact = (text: string) =>
-    key === undefined || key === "" ? text : text.replaceAll(key, REDACTED_KEY);
+  const redact = (text: string) => redacted(text, key);
 
   writeFileSync(path("command"), `${commandLine}\n`);
   writeFileSync(promptPath, request.prompt);
@@ -657,6 +656,11 @@ function startStageLog(
   };
 }
 
+/** `text` with every copy of the Host's API key in it named rather than given. */
+function redacted(text: string, key: string | undefined): string {
+  return key === undefined || key === "" ? text : text.replaceAll(key, REDACTED_KEY);
+}
+
 /**
  * How many characters at the end of `text` could be the start of `key`, so a
  * key split across two chunks is redacted once the second arrives.
@@ -696,10 +700,9 @@ function toolCallReader(
 
 /** The tool calls one line of a Stage's output makes, where it is the main session's. */
 function toolCallsOf(line: string, key: string | undefined): ToolCall[] {
-  const redacted = key === undefined || key === "" ? line : line.replaceAll(key, REDACTED_KEY);
   let event: unknown;
   try {
-    event = JSON.parse(redacted.trim());
+    event = JSON.parse(redacted(line, key).trim());
   } catch {
     return [];
   }
