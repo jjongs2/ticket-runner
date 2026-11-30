@@ -140,7 +140,7 @@ Target에서는 lock 말고 아무것도 필요 없습니다. 설정도, `gh` �
 | 다른 Host의 Run이 Target을 잡고 있음 | 그 Host, Run, 시작 시각, 그리고 그 Run이 사라졌을 때 lock을 푸는 방법 |
 | 셸이 Stage의 것임 | ``Refusing to start: TICKET_RUNNER_STAGE is set to `implement`, …`` |
 | 키를 export하지 않고 `--api-key` | `` `--api-key` runs every session on the `ANTHROPIC_API_KEY` this shell exports, and it exports none. … `` |
-| 클라우드 Host에서 `--api-key` | `` `--api-key` needs a workstation: a cloud session runs every session on the subscription, … `` |
+| 클라우드 Host에서 `--api-key` | `` `--api-key` needs a workstation: on a cloud machine every session runs on the subscription, … `` |
 | Target이 준비되지 않았거나, 로컬 state file이 아직 있거나, Check가 없음 | [Target 준비 상태](./installation.md#target-readiness-what-run-refuses) 참고 |
 
 Target 하나에는 한 번에 Run 하나뿐입니다. 어느 Host에서 돌든 마찬가지입니다. lock을 언제 알아서 넘겨받는지, 다른 Host가 남긴 lock은 어떻게 푸는지는 [Run lock](./stopping-and-resuming.md#the-run-lock)에 있습니다.

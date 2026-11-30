@@ -140,7 +140,7 @@ A second `stop` prints the same, and the Run ignores the second signal. What a S
 | Another Run holds the Target, on another Host | The Host, the Run and when it started, and how to release the lock if that Run is gone |
 | The shell belongs to a Stage | ``Refusing to start: TICKET_RUNNER_STAGE is set to `implement`, …`` |
 | `--api-key` with no key exported | `` `--api-key` runs every session on the `ANTHROPIC_API_KEY` this shell exports, and it exports none. … `` |
-| `--api-key` on a cloud Host | `` `--api-key` needs a workstation: a cloud session runs every session on the subscription, … `` |
+| `--api-key` on a cloud Host | `` `--api-key` needs a workstation: on a cloud machine every session runs on the subscription, … `` |
 | The Target is not set up, still holds local state files, or has no Check | See [Target readiness](./installation.md#target-readiness-what-run-refuses) |
 
 One Run at a time per Target, whichever Host it is on. [The Run lock](./stopping-and-resuming.md#the-run-lock) says when a lock is taken over by itself and how to release one another Host left.

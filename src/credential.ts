@@ -145,7 +145,7 @@ export function credentialRefusal(
   if (credential !== "api-key") return undefined;
   if (host === "cloud") {
     return (
-      "`--api-key` needs a workstation: a cloud session runs every session on the " +
+      "`--api-key` needs a workstation: on a cloud machine every session runs on the " +
       `subscription, whatever \`${API_KEY_ENV_VAR}\` says. Run without \`--api-key\`, or ` +
       "start the run on a workstation."
     );
