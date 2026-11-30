@@ -906,7 +906,7 @@ describe("the implement Stage names the branch", () => {
     const outcome = await run();
 
     expect(outcome).toMatchObject({ outcome: "merged", branch: BRANCH });
-    expect(kept()).toEqual([`#${TICKET} keeps ${BRANCH} · ${NAMED} is already on this Host`]);
+    expect(kept()).toEqual([`#${TICKET} keeps ${BRANCH} · ${NAMED} is already on this machine`]);
     expect(workspace.calls.some((call) => call.startsWith("renameBranch:"))).toBe(false);
   });
 
@@ -6280,7 +6280,7 @@ describe("a Target that merges by hand", () => {
       title: "Skeleton: one Ticket end to end",
       branch: BRANCH,
       stage: "merge",
-      failure: "left to a human, as this Target merges by hand",
+      failure: "left to a human, as this repository merges by hand",
       pullRequest: 100,
       notes: [],
     });
@@ -6427,7 +6427,7 @@ describe("a Target that merges by hand, with every criterion met", () => {
       title: "Skeleton: one Ticket end to end",
       branch: BRANCH,
       stage: "merge",
-      failure: "left to a human, as this Target merges by hand",
+      failure: "left to a human, as this repository merges by hand",
       pullRequest: 100,
       notes: [],
     });
@@ -7216,7 +7216,7 @@ describe("the Check record", () => {
     expect(progressTable()).toMatch(/^\| ci \| ⚠️ no workflow runs \|/m);
     expect(tracker.issue(TICKET).body).toBe("- [x] it works\n- [x] The existing tests pass.\n");
     expect(logged).toContain(
-      `#${TICKET} no workflow can run on the pull request · verify is given the implement Stage's Check record`,
+      `#${TICKET} no workflow can run on the pull request · verify is given the implement stage's check record`,
     );
   });
 
@@ -7262,7 +7262,7 @@ describe("the Check record", () => {
       "No valid Check record covers the tree you are grading, so run yourself the commands such a criterion names",
     );
     expect(statuses(verify?.jsonSchema)).not.toContain("ci");
-    expect(logged).toContain(`#${TICKET} no workflow can run on the pull request · verify is given no Check record`);
+    expect(logged).toContain(`#${TICKET} no workflow can run on the pull request · verify is given no check record`);
   });
 
   it("gives verify no record an earlier code Stage left once a fix Stage has run", async () => {

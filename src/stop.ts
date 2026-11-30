@@ -1,4 +1,4 @@
-import { describeHost } from "./host.js";
+import { describeMachine } from "./host.js";
 import { LOCK_BRANCH } from "./lock.js";
 import type { LockHolder, Workspace } from "./ports/workspace.js";
 
@@ -120,8 +120,8 @@ export async function requestStop({
   const held = await workspace.runLockHolder();
   if (held === undefined) {
     error(
-      `No Run to stop: nothing holds the Run lock on the \`${LOCK_BRANCH}\` branch, or the` +
-        " Run on this Host that left it there is gone. A lock like that is the next Run's to" +
+      `No run to stop: nothing holds the run lock on the \`${LOCK_BRANCH}\` branch, or the` +
+        " run on this machine that left it there is gone. A lock like that is the next run's to" +
         " reclaim, so nothing here removes it.",
     );
     return 2;
@@ -133,9 +133,9 @@ export async function requestStop({
   const { holder, onAnotherHost } = held;
   if (onAnotherHost) {
     error(
-      `\`${holder.command}\` (run ${holder.runId}) holds the Run lock from` +
-        ` ${describeHost(holder.host)}, started ${holder.startedAt}. Only that Host can send` +
-        " it a Stop: `ticket-runner stop` there, or its Operator on a cloud Host. Nothing" +
+      `\`${holder.command}\` (run ${holder.runId}) holds the run lock from` +
+        ` ${describeMachine(holder.host)}, started ${holder.startedAt}. Only that machine can ask` +
+        " it to stop: `ticket-runner stop` there, or the cloud session that started it. Nothing" +
         " was sent.",
     );
     return 2;
@@ -151,11 +151,11 @@ export async function requestStop({
   }
 
   log(
-    `${describeHolder(holder)} will stop once the Tickets it holds are finished. It claims no more.`,
+    `${describeHolder(holder)} will stop once the issues it holds are finished. It claims no more.`,
   );
   log(
-    "Ctrl+C in that Run's own terminal stops it at once instead, at the cost of killing the" +
-      " Stages it is running and leaving their Tickets stranded for the next Run.",
+    "Ctrl+C in that run's own terminal stops it at once instead, at the cost of killing the" +
+      " sessions it is running and leaving their issues stranded for the next run.",
   );
   return 0;
 }

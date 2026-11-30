@@ -76,12 +76,12 @@ export function readCommandLine(argv: string[]): CommandLine {
   // `remove` start nothing, so a count given to any of them is a mistake the
   // human should hear about.
   if (values.lanes !== undefined && command !== "run") {
-    return refused("`--lanes` is for `run` only, which has a Frontier to share out.");
+    return refused("`--lanes` is for `run` only, which has ready issues to share out.");
   }
 
   // The same for `--api-key`: only `run` starts the sessions it would bill.
   if (values["api-key"] === true && command !== "run") {
-    return refused("`--api-key` is for `run` only, the one command that starts Stages.");
+    return refused("`--api-key` is for `run` only, the one command that starts sessions.");
   }
 
   // The same for `--yes` everywhere but `remove`, the one command that asks
@@ -96,7 +96,7 @@ export function readCommandLine(argv: string[]): CommandLine {
   const tickets = ticketNumbers(rest);
   if (typeof tickets === "string") {
     return refused(
-      `\`run\` takes Ticket numbers, each a whole number of one or more, not \`${tickets}\`.`,
+      `\`run\` takes issue numbers, each a whole number of one or more, not \`${tickets}\`.`,
     );
   }
 

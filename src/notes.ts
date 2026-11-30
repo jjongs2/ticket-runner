@@ -232,7 +232,7 @@ export class StandingNotes {
       return await (this.#standing.taken() ?? this.#search(lookup));
     } catch (error) {
       lookup.log?.(
-        `could not look up the standing Notes issue: ${(error as Error).message}`,
+        `could not look up the standing notes issue: ${(error as Error).message}`,
       );
       return undefined;
     }
@@ -261,7 +261,7 @@ export class StandingNotes {
         labels: [lookup.needsTriage],
       });
       this.#unreported = issue.number;
-      lookup.log?.(`opened #${issue.number} to gather Notes for triage`);
+      lookup.log?.(`opened #${issue.number} to gather notes for triage`);
       return issue.number;
     } catch (error) {
       // The issue may be on GitHub and only the answer lost. The search that
@@ -341,7 +341,7 @@ export async function routeNotes(
       routed.push(await route(routing, note));
     } catch (error) {
       routing.log?.(
-        `#${routing.origin} could not route a Note: ${(error as Error).message}`,
+        `#${routing.origin} could not route a note: ${(error as Error).message}`,
       );
     }
   }
@@ -380,7 +380,7 @@ async function route(routing: NoteRouting, note: Note): Promise<RoutedNote> {
   const from = { origin, stage, note: text };
 
   if (ticket !== undefined && ticket !== origin) {
-    let buried: string | undefined;
+    let buried: Buried | undefined;
     try {
       buried = await buriedOn(routing, ticket);
       if (buried === undefined) {
@@ -392,13 +392,13 @@ async function route(routing: NoteRouting, note: Note): Promise<RoutedNote> {
       // The message last, as every other event logs one, so what a failed
       // command printed follows the line it is printed under.
       routing.log?.(
-        `#${origin} could not comment its Note on #${ticket}, sending it to triage instead: ` +
+        `#${origin} could not comment its note on #${ticket}, sending it to triage instead: ` +
           (error as Error).message,
       );
       return await sendToTriage(routing, { ...from, intended: ticket });
     }
     routing.log?.(
-      `#${origin} will not comment its Note on #${ticket}, which ${buried}; ` +
+      `#${origin} will not comment its note on #${ticket}, which ${BURIED_LINE[buried]}; ` +
         "sending it to triage instead",
     );
     return await sendToTriage(routing, { ...from, intended: ticket, because: buried });
@@ -408,15 +408,27 @@ async function route(routing: NoteRouting, note: Note): Promise<RoutedNote> {
 }
 
 /**
+ * Why a comment on a Ticket would be read by nobody, in the words the Note
+ * comment's provenance line finishes with, after `which`.
+ */
+type Buried = "is closed" | "is a Spec" | "is claimed";
+
+/** The same reasons as the terminal prints them, in plain words. */
+const BURIED_LINE: Record<Buried, string> = {
+  "is closed": "is closed",
+  "is a Spec": "has sub-issues",
+  "is claimed": "is claimed",
+};
+
+/**
  * Why a comment on this Ticket would be read by nobody, or nothing when it
- * would be read. The words are the ones the Note comment's provenance line
- * finishes with, after `which`.
+ * would be read.
  *
  * Claimed is the label alone, not the assignee with it: the pipeline's own
  * claim writes both, but a human who took a Ticket may have written only the
  * label, and either way there is somebody on it.
  */
-async function buriedOn(routing: NoteRouting, ticket: number): Promise<string | undefined> {
+async function buriedOn(routing: NoteRouting, ticket: number): Promise<Buried | undefined> {
   const issue = await routing.tracker.getIssue(ticket);
   if (issue.closed) return "is closed";
   if (issue.subIssues > 0) return "is a Spec";

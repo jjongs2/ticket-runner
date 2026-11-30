@@ -100,9 +100,9 @@ export function conventionsWarning(repoRoot: string, version: string): string | 
   const mark = conventionsMark(document);
   if (mark === undefined || mark === own) return undefined;
 
-  const subject = `This Target's \`${CONVENTIONS_PATH}\``;
+  const subject = `This repository's \`${CONVENTIONS_PATH}\``;
   if (isHigher(mark, own)) {
-    return `${subject} was left by ${mark}, and this Run is ${own} — upgrade \`ticket-runner\`.`;
+    return `${subject} was left by ${mark}, and this run is ${own} — upgrade \`ticket-runner\`.`;
   }
-  return `${subject} was left by ${mark}, and this Run is ${own} — run \`ticket-runner init\` here to bring it up to date.`;
+  return `${subject} was left by ${mark}, and this run is ${own} — run \`ticket-runner init\` here to bring it up to date.`;
 }

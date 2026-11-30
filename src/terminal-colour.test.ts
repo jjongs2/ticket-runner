@@ -43,7 +43,7 @@ describe("lineColour", () => {
     "#5 keeps agent/5 · agent/5 is already on the remote",
     "#5 noted on #9",
     "#5 noted on #31 for triage",
-    "opened #31 to gather Notes for triage",
+    "opened #31 to gather notes for triage",
     "#5 was resumable, but agent/5 is neither in /w nor on the remote",
   ])("dims the Run's own bookkeeping: %s", (line) => {
     expect(lineColour(line)).toBe("dim");
@@ -56,14 +56,14 @@ describe("lineColour", () => {
     "#5 rebased onto main first",
     "#5 resolving a rebase conflict",
     "#5 released at implement · rate limit · agent/5",
-    "#5 stopped the Run · rate limit",
+    "#5 stopped the run · rate limit",
     "#5 could not push agent/5: rejected",
     "#5 could not be handed off at pr · gh: Bad Gateway",
     "#5 handed off, but clearing its state file failed: boom",
     "#5 merged, but cleaning up failed: boom",
     "#5 left to finish · stopped",
     "#5 skipped · no-criteria",
-    "#5 stays claimed for the next Run to resume, as the claim could not come off: boom",
+    "#5 stays claimed for the next run to resume, as the claim could not come off: boom",
     "A newer version is out: 0.9.0, and this is 0.6.7 — upgrade with `npm install -g ticket-runner`.",
     "transcripts of a handed-off Ticket are kept on the remote",
   ])("leaves a line to read in the default colour: %s", (line) => {

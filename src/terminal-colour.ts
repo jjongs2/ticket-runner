@@ -107,7 +107,7 @@ const BOOKKEEPING = [
   /^#\d+ taken from the top/,
   /^#\d+ keeps agent\//,
   /^#\d+ noted on #/,
-  /^opened #\d+ to gather Notes/,
+  /^opened #\d+ to gather notes/,
   /^#\d+ was resumable, but /,
 ];
 

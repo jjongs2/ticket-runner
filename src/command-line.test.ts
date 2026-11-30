@@ -154,7 +154,7 @@ describe("the Tickets a Run is narrowed to", () => {
     const read = readCommandLine(["run", "abc"]);
 
     expect(read.kind === "refused" && read.message).toMatch(
-      /^`run` takes Ticket numbers, each a whole number of one or more, not `abc`\./,
+      /^`run` takes issue numbers, each a whole number of one or more, not `abc`\./,
     );
   });
 

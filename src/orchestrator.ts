@@ -1125,7 +1125,7 @@ async function owesPrStage(
   }
   if (resume.state === "implemented" && moved) {
     await record.advance({ prStageOwed: true });
-    pipeline.log?.(`#${resume.ticket} owes a pr Stage · ${branch} moved since its hand-off`);
+    pipeline.log?.(`#${resume.ticket} owes a pr stage · ${branch} moved since its hand-off`);
     return true;
   }
   await record.forgetHandoffHead();
@@ -1857,7 +1857,7 @@ async function nameBranch(
   const named = namedBranch(ticket, answer.slug);
   try {
     if (await workspace.hasRemoteBranch(branch)) return keep(`${branch} is already on the remote`);
-    if (await workspace.hasBranch(named)) return keep(`${named} is already on this Host`);
+    if (await workspace.hasBranch(named)) return keep(`${named} is already on this machine`);
     if (await workspace.hasRemoteBranch(named)) return keep(`${named} is already on the remote`);
   } catch (error) {
     return keep(`asking where ${named} is failed: ${(error as Error).message}`);
@@ -1978,7 +1978,7 @@ async function inheritedFailure(
     // the Ticket rather than charging it for a failure nobody could grade.
     if (error instanceof OutsideFault) throw error;
     pipeline.log?.(
-      `could not run the Checks at the merge-base with ${pipeline.baseBranch}: ${(error as Error).message}`,
+      `could not run the checks at the merge-base with ${pipeline.baseBranch}: ${(error as Error).message}`,
     );
     return undefined;
   }
@@ -2356,7 +2356,7 @@ async function revise(
   }
   await progress.record(stageRow("pr", result, cell));
   await record.forgetHandoffHead();
-  pipeline.log?.(`#${issue.number} pr Stage · ${cell}`);
+  pipeline.log?.(`#${issue.number} pr stage · ${cell}`);
 }
 
 /**
@@ -2647,8 +2647,8 @@ async function judgeCi(
   pipeline.log?.(
     `#${ticket} no workflow can run on the pull request · ${
       record === undefined
-        ? "verify is given no Check record"
-        : `verify is given the ${record.stage} Stage's Check record`
+        ? "verify is given no check record"
+        : `verify is given the ${record.stage} stage's check record`
     }`,
   );
   return record === undefined ? { workflowsCanRun: false } : { workflowsCanRun: false, record };
@@ -2829,7 +2829,7 @@ async function undoClaim(pipeline: Pipeline, ticket: number, user: string): Prom
     await tracker.removeLabel(ticket, config.labels.inProgress);
   } catch (error) {
     pipeline.log?.(
-      `#${ticket} stays claimed for the next Run to resume, as the claim could not come off: ${(error as Error).message}`,
+      `#${ticket} stays claimed for the next run to resume, as the claim could not come off: ${(error as Error).message}`,
     );
     if (!touched) return;
     try {
@@ -2919,7 +2919,7 @@ async function noteFailingBase(
     if (note !== undefined) notes.push(note);
   } catch (error) {
     pipeline.log?.(
-      `#${origin} could not note that ${pipeline.baseBranch} fails a Check: ${(error as Error).message}`,
+      `#${origin} could not note that ${pipeline.baseBranch} fails a check: ${(error as Error).message}`,
     );
   }
 }

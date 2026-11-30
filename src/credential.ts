@@ -145,14 +145,14 @@ export function credentialRefusal(
   if (credential !== "api-key") return undefined;
   if (host === "cloud") {
     return (
-      "`--api-key` needs a workstation Host: a cloud session runs every Stage on the " +
+      "`--api-key` needs a workstation: a cloud session runs every session on the " +
       `subscription, whatever \`${API_KEY_ENV_VAR}\` says. Run without \`--api-key\`, or ` +
-      "start the Run on a workstation."
+      "start the run on a workstation."
     );
   }
   if ((env[API_KEY_ENV_VAR] ?? "") === "") {
     return (
-      `\`--api-key\` runs every Stage on the \`${API_KEY_ENV_VAR}\` this shell exports, and it ` +
+      `\`--api-key\` runs every session on the \`${API_KEY_ENV_VAR}\` this shell exports, and it ` +
       "exports none. Export the key, or run without `--api-key` to run on the subscription."
     );
   }

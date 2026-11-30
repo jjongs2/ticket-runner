@@ -176,9 +176,9 @@ export async function readinessRefusal({
   if (missing === undefined) return undefined;
 
   return [
-    `This Target is not set up: ${missing}.`,
+    `This repository is not set up: ${missing}.`,
     "Run `ticket-runner init` here and start again;",
-    "a Run puts nothing in place itself.",
+    "a run puts nothing in place itself.",
   ].join(" ");
 }
 
@@ -207,8 +207,8 @@ export async function unpushedRefusal({
   if (missing === undefined) return undefined;
 
   return [
-    `This Target's \`${remoteBase}\` is not set up: ${missing}.`,
-    `Every Ticket's worktree is made from \`${remoteBase}\`, not from this checkout:`,
+    `This repository's \`${remoteBase}\` is not set up: ${missing}.`,
+    `Every issue's worktree is made from \`${remoteBase}\`, not from this checkout:`,
     "commit and push what `init` wrote there, then start again.",
   ].join(" ");
 }
@@ -246,7 +246,7 @@ async function missingItemMessage(
   // Asked of a workstation too, though only a cloud session reads it: a Target
   // a local Run accepts is then one the app can run as well (ADR-0008).
   if ((await read(OPERATOR_SKILL_PATH)) === undefined) {
-    return `the Operator's skill \`${OPERATOR_SKILL_PATH}\` is not there`;
+    return `the skill \`${OPERATOR_SKILL_PATH}\` is not there`;
   }
 
   return undefined;
@@ -289,7 +289,7 @@ async function missingLabelMessage(
 ): Promise<string | undefined> {
   const existing = new Set(await tracker.listLabels());
   const missing = Object.values(labels).find((name) => !existing.has(name));
-  return missing === undefined ? undefined : `the \`${missing}\` label is not on this Target`;
+  return missing === undefined ? undefined : `the \`${missing}\` label is not on this repository`;
 }
 
 /**

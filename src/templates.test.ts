@@ -1032,7 +1032,7 @@ describe("runSummary", () => {
     });
 
     expect(summary).toContain(
-      "  handed   #5 Fix Stage with a single retry · merge · left to a human, as this Target merges by hand\n",
+      "  handed   #5 Fix Stage with a single retry · merge · left to a human, as this repository merges by hand\n",
     );
   });
 

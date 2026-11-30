@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { endSentence } from "./failure-message.js";
-import { type Host, describeHost, sameHost } from "./host.js";
+import { type Host, describeHost, describeMachine, sameHost } from "./host.js";
 import type { HeldLock, LockHolder } from "./ports/workspace.js";
 
 /**
@@ -110,14 +110,14 @@ export function readLockFile(contents: string): LockHolder | undefined {
 export function lockHeldMessage({ holder, onAnotherHost }: HeldLock): string {
   if (!onAnotherHost) {
     return [
-      `Another ticket-runner is running on this Host: \`${holder.command}\``,
+      `Another ticket-runner is running on this machine: \`${holder.command}\``,
       `as run ${holder.runId} (pid ${holder.pid}, started ${holder.startedAt}).`,
       "Wait for it to finish, or ask it to with `ticket-runner stop`.",
     ].join(" ");
   }
   return [
-    `\`${holder.command}\` holds this Target as run ${holder.runId}`,
-    `on ${describeHost(holder.host)}, started ${holder.startedAt}.`,
+    `\`${holder.command}\` holds this repository as run ${holder.runId}`,
+    `on ${describeMachine(holder.host)}, started ${holder.startedAt}.`,
     releaseAdvice(),
   ].join(" ");
 }
@@ -129,10 +129,10 @@ export function lockHeldMessage({ holder, onAnotherHost }: HeldLock): string {
  */
 export function unreleasedLockMessage(reason: string): string {
   return (
-    `Could not release the Run lock: ${endSentence(reason)} It still names this Run on the ` +
-    `\`${LOCK_BRANCH}\` branch. The next Run on this Host takes it over by itself; for a ` +
-    `Run on any other Host, commit a \`${LOCK_FILE}\` that reads \`${FREE_LOCK}\` to that ` +
-    "branch on GitHub, or ask an Operator to."
+    `Could not release the run lock: ${endSentence(reason)} It still names this run on the ` +
+    `\`${LOCK_BRANCH}\` branch. The next run on this machine takes it over by itself; for a ` +
+    `run on any other machine, commit a \`${LOCK_FILE}\` that reads \`${FREE_LOCK}\` to that ` +
+    "branch on GitHub, or ask a cloud session to."
   );
 }
 
@@ -142,8 +142,8 @@ export function unreleasedLockMessage(reason: string): string {
  */
 function releaseAdvice(): string {
   return (
-    "A Run on another Host is never presumed gone, so the lock stays until it is released: " +
-    "wait for that Run to finish or, if it is gone, release the lock through an Operator, " +
+    "A run on another machine is never presumed gone, so the lock stays until it is released: " +
+    "wait for that run to finish or, if it is gone, release the lock through a cloud session, " +
     `or on GitHub by committing a free tip to the \`${LOCK_BRANCH}\` branch, a ` +
     `\`${LOCK_FILE}\` that reads \`${FREE_LOCK}\`.`
   );

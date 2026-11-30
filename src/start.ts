@@ -369,7 +369,7 @@ function missingPluginMessage(preflight: AgentPreflight): string {
   }
   return (
     `The \`${SKILLS_PLUGIN}\` plugin is not installed: \`claude plugin list --json\` lists no ` +
-    `\`${SKILLS_PLUGIN}@…\` entry with an \`installPath\`, and every Stage loads the plugin from ` +
+    `\`${SKILLS_PLUGIN}@…\` entry with an \`installPath\`, and every session loads the plugin from ` +
     "there. Install it with `claude plugin marketplace add anthropics/claude-plugins-official` " +
     `and \`claude plugin install ${SKILLS_PLUGIN}@claude-plugins-official\`, and start again.`
   );
@@ -388,7 +388,7 @@ function localStateMessage(tickets: number[]): string {
   const named = tickets.map((ticket) => `#${ticket}`).join(", ");
   return (
     `${LOCAL_STATE_DIR} holds state files for ${named}, which this version no longer reads: ` +
-    "a Ticket's resume state lives on the Target's remote now. Finish those Tickets with " +
+    "an issue's resume state lives on the repository's remote now. Finish those issues with " +
     `the version that wrote the files, or hand them to a human, then delete ${LOCAL_STATE_DIR} ` +
     "and run again."
   );

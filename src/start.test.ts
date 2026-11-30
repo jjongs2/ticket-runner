@@ -217,7 +217,7 @@ describe("a Target init has not set up", () => {
 
     expect(code).toBe(2);
     expect(err).toBe(
-      "This Target is not set up: `gh` is not installed — install the GitHub CLI from https://cli.github.com first. Run `ticket-runner init` here and start again; a Run puts nothing in place itself.",
+      "This repository is not set up: `gh` is not installed — install the GitHub CLI from https://cli.github.com first. Run `ticket-runner init` here and start again; a run puts nothing in place itself.",
     );
     expect(lockTaken()).toBe(false);
   });
@@ -698,7 +698,7 @@ describe("what a Run's Stages are billed to", () => {
       const { code, err } = await start({ command: "run", apiKey: true }, undefined, undefined, env);
 
       expect(code).toBe(2);
-      expect(err).toMatch(/^`--api-key` runs every Stage on the `ANTHROPIC_API_KEY`/);
+      expect(err).toMatch(/^`--api-key` runs every session on the `ANTHROPIC_API_KEY`/);
       expect(lockTaken()).toBe(false);
       expect(tracker.calls).toEqual([]);
       expect(runner.requests).toEqual([]);
@@ -714,7 +714,7 @@ describe("what a Run's Stages are billed to", () => {
     });
 
     expect(code).toBe(2);
-    expect(err).toMatch(/^`--api-key` needs a workstation Host/);
+    expect(err).toMatch(/^`--api-key` needs a workstation:/);
     expect(lockTaken()).toBe(false);
     expect(tracker.calls).toEqual([]);
   });
@@ -749,7 +749,7 @@ describe("the plugin the Stages drive", () => {
 
     expect(code).toBe(2);
     expect(err).toBe(
-      "The `mattpocock-skills` plugin is not installed: `claude plugin list --json` lists no `mattpocock-skills@…` entry with an `installPath`, and every Stage loads the plugin from there. Install it with `claude plugin marketplace add anthropics/claude-plugins-official` and `claude plugin install mattpocock-skills@claude-plugins-official`, and start again.",
+      "The `mattpocock-skills` plugin is not installed: `claude plugin list --json` lists no `mattpocock-skills@…` entry with an `installPath`, and every session loads the plugin from there. Install it with `claude plugin marketplace add anthropics/claude-plugins-official` and `claude plugin install mattpocock-skills@claude-plugins-official`, and start again.",
     );
     expect(lockTaken()).toBe(false);
     expect(runner.requests).toEqual([]);
@@ -872,7 +872,7 @@ describe("the Run lock", () => {
       const { code, err } = await start();
 
       expect(code).toBe(2);
-      expect(err).toContain("the cloud Host of session `session_01other`");
+      expect(err).toContain("the cloud machine of session `session_01other`");
       expect(err).toContain("run-0");
       expect(err).toContain("2026-09-17T09:00:00.000Z");
       expect(tracker.calls).not.toContain("assign:4:pipeline-user");
@@ -883,7 +883,7 @@ describe("the Run lock", () => {
 
       const { err } = await start();
 
-      expect(err).toContain("Operator");
+      expect(err).toContain("cloud session");
       expect(err).toContain("free tip to the `ticket-runner/lock` branch");
     });
 
@@ -907,7 +907,7 @@ describe("the Run lock", () => {
       const { code, err } = await start({ command: "run", tickets: [4] });
 
       expect(code).toBe(2);
-      expect(err).toContain("the cloud Host of session `session_01other`");
+      expect(err).toContain("the cloud machine of session `session_01other`");
       expect(tracker.calls).not.toContain("assign:4:pipeline-user");
     });
   });
@@ -1030,7 +1030,7 @@ describe("the Run log", () => {
 
     expect(lines[0]).toBe(`ticket-runner ${VERSION} run run-1 · 1 lane`);
     expect(lines[1]).toMatch(/^A newer version is out: 0\.5\.0/);
-    expect(lines[2]).toMatch(/^could not read whether the Target is public/);
+    expect(lines[2]).toMatch(/^could not read whether the repository is public/);
     expect(lines[3]).toBe("the clone was shallow, so its full history was fetched");
     expect(lines[4]).toMatch(/^could not record the version beside the transcripts: /);
     expect(lines[5]).toBe("");

@@ -370,7 +370,7 @@ describe("what a Stage is told about the standing Notes issue", () => {
     });
 
     expect(current).toBeUndefined();
-    expect(lines.join("\n")).toContain("could not look up the standing Notes issue");
+    expect(lines.join("\n")).toContain("could not look up the standing notes issue");
   });
 });
 
@@ -410,10 +410,10 @@ describe("escaping", () => {
 
 describe("routing a Note that names a Ticket nobody will read again", () => {
   it.each([
-    ["closed", { closed: true }, "is closed"],
-    ["claimed", { labels: ["in-progress"] }, "is claimed"],
-    ["a Spec", { subIssues: 2 }, "is a Spec"],
-  ])("sends a Note to triage when the Ticket it named is %s", async (_, shape, why) => {
+    ["closed", { closed: true }, "is closed", "is closed"],
+    ["claimed", { labels: ["in-progress"] }, "is claimed", "is claimed"],
+    ["a Spec", { subIssues: 2 }, "is a Spec", "has sub-issues"],
+  ])("sends a Note to triage when the Ticket it named is %s", async (_, shape, why, said) => {
     const tracker = new FakeTracker();
     tracker.addIssue({ number: 7, ...shape });
     const lines: string[] = [];
@@ -435,7 +435,9 @@ describe("routing a Note that names a Ticket nobody will read again", () => {
     expect(tracker.comments[0]?.body).toContain(
       `From #10 implement, meant for #7, which ${why}`,
     );
-    expect(lines.join("\n")).toContain(`will not comment its Note on #7, which ${why}`);
+    expect(lines.join("\n")).toContain(
+      `#10 will not comment its note on #7, which ${said}; sending it to triage instead`,
+    );
   });
 
   it("still comments on a Ticket that is open, unclaimed and not a Spec", async () => {
@@ -471,7 +473,7 @@ describe("when a Ticket will not take a Note", () => {
     // follows the line the Run's log prints it under.
     expect(lines).toContainEqual(
       expect.stringMatching(
-        new RegExp(`^#${ORIGIN} could not comment its Note on #404, sending it to triage instead: \\S`),
+        new RegExp(`^#${ORIGIN} could not comment its note on #404, sending it to triage instead: \\S`),
       ),
     );
   });
@@ -499,7 +501,7 @@ describe("when a Ticket will not take a Note", () => {
     });
 
     expect(routed.map((note) => note.summary)).toEqual(["kept"]);
-    expect(lines.join("\n")).toContain("#10 could not route a Note");
+    expect(lines.join("\n")).toContain("#10 could not route a note");
   });
 
   it("looks again rather than opening a second issue when a create is lost", async () => {

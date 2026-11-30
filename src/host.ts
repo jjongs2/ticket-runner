@@ -84,10 +84,17 @@ export function sameHost(a: Host, b: Host): boolean {
   return a.kind === b.kind && a.id === b.id;
 }
 
-/** A Host as a sentence names it. */
+/** A Host as a sentence on GitHub names it, such as the lock's commit message. */
 export function describeHost(host: Host): string {
   return host.kind === "cloud"
     ? `the cloud Host of session \`${host.id}\``
+    : `the workstation \`${host.name}\``;
+}
+
+/** A Host as the terminal names it, in plain words. */
+export function describeMachine(host: Host): string {
+  return host.kind === "cloud"
+    ? `the cloud machine of session \`${host.id}\``
     : `the workstation \`${host.name}\``;
 }
 
