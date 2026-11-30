@@ -797,6 +797,8 @@ describe("a resized terminal", () => {
   // 100 the rule and the cut row take two each.
   const AT_110 = 5;
   const AT_100 = 7;
+  /** The lines the status draws, which an erase of one row per line moves up. */
+  const LINES = 5;
 
   it("draws the rows the test counts on", () => {
     const { writes } = resizable();
@@ -854,23 +856,35 @@ describe("a resized terminal", () => {
     tick();
 
     expect(writes).toHaveLength(3);
-    // Each counts what the last drew, at 110 columns, at the width it is now.
-    expect(movedUp(writes[2])).toBe(5);
+    // It counts what the settled redraw drew at 110 columns, a row a line.
+    expect(movedUp(writes[2])).toBe(LINES);
   });
 
-  it("moves up one row per line before a printed line and before the summary while the resize has not settled", () => {
+  it("moves up one row per line before a printed line while the resize has not settled", () => {
     const { writes, live, resize, advance } = resizable();
 
     resize(100);
     live.print("#4 implemented");
-    live.end("summary");
 
-    expect(movedUp(writes[1])).toBe(5);
-    expect(movedUp(writes[2])).toBe(5);
+    expect(movedUp(writes[1])).toBe(LINES);
 
+    // The status the line drew under, cut at 100 columns, is erased once it settles.
     advance(RESIZE_SETTLE_MS);
 
     expect(writes).toHaveLength(3);
+  });
+
+  it("moves up one row per line before the summary while the resize has not settled", () => {
+    const { writes, live, resize, advance } = resizable();
+
+    resize(100);
+    live.end("summary");
+
+    expect(movedUp(writes[1])).toBe(LINES);
+
+    advance(RESIZE_SETTLE_MS);
+
+    expect(writes).toHaveLength(2);
   });
 
   it("counts the rows the lines fold into before a printed line once the resize has settled", () => {
@@ -883,7 +897,7 @@ describe("a resized terminal", () => {
     // The settled redraw counts the lines drawn at 102 at 100 columns; the
     // printed line counts those it drew at 100, which take a row each.
     expect(movedUp(writes[1])).toBe(AT_100);
-    expect(movedUp(writes[2])).toBe(5);
+    expect(movedUp(writes[2])).toBe(LINES);
   });
 
   it("stops listening, and stops waiting for a resize to settle, when the redraws stop, by the summary or without one", () => {

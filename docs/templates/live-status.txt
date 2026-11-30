@@ -7,11 +7,11 @@ Running · <busy>/<lanes> lanes · <duration>
 
 Where standard output is a terminal, a Run draws this below its lines and
 redraws it every second and once a resize of the terminal settles, in the
-shape of the Run summary, so that the summary takes its place when the Run ends. Every
-line the Run prints is printed above it, in the same words it is printed in
-anywhere else. Where standard output is anything else, such as a log file or a
-pipe, nothing of it is printed. No setting or flag turns it off: redirecting
-the output does.
+shape of the Run summary, so that the summary takes its place when the Run
+ends. Every line the Run prints is printed above it, in the same words it is
+printed in anywhere else. Where standard output is anything else, such as a
+log file or a pipe, nothing of it is printed. No setting or flag turns it off:
+redirecting the output does.
 
 A blank line, then the rule, the header and one row per Lane holding a Ticket,
 each row indented two spaces. Blank lines go between sections, never inside
@@ -204,13 +204,14 @@ with its reflow setting turned off does the same; a redraw or a Run line
 written while the terminal is being resized, before the Run hears of it, can
 leave stale rows; a resize the screen took before the settled redraw reached
 it, but whose notice came after, can still erase the Run's lines above when it
-widened what the one before narrowed; a live status taller than the window leaves the rows scrolled off it; and a terminal off the
-list, or one reached over ssh, which passes none of these variables, leaves
-stale rows on a narrowing. Since the rule is as wide as the terminal, any
-narrowing folds it: in a terminal off the list, a narrowing leaves a stale row
-even when every row of the live status is short. The rows a narrowing pushes
-up into the scrollback stay there, leaving blank rows below the live status
-until the Run's lines fill them, as with Claude Code's classic renderer
+widened what the one before narrowed; a live status taller than the window
+leaves the rows scrolled off it; and a terminal off the list, or one reached
+over ssh, which passes none of these variables, leaves stale rows on a
+narrowing. Since the rule is as wide as the terminal, any narrowing folds it:
+in a terminal off the list, a narrowing leaves a stale row even when every row
+of the live status is short. The rows a narrowing pushes up into the
+scrollback stay there, leaving blank rows below the live status until the
+Run's lines fill them, as with Claude Code's classic renderer
 (anthropics/claude-code#84247).
 
 `─` is East Asian Ambiguous in width: a terminal set to draw such characters

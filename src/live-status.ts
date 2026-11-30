@@ -515,6 +515,7 @@ export class LiveScreen {
   /** Whether the summary has taken the status's place, after which it is never drawn again. */
   private ended = false;
   private readonly folds: boolean;
+  /** How it waits for a resize to settle. */
   private readonly after: Delay;
 
   constructor(
@@ -547,7 +548,7 @@ export class LiveScreen {
    * a resize has not settled.
    */
   redraw(): void {
-    if (this.stopTicking === undefined || this.stopSettling !== undefined) return;
+    if (this.stopTicking === undefined || this.settling) return;
     this.screen.write(`${this.erase()}${this.draw()}`);
   }
 
@@ -571,6 +572,11 @@ export class LiveScreen {
     this.stopSettling = undefined;
   }
 
+  /** Whether the terminal has resized and not yet gone {@link RESIZE_SETTLE_MS} without another resize. */
+  private get settling(): boolean {
+    return this.stopSettling !== undefined;
+  }
+
   /** The terminal resized: wait for it to settle again, from now, and redraw once it has. */
   private resized(): void {
     this.stopSettling?.();
@@ -591,7 +597,7 @@ export class LiveScreen {
     if (this.drawn.length === 0) return "";
     const width = terminalWidth(this.screen.columns());
     const rows =
-      !this.folds || width === undefined || this.stopSettling !== undefined
+      !this.folds || width === undefined || this.settling
         ? this.drawn.length
         : this.drawn.reduce((sum, line) => sum + foldedRows(line, width), 0);
     return `\r\x1b[${rows}A\x1b[J`;
