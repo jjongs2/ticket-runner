@@ -4357,7 +4357,7 @@ describe("a branch that outlived its worktree", () => {
       outcome: "handed-off",
       stage: "setup",
       // The summary the Run summary and the Run log carry, not just the comment.
-      failure: `the branch ${BRANCH} already exists but no worktree of this repo is on it; delete it with \`git branch -D ${BRANCH}\` if the work on it is abandoned, or finish it by hand, then relabel the Ticket ready-for-agent`,
+      failure: `the branch ${BRANCH} already exists but no worktree of this repo is on it; delete it with \`git branch -D ${BRANCH}\` if the work on it is abandoned, or finish it by hand, then relabel the issue ready-for-agent`,
     });
     expect(handoffBody()).toContain(BRANCH);
     expect(handoffBody()).toContain("ready-for-agent");
@@ -4425,8 +4425,9 @@ describe("a branch that outlived its worktree", () => {
       stage: "setup",
       failure: `the branch ${BRANCH} already exists and is checked out at ${SHOWN_WORKTREE}; \
 finish the work there by hand, or throw it away with \`git worktree remove ${SHOWN_WORKTREE} && \
-git branch -D ${BRANCH}\`, then relabel the Ticket ready-for-agent`,
+git branch -D ${BRANCH}\`, then relabel the issue ready-for-agent`,
     });
+    expect(handoffBody()).toContain("then relabel the Ticket ready-for-agent");
     // The advice a branch git is holding cannot take: `git branch -D` on its own.
     expect(handoffBody()).not.toContain(`\`git branch -D ${BRANCH}\``);
     expect(workspace.calls).not.toContain(`createWorktree:${BRANCH}`);
@@ -7334,5 +7335,117 @@ describe("the Check record", () => {
     expect(withRecord?.prompt).toContain("answer `ci`");
     expect(withRecord?.prompt).not.toContain("## The Check record");
     expect(statuses(withRecord?.jsonSchema)).toEqual(["met", "unmet", "unverifiable", "ci"]);
+  });
+});
+
+/**
+ * The few messages a hand-off writes on GitHub and prints in the terminal
+ * alike. GitHub keeps the glossary's terms; the terminal says them in plain
+ * words, on the `handed off at` line and in the outcome the summary's `handed`
+ * row prints.
+ */
+describe("a hand-off's failure, on GitHub and in the terminal", () => {
+  const handedLine = () => logged.find((line) => line.startsWith(`#${TICKET} handed off at `));
+
+  it("says a Stage that failed in plain words, and in the glossary's on GitHub", async () => {
+    runner.queue("implement", { ok: false, failure: "nonzero-exit" });
+
+    const outcome = await run();
+
+    expect(outcome).toMatchObject({ failure: "the implement stage exited non-zero" });
+    expect(handedLine()).toBe(`#${TICKET} handed off at implement · the implement stage exited non-zero`);
+    expect(handoffBody()).toContain("- Failure: the implement Stage exited non-zero");
+    expect(tracker.pullRequest(100).body).toContain(
+      "**Handed off at implement.** the implement Stage exited non-zero",
+    );
+  });
+
+  it("says a Stage that left no commits in plain words", async () => {
+    workspace.commits = [];
+
+    const outcome = await run();
+
+    expect(outcome).toMatchObject({ failure: "the implement stage left no new commits on the branch" });
+    expect(handedLine()).toBe(
+      `#${TICKET} handed off at implement · the implement stage left no new commits on the branch`,
+    );
+    expect(handoffBody()).toContain("- Failure: the implement Stage left no new commits on the branch");
+  });
+
+  it("says a verify Stage with no usable verdict in plain words", async () => {
+    runner.queue("verify", { result: { nonsense: true } });
+
+    const outcome = await run();
+
+    expect(outcome).toMatchObject({ failure: "the verify stage did not return a usable verdict" });
+    expect(handedLine()).toBe(
+      `#${TICKET} handed off at verify · the verify stage did not return a usable verdict`,
+    );
+    expect(handoffBody()).toContain("- Failure: the verify Stage did not return a usable verdict");
+    expect(tracker.pullRequest(100).body).toContain(
+      "**Handed off at verify.** the verify Stage did not return a usable verdict",
+    );
+  });
+
+  it("says a rebase the conflict Stage did not finish in plain words, on the fixing line too", async () => {
+    workspace.rebaseOutcome = { ok: false, conflict: CONFLICT };
+    workspace.rebaseStateAfterStage = UNRESOLVED;
+
+    const outcome = await run();
+
+    expect(logged).toContain(`#${TICKET} fixing · the conflict stage did not finish the rebase onto main`);
+    expect(outcome).toMatchObject({ failure: "the conflict stage did not finish the rebase onto main" });
+    expect(handoffBody()).toContain("- Failure: the conflict Stage did not finish the rebase onto main");
+  });
+
+  it("says a branch in the way in plain words", async () => {
+    workspace.branches.add(BRANCH);
+
+    const outcome = await run();
+
+    const line = `the branch ${BRANCH} already exists but no worktree of this repo is on it; \
+delete it with \`git branch -D ${BRANCH}\` if the work on it is abandoned, or finish it by hand, \
+then relabel the issue ready-for-agent`;
+    expect(outcome).toMatchObject({ failure: line });
+    expect(handedLine()).toBe(`#${TICKET} handed off at setup · ${line}`);
+    expect(handoffBody()).toContain("or finish it by hand, then relabel the Ticket ready-for-agent");
+  });
+
+  it("says a branch in the way in plain words when the hand-off is cut short", async () => {
+    workspace.branches.add(BRANCH);
+    tracker.comment = async () => {
+      throw badGateway(["api", "--method", "POST", "comments"]);
+    };
+
+    expect(await run()).toMatchObject({
+      failure: expect.stringContaining("then relabel the issue ready-for-agent"),
+      fault: { side: "github" },
+    });
+  });
+
+  it("says a branch parted from the remote in plain words", async () => {
+    workspace.recordState({
+      ticket: TICKET,
+      branch: BRANCH,
+      state: "implemented",
+      fixUsed: false,
+      runId: "run-0",
+      updatedAt: "2026-09-17T09:00:00.000Z",
+    });
+    workspace.remoteBranches.add(BRANCH);
+    workspace.branches.add(BRANCH);
+    workspace.partedBranches.add(BRANCH);
+
+    const outcome = await run();
+
+    const line = `the branch ${BRANCH} on this machine and the branch ${BRANCH} on the remote have parted, \
+each holding commits the other lacks; keep the remote's by throwing this machine's away with \
+\`git branch -D ${BRANCH}\`, or force-push this machine's over it by hand, then relabel the issue ready-for-agent`;
+    expect(outcome).toMatchObject({ failure: line });
+    expect(handedLine()).toBe(`#${TICKET} handed off at setup · ${line}`);
+    expect(handoffBody()).toContain(
+      `the branch ${BRANCH} on this Host and the branch ${BRANCH} on the remote have parted`,
+    );
+    expect(handoffBody()).toContain("then relabel the Ticket ready-for-agent");
   });
 });

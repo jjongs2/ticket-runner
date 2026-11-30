@@ -262,18 +262,35 @@ export interface Pipeline {
  * `reason` is set on exactly one failure of each code Stage: the Stage
  * finished and left no new commit, and it said why. The hand-off quotes it, and
  * since it lives on this failure alone, no other hand-off of the Ticket can.
+ *
+ * `summary` is what GitHub is told, in the glossary's terms, and the fix
+ * Stage with it; `line` is what the terminal prints, in plain words. They
+ * differ only where `summary` names a term.
  */
 class TicketFailure extends Error {
+  readonly summary: string;
+  readonly line: string;
+
   constructor(
     readonly point: FailurePoint,
-    readonly summary: string,
+    said: Said,
     readonly evidence: string = "",
     readonly kind?: FailureKind,
     readonly reason?: string,
   ) {
-    super(summary);
+    const { comment, line } = typeof said === "string" ? { comment: said, line: said } : said;
+    super(comment);
+    this.summary = comment;
+    this.line = line;
   }
 }
+
+/**
+ * A message said both on GitHub and in the terminal: one string where the two
+ * read the same, and otherwise the comment's words beside the line's, which
+ * say the glossary's terms in plain words.
+ */
+type Said = string | { comment: string; line: string };
 
 /**
  * A verdict that failed, with the numbers of the criteria it left unmet, which
@@ -358,7 +375,7 @@ class Releasing extends Error {
     /** What GitHub or the remote failed, for a Release over a fault outside the Ticket. */
     readonly fault?: OutsideFaultSeen,
   ) {
-    super(`the ${point} Stage was stopped · ${RELEASE_WORDS[reason]}`);
+    super(`the ${point} stage was stopped · ${RELEASE_WORDS[reason]}`);
   }
 }
 
@@ -828,7 +845,12 @@ async function takeTicket(
           worktree,
           branch,
           logDir,
-          { kind: failure.kind, summary: failure.summary, evidence: failure.evidence },
+          {
+            kind: failure.kind,
+            summary: failure.summary,
+            evidence: failure.evidence,
+            line: failure.line,
+          },
           allowance,
           progress,
           { notes, written },
@@ -958,25 +980,31 @@ async function takeTicket(
  * to the Target's checkout ({@link inCheckout}): a branch git will not let go
  * of is not one `git branch -D` can delete, so being told to run that would
  * send the human round a second failure.
+ *
+ * The terminal calls the Ticket an issue, as everything it prints says the
+ * glossary's terms in plain words.
  */
 function describeBranchInTheWay(
   branch: string,
   checkedOutAt: string | undefined,
   readyForAgent: string,
-): string {
-  const relabel = `then relabel the Ticket ${readyForAgent}`;
-  if (checkedOutAt !== undefined) {
+): Said {
+  const said = (ticket: string): string => {
+    const relabel = `then relabel the ${ticket} ${readyForAgent}`;
+    if (checkedOutAt !== undefined) {
+      return (
+        `the branch ${branch} already exists and is checked out at ${checkedOutAt}; ` +
+        `finish the work there by hand, or throw it away with ` +
+        `\`git worktree remove ${checkedOutAt} && git branch -D ${branch}\`, ${relabel}`
+      );
+    }
     return (
-      `the branch ${branch} already exists and is checked out at ${checkedOutAt}; ` +
-      `finish the work there by hand, or throw it away with ` +
-      `\`git worktree remove ${checkedOutAt} && git branch -D ${branch}\`, ${relabel}`
+      `the branch ${branch} already exists but no worktree of this repo is on it; ` +
+      `delete it with \`git branch -D ${branch}\` if the work on it is abandoned, ` +
+      `or finish it by hand, ${relabel}`
     );
-  }
-  return (
-    `the branch ${branch} already exists but no worktree of this repo is on it; ` +
-    `delete it with \`git branch -D ${branch}\` if the work on it is abandoned, ` +
-    `or finish it by hand, ${relabel}`
-  );
+  };
+  return { comment: said("Ticket"), line: said("issue") };
 }
 
 /** A Ticket a Run can resume, and whether it can carry on in its worktree. */
@@ -987,7 +1015,7 @@ interface Resumable {
    * from the remote one, or the worktree could not be made ready at all.
    * Either is a hand-off at setup, and the state stays.
    */
-  refusal?: string;
+  refusal?: Said;
   /** The worktree the branch is checked out in, for a refusal to send a human to. */
   checkedOutAt?: string;
 }
@@ -1134,20 +1162,23 @@ function describeParted(
   branch: string,
   checkedOutAt: string | undefined,
   readyForAgent: string,
-): string {
-  const here =
-    checkedOutAt === undefined
-      ? `the branch ${branch} on this Host`
-      : `the worktree at ${checkedOutAt}`;
+): Said {
   const discard =
     checkedOutAt === undefined
       ? `\`git branch -D ${branch}\``
       : `\`git worktree remove ${checkedOutAt} && git branch -D ${branch}\``;
-  return (
-    `${here} and the branch ${branch} on the remote have parted, each holding commits ` +
-    `the other lacks; keep the remote's by throwing this Host's away with ${discard}, ` +
-    `or force-push this Host's over it by hand, then relabel the Ticket ${readyForAgent}`
-  );
+  const said = (host: string, ticket: string): string => {
+    const here =
+      checkedOutAt === undefined
+        ? `the branch ${branch} on this ${host}`
+        : `the worktree at ${checkedOutAt}`;
+    return (
+      `${here} and the branch ${branch} on the remote have parted, each holding commits ` +
+      `the other lacks; keep the remote's by throwing this ${host}'s away with ${discard}, ` +
+      `or force-push this ${host}'s over it by hand, then relabel the ${ticket} ${readyForAgent}`
+    );
+  };
+  return { comment: said("Host", "Ticket"), line: said("machine", "issue") };
 }
 
 /**
@@ -1688,7 +1719,7 @@ function leftNoCommits(
 ): TicketFailure {
   return new TicketFailure(
     stage,
-    `the ${stage} Stage left no new commits on the branch`,
+    stageSaid(stage, "left no new commits on the branch"),
     evidence,
     undefined,
     parseNoCommitReason(result.result),
@@ -2052,7 +2083,7 @@ async function verify(
     await progress.record(stageRow("verify", result, "❌ no verdict"));
     throw new TicketFailure(
       "verify",
-      "the verify Stage did not return a usable verdict",
+      stageSaid("verify", "did not return a usable verdict"),
       (error as Error).message,
     );
   }
@@ -2155,14 +2186,15 @@ async function fix(
   worktree: string,
   branch: string,
   logDir: string,
-  failure: FixFailure,
+  /** What the fix Stage is told, and the `line` the terminal prints of it. */
+  failure: FixFailure & { line: string },
   allowance: FixAllowance,
   progress: Progress,
   { notes, written }: CodeStageNotes,
   record: ResumeRecord,
 ): Promise<Fixed> {
   const stage = pipeline.config.stages.fix;
-  pipeline.log?.(`#${issue.number} fixing · ${failure.summary}`);
+  pipeline.log?.(`#${issue.number} fixing · ${failure.line}`);
 
   // Read before the Stage runs, because the implement Stage's work is already
   // on the branch: what this asks afterwards is whether the branch grew, not
@@ -2439,7 +2471,7 @@ async function conflictStage(
     return new TicketFailure(
       "rebase",
       result.ok
-        ? `the conflict Stage did not finish the rebase onto ${pipeline.baseBranch}`
+        ? stageSaid("conflict", `did not finish the rebase onto ${pipeline.baseBranch}`)
         : describeStageFailure("conflict", stage, result, pipeline.credential),
       [conflict, state.unresolved].join("\n\n"),
       "unresolved-conflict",
@@ -3140,7 +3172,7 @@ async function handOff(
       resumable: keepsState && claimed,
     });
   }
-  pipeline.log?.(`#${ticket} handed off at ${failure.point} · ${failure.summary}`);
+  pipeline.log?.(`#${ticket} handed off at ${failure.point} · ${failure.line}`);
 
   return {
     outcome: "handed-off",
@@ -3148,7 +3180,7 @@ async function handOff(
     title: issue.title,
     branch,
     stage: failure.point,
-    failure: failure.summary,
+    failure: failure.line,
     notes,
     ...(pullRequest === undefined ? {} : { pullRequest }),
   };
@@ -3221,7 +3253,7 @@ function cutShort(
     title: issue.title,
     branch,
     stage: failure.point,
-    failure: failure.summary,
+    failure: failure.line,
     ...(pullRequest === undefined ? {} : { pullRequest }),
     fault: { side: fault.side, command: fault.command, line: fault.line },
     notes,
@@ -3354,8 +3386,16 @@ function describeStageFailure(
   limits: StageLimits,
   result: StageResult,
   credential: Credential,
-): string {
-  return `the ${stage} Stage ${stageFailure(result, credential).sentence(limits)}`;
+): Said {
+  return stageSaid(stage, stageFailure(result, credential).sentence(limits));
+}
+
+/**
+ * What a Stage did, said of it by name: `the verify Stage …` on GitHub and
+ * `the verify stage …` in the terminal.
+ */
+function stageSaid(stage: string, did: string): Said {
+  return { comment: `the ${stage} Stage ${did}`, line: `the ${stage} stage ${did}` };
 }
 
 /** The same failure, short enough for a table cell. */
