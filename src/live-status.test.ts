@@ -278,7 +278,7 @@ describe("colour and links", () => {
   const COUNTDOWN_HEAD = "Running · 3/4 lanes · 0m · nothing to take, next look in ";
 
   /** Four Lanes: one at a Stage's point with a tool call, one at `ci`, one `waiting`, one free. */
-  function threeLanes(): LiveStatus {
+  function busyLanes(): LiveStatus {
     const { time, now } = clock();
     const status = new LiveStatus(4, now);
     status.took(4);
@@ -294,7 +294,7 @@ describe("colour and links", () => {
   }
 
   it("dims each row's time and what its Lane is doing, and in the header only the countdown's time", () => {
-    expect(threeLanes().lines(undefined, paint)).toEqual([
+    expect(busyLanes().lines(undefined, paint)).toEqual([
       "",
       dim("---"),
       "",
@@ -324,7 +324,7 @@ describe("colour and links", () => {
   });
 
   it("gives the ellipsis the colour of the text it stands in for", () => {
-    const lines = (width: number) => threeLanes().lines(width, paint);
+    const lines = (width: number) => busyLanes().lines(width, paint);
 
     // Cut inside the countdown, and at its first character.
     expect(lines(COUNTDOWN_HEAD.length + 5)[3]).toBe(`${COUNTDOWN_HEAD}${dim("4m 3…")}`);
@@ -338,11 +338,11 @@ describe("colour and links", () => {
     const coloured = terminalPaint("acme/shop", true);
     const uncoloured = terminalPaint("acme/shop", false);
     for (const width of [undefined, ...Array.from({ length: 80 }, (_, index) => index + 1)]) {
-      const plain = threeLanes().lines(width, uncoloured);
+      const plain = busyLanes().lines(width, uncoloured);
 
-      expect(threeLanes().lines(width, coloured).map(withoutColour)).toEqual(plain);
+      expect(busyLanes().lines(width, coloured).map(withoutColour)).toEqual(plain);
     }
-    const plain = threeLanes().lines(undefined, uncoloured);
+    const plain = busyLanes().lines(undefined, uncoloured);
     expect(plain[3]).toBe(`${COUNTDOWN_HEAD}4m 35s`);
     expect(plain[5]).toBe(`  implement  ${withoutColour(link(4))}      25s · Bash(npm test)`);
   });
@@ -367,6 +367,8 @@ describe("what a Stage's call shows as", () => {
     [{ name: "Bash", input: null }, "Bash"],
     [{ name: "Bash", input: { command: " \n\t " } }, "Bash"],
     [{ name: "Read", input: { file_path: "" } }, "Read"],
+    [{ name: "Bash", input: { command: "\x07\n\x1b\u0085" } }, "Bash"],
+    [{ name: "Bash", input: { command: "ls\x00" } }, "Bash(ls)"],
   ])("shows %j as %s", (call, written) => {
     expect(describeToolCall(call, WORKTREE)).toBe(written);
   });

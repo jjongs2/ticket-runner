@@ -76,9 +76,6 @@ const TIME_WIDTH = 7;
 /** What a line cut at the terminal's edge ends with. */
 const ELLIPSIS = "…";
 
-/** What sets a row's time apart from what its Lane is doing, as the Run's lines set their parts apart. */
-const SEPARATOR = " · ";
-
 /**
  * A stretch of a line in one colour, the terminal's default where it has none.
  * What changes every second and what a Stage is doing are dim: a clock draws
@@ -195,7 +192,7 @@ export class LiveStatus implements LiveReport {
     const time = laneTime(now - lane.since).padStart(TIME_WIDTH);
     return [
       { text: `  ${lane.point.padEnd(POINT_WIDTH)}  ${`#${lane.ticket}`.padEnd(this.ticketWidth)}  ` },
-      { text: activity === "" ? time : `${time}${SEPARATOR}${activity}`, colour: "dim" },
+      { text: activity === "" ? time : `${time} · ${activity}`, colour: "dim" },
     ];
   }
 
@@ -348,9 +345,9 @@ function shownPath(path: string, worktree: string): string {
  */
 function oneLine(text: string): string {
   return text
-    .trim()
     .replace(/\s*[\r\n]+\s*/g, " ")
-    .replace(/[\x00-\x1f\x7f-\x9f]/g, " ");
+    .replace(/[\x00-\x1f\x7f-\x9f]/g, " ")
+    .trim();
 }
 
 /** Where the live status is drawn: a terminal, as standard output is one. */
