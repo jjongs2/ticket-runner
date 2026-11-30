@@ -10,6 +10,7 @@ import { OutsideFault } from "./outside-fault.js";
 import type { TicketState } from "./ports/workspace.js";
 import { type RunResult, processRun } from "./run.js";
 import { StopSignal } from "./stop.js";
+import { lineColour } from "./terminal-colour.js";
 import { FakeClock } from "./testing/clock.js";
 import {
   FAKE_PLUGIN_DIR,
@@ -551,6 +552,7 @@ describe("a Ticket a transient API failure released", () => {
 
     expect(result.stop).toEqual({ reason: "api-error" });
     expect(logged).toContain("#4 stopped the run · API failure");
+    expect(lineColour("#4 stopped the run · API failure")).toBeUndefined();
   });
 });
 
@@ -1544,6 +1546,7 @@ describe("a free Lane while another is busy", () => {
     expect(logged.slice(before)).toEqual([
       "listing the ready issues failed, trying again in 5 minutes · gh: connection reset",
     ]);
+    expect(logged.slice(before).map(lineColour)).toEqual([undefined]);
 
     tracker.addIssue({ number: 5 });
     await clock.advance(5 * MINUTE - 1);

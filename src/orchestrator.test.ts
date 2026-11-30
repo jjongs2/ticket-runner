@@ -23,6 +23,7 @@ import {
   FakeWorkspace,
   stageResult,
 } from "./testing/fakes.js";
+import { lineColour } from "./terminal-colour.js";
 import { settle } from "./testing/settle.js";
 import type { TranscriptHome } from "./transcript-home.js";
 
@@ -907,6 +908,7 @@ describe("the implement Stage names the branch", () => {
 
     expect(outcome).toMatchObject({ outcome: "merged", branch: BRANCH });
     expect(kept()).toEqual([`#${TICKET} keeps ${BRANCH} · ${NAMED} is already on this machine`]);
+    expect(lineColour(kept()[0] ?? "")).toBe("dim");
     expect(workspace.calls.some((call) => call.startsWith("renameBranch:"))).toBe(false);
   });
 
@@ -3313,13 +3315,28 @@ describe("a red CI the base branch fails a Check of too", () => {
     expect(state()).toMatchObject({ fixUsed: true });
   });
 
+  it("says so in the default colour when the Note about the base branch could not be posted", async () => {
+    tracker.ci = RED_CI;
+    workspace.failBaseCheck("npm test", "FAIL src/date.test.ts");
+    tracker.createIssue = async () => {
+      throw new Error("boom");
+    };
+
+    expect(await run()).toMatchObject({ outcome: "released", cause: "failing-base" });
+    const line = logged.find((line) => line.includes(" could not note that ")) ?? "";
+    expect(line).toMatch(new RegExp(`^#${TICKET} could not note that main fails a check: `));
+    expect(lineColour(line)).toBeUndefined();
+  });
+
   it("spends the fix budget when the merge-base could not be checked out", async () => {
     tracker.queueCi(RED_CI);
     workspace.failing.set(`createDetachedWorktree:${MERGE_BASE}`, new Error("disk full"));
 
     expect(await run()).toMatchObject({ outcome: "merged" });
     expect(runner.stages()).toEqual(["implement", "verify", "fix", "verify"]);
-    expect(logged.some((line) => line.includes("disk full"))).toBe(true);
+    const line = logged.find((logged) => logged.includes("disk full")) ?? "";
+    expect(line).toBe("could not run the checks at the merge-base with main: disk full");
+    expect(lineColour(line)).toBeUndefined();
   });
 
   it("releases a Ticket whose CI failed when the merge-base fails one of the Check commands", async () => {
@@ -4743,6 +4760,9 @@ describe("releasing a Ticket GitHub or the remote failed on its own side", () =>
     expect(await run()).toMatchObject({ outcome: "released", cause: "remote" });
     expect(tracker.issue(TICKET).labels).toEqual(["in-progress"]);
     expect(tracker.issue(TICKET).assignees).toEqual(["pipeline-user"]);
+    const stays = logged.find((line) => line.includes(" stays claimed ")) ?? "";
+    expect(stays).toMatch(new RegExp(`^#${TICKET} stays claimed for the next run to resume, as the claim could not come off: `));
+    expect(lineColour(stays)).toBeUndefined();
   });
 
   describe("a GitHub outage that starts during the Release's own board writes", () => {
@@ -5631,6 +5651,11 @@ describe("a Ticket handed back with commits since its hand-off", () => {
     expect(pr.squashCommit?.body).toContain("There was no flag.");
     expect(pr.squashCommit?.body).toContain("It adds one, mended.");
     expect(lastTable()).toContain("| pr | ✅ revised |");
+    const owes = logged.find((line) => line.includes(" owes a pr stage · ")) ?? "";
+    expect(owes).toMatch(new RegExp(`^#${TICKET} owes a pr stage · \\S+ moved since its hand-off$`));
+    expect(lineColour(owes)).toBeUndefined();
+    expect(logged).toContain(`#${TICKET} pr stage · ✅ revised`);
+    expect(lineColour(`#${TICKET} pr stage · ✅ revised`)).toBeUndefined();
   });
 
   it("gives the pr Stage the recorded answers, the recorded head, the base branch and the passing verdict", async () => {
@@ -6284,6 +6309,9 @@ describe("a Target that merges by hand", () => {
       pullRequest: 100,
       notes: [],
     });
+    const handed = `#${TICKET} handed off at merge · left to a human, as this repository merges by hand`;
+    expect(logged).toContain(handed);
+    expect(lineColour(handed)).toBe("red");
     expect(tracker.pullRequest(100).merged).toBe(false);
     expect(tracker.calls).not.toContain("squashMerge:100");
     expect(tracker.issue(TICKET).labels).toEqual(["ready-for-human"]);
@@ -7215,9 +7243,9 @@ describe("the Check record", () => {
     expect(statuses(verify?.jsonSchema)).toEqual(["met", "unmet", "unverifiable"]);
     expect(progressTable()).toMatch(/^\| ci \| ⚠️ no workflow runs \|/m);
     expect(tracker.issue(TICKET).body).toBe("- [x] it works\n- [x] The existing tests pass.\n");
-    expect(logged).toContain(
-      `#${TICKET} no workflow can run on the pull request · verify is given the implement stage's check record`,
-    );
+    const given = `#${TICKET} no workflow can run on the pull request · verify is given the implement stage's check record`;
+    expect(logged).toContain(given);
+    expect(lineColour(given)).toBeUndefined();
   });
 
   it.each([
@@ -7262,7 +7290,9 @@ describe("the Check record", () => {
       "No valid Check record covers the tree you are grading, so run yourself the commands such a criterion names",
     );
     expect(statuses(verify?.jsonSchema)).not.toContain("ci");
-    expect(logged).toContain(`#${TICKET} no workflow can run on the pull request · verify is given no check record`);
+    const none = `#${TICKET} no workflow can run on the pull request · verify is given no check record`;
+    expect(logged).toContain(none);
+    expect(lineColour(none)).toBeUndefined();
   });
 
   it("gives verify no record an earlier code Stage left once a fix Stage has run", async () => {
@@ -7354,6 +7384,7 @@ describe("a hand-off's failure, on GitHub and in the terminal", () => {
 
     expect(outcome).toMatchObject({ failure: "the implement stage exited non-zero" });
     expect(handedLine()).toBe(`#${TICKET} handed off at implement · the implement stage exited non-zero`);
+    expect(lineColour(handedLine() ?? "")).toBe("red");
     expect(handoffBody()).toContain("- Failure: the implement Stage exited non-zero");
     expect(tracker.pullRequest(100).body).toContain(
       "**Handed off at implement.** the implement Stage exited non-zero",
@@ -7394,6 +7425,8 @@ describe("a hand-off's failure, on GitHub and in the terminal", () => {
     const outcome = await run();
 
     expect(logged).toContain(`#${TICKET} fixing · the conflict stage did not finish the rebase onto main`);
+    expect(lineColour(`#${TICKET} fixing · the conflict stage did not finish the rebase onto main`)).toBeUndefined();
+    expect(lineColour(handedLine() ?? "")).toBe("red");
     expect(outcome).toMatchObject({ failure: "the conflict stage did not finish the rebase onto main" });
     expect(handoffBody()).toContain("- Failure: the conflict Stage did not finish the rebase onto main");
   });
@@ -7408,6 +7441,7 @@ delete it with \`git branch -D ${BRANCH}\` if the work on it is abandoned, or fi
 then relabel the issue ready-for-agent`;
     expect(outcome).toMatchObject({ failure: line });
     expect(handedLine()).toBe(`#${TICKET} handed off at setup · ${line}`);
+    expect(lineColour(handedLine() ?? "")).toBe("red");
     expect(handoffBody()).toContain("or finish it by hand, then relabel the Ticket ready-for-agent");
   });
 

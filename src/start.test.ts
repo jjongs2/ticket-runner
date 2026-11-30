@@ -18,7 +18,7 @@ import { OPERATOR_SKILL_PATH, operatorSkill } from "./operator-skill.js";
 import { SELF_HOSTING_GUIDANCE, STAGE_BOUNDARY_GUIDANCE } from "./prompts.js";
 import { type Work, startRun } from "./start.js";
 import type { Repeat, Screen } from "./live-status.js";
-import { withoutColour } from "./terminal-colour.js";
+import { lineColour, withoutColour } from "./terminal-colour.js";
 import type { StopSource } from "./stop.js";
 import {
   ANOTHER_HOST,
@@ -1031,6 +1031,7 @@ describe("the Run log", () => {
     expect(lines[0]).toBe(`ticket-runner ${VERSION} run run-1 · 1 lane`);
     expect(lines[1]).toMatch(/^A newer version is out: 0\.5\.0/);
     expect(lines[2]).toMatch(/^could not read whether the repository is public/);
+    expect(lineColour(lines[2] ?? "")).toBeUndefined();
     expect(lines[3]).toBe("the clone was shallow, so its full history was fetched");
     expect(lines[4]).toMatch(/^could not record the version beside the transcripts: /);
     expect(lines[5]).toBe("");

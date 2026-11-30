@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { StandingNotes, parseNotes, routeNotes } from "./notes.js";
 import { NOTES_ISSUE_MARKER, NOTES_ISSUE_TITLE } from "./templates.js";
+import { lineColour } from "./terminal-colour.js";
 import { FakeTracker } from "./testing/fakes.js";
 
 const ORIGIN = 10;
@@ -371,6 +372,7 @@ describe("what a Stage is told about the standing Notes issue", () => {
 
     expect(current).toBeUndefined();
     expect(lines.join("\n")).toContain("could not look up the standing notes issue");
+    expect(lines.map(lineColour)).toEqual([undefined]);
   });
 });
 
@@ -435,9 +437,12 @@ describe("routing a Note that names a Ticket nobody will read again", () => {
     expect(tracker.comments[0]?.body).toContain(
       `From #10 implement, meant for #7, which ${why}`,
     );
-    expect(lines.join("\n")).toContain(
+    expect(lines).toEqual([
       `#10 will not comment its note on #7, which ${said}; sending it to triage instead`,
-    );
+      `opened #${OPENED} to gather notes for triage`,
+      `#10 noted on #${OPENED} for triage`,
+    ]);
+    expect(lines.map(lineColour)).toEqual([undefined, "dim", "dim"]);
   });
 
   it("still comments on a Ticket that is open, unclaimed and not a Spec", async () => {
@@ -476,6 +481,8 @@ describe("when a Ticket will not take a Note", () => {
         new RegExp(`^#${ORIGIN} could not comment its note on #404, sending it to triage instead: \\S`),
       ),
     );
+    const comment = lines.find((line) => line.includes(" could not comment its note ")) ?? "";
+    expect(lineColour(comment)).toBeUndefined();
   });
 
   it("tells triage which Ticket the Note was reaching for", async () => {
@@ -502,6 +509,8 @@ describe("when a Ticket will not take a Note", () => {
 
     expect(routed.map((note) => note.summary)).toEqual(["kept"]);
     expect(lines.join("\n")).toContain("#10 could not route a note");
+    const route = lines.find((line) => line.startsWith("#10 could not route a note")) ?? "";
+    expect(lineColour(route)).toBeUndefined();
   });
 
   it("looks again rather than opening a second issue when a create is lost", async () => {
