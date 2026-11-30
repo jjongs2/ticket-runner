@@ -837,7 +837,16 @@ export const SUMMARY_RULE = "---";
  * where there is no terminal width to draw it across, a log or a pipe included.
  */
 export function rule(width: number | undefined): string {
-  return width !== undefined && width >= 1 ? "─".repeat(Math.floor(width)) : SUMMARY_RULE;
+  const columns = terminalWidth(width);
+  return columns === undefined ? SUMMARY_RULE : "─".repeat(columns);
+}
+
+/**
+ * A terminal's width as a whole number of columns, or nothing where it gives
+ * none or fewer than one, which is drawn as though there were no terminal width.
+ */
+export function terminalWidth(width: number | undefined): number | undefined {
+  return width !== undefined && width >= 1 ? Math.floor(width) : undefined;
 }
 
 /**
@@ -872,8 +881,8 @@ export function runSummary({
       : []),
   ];
 
-  // The rule, the header and the rows are one block: a blank line goes only
-  // between blocks, before the last line.
+  // The rule, the header and the rows are one section: a blank line goes only
+  // between sections, before the last line.
   return [
     paint(rule(width), "dim"),
     ...(newer === undefined ? [] : [paint(newer)]),

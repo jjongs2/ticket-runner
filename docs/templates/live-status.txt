@@ -7,10 +7,11 @@ Running · <busy>/<lanes> lanes · <duration>
 
 Where standard output is a terminal, a Run draws this below its lines and
 redraws it every second and each time the terminal resizes, in the shape of
-the Run summary, so that the summary takes its place when the Run ends. Every line the Run prints is printed above
-it, in the same words it is printed in anywhere else. Where standard output is
-anything else, such as a log file or a pipe, nothing of it is printed. No
-setting or flag turns it off: redirecting the output does.
+the Run summary, so that the summary takes its place when the Run ends. Every
+line the Run prints is printed above it, in the same words it is printed in
+anywhere else. Where standard output is anything else, such as a log file or a
+pipe, nothing of it is printed. No setting or flag turns it off: redirecting
+the output does.
 
 A blank line, then the rule, the header and one row per Lane holding a Ticket,
 each row indented two spaces. Blank lines go between sections, never inside

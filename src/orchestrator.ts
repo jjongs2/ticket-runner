@@ -2576,8 +2576,13 @@ async function requireGreenCi(
     pipeline.config.ciTimeoutMinutes * 60_000,
     { workflowsCanRun },
   );
-  const record = (cell: string) =>
-    progress.record({ point: "ci", outcome: cell, durationMs: Date.now() - startedAt });
+  // A row is timed unless no CI ran at all.
+  const record = (cell: string, timed = true) =>
+    progress.record({
+      point: "ci",
+      outcome: cell,
+      ...(timed ? { durationMs: Date.now() - startedAt } : {}),
+    });
 
   switch (outcome.state) {
     case "passed":
@@ -2626,7 +2631,7 @@ async function requireGreenCi(
       // coming there was no wait, so no duration: only the grace waited for a
       // check that never came is one.
       if (workflowsCanRun) await record("⚠️ no checks");
-      else await progress.record({ point: "ci", outcome: "⚠️ no workflow runs" });
+      else await record("⚠️ no workflow runs", false);
       return false;
   }
 }

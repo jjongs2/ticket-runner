@@ -16,7 +16,7 @@
 import { isAbsolute, relative } from "node:path";
 import type { ToolCall } from "./ports/agent-runner.js";
 import type { ProgressPoint } from "./progress.js";
-import { characterColumns, columns, rule, runDuration } from "./templates.js";
+import { characterColumns, columns, rule, runDuration, terminalWidth } from "./templates.js";
 import { type Colour, PLAIN, type Paint, withoutColour } from "./terminal-colour.js";
 
 /**
@@ -148,7 +148,7 @@ export class LiveStatus implements LiveReport {
 
   /**
    * The live status as it is drawn now: a blank line, then the rule, the header
-   * and one row per Lane holding a Ticket as one block, each line cut to
+   * and one row per Lane holding a Ticket as one section, each line cut to
    * `width` where it is wider, and handed through `paint`. The rule is drawn
    * across `width`, and is `---` where there is no width of a column or more.
    */
@@ -220,14 +220,6 @@ function landingWait(holder: number | undefined): string {
 export function countdown(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));
   return seconds < 60 ? `${seconds}s` : runDuration(ms);
-}
-
-/**
- * A terminal's width as a whole number of columns, or nothing where it gives
- * none or fewer than one, which is drawn as though there were no terminal width.
- */
-function terminalWidth(width: number | undefined): number | undefined {
-  return width !== undefined && width >= 1 ? Math.floor(width) : undefined;
 }
 
 /**
@@ -403,7 +395,7 @@ function wholeNumber(value: string | undefined): number | undefined {
 }
 
 /** Whether `value` is set to something, which an empty value is not. */
-function set(value: string | undefined): boolean {
+function nonEmpty(value: string | undefined): boolean {
   return value !== undefined && value !== "";
 }
 
@@ -424,16 +416,16 @@ export function foldsOnResize(
 ): boolean {
   const program = env["TERM_PROGRAM"];
   return (
-    set(env["TMUX"]) ||
-    set(env["STY"]) ||
+    nonEmpty(env["TMUX"]) ||
+    nonEmpty(env["STY"]) ||
     // VS Code's terminal folds on only some Windows builds.
     (program === "vscode" && platform !== "win32") ||
-    set(env["WT_SESSION"]) ||
+    nonEmpty(env["WT_SESSION"]) ||
     (program !== undefined && FOLDING_PROGRAMS.has(program)) ||
     // VTE 0.36 began folding.
     (wholeNumber(env["VTE_VERSION"]) ?? 0) >= 3600 ||
-    set(env["KITTY_WINDOW_ID"]) ||
-    set(env["ALACRITTY_WINDOW_ID"]) ||
+    nonEmpty(env["KITTY_WINDOW_ID"]) ||
+    nonEmpty(env["ALACRITTY_WINDOW_ID"]) ||
     // Konsole 21.04 began folding by default.
     (wholeNumber(env["KONSOLE_VERSION"]) ?? 0) >= 210400
   );

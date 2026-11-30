@@ -863,7 +863,7 @@ describe("runSummary", () => {
 
     // The Run prints it after a newline of its own, so a blank line sets it
     // apart from the Run's lines above: the rule, the header and the rows are
-    // one block.
+    // one section.
     expect(summary.split("\n")).toEqual([
       "---",
       `ticket-runner ${VERSION} run r1 · 0m · subscription`,

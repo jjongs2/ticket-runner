@@ -593,7 +593,7 @@ describe("the erase on a narrowed terminal", () => {
    * is cut at 60 columns, and one waiting behind the other's Ticket.
    */
   function drawnAt60(env: Record<string, string>, platform: NodeJS.Platform = "linux") {
-    let width = 60;
+    let width: number | undefined = 60;
     const writes: string[] = [];
     const resized: (() => void)[] = [];
     const screen: Screen = {
@@ -620,7 +620,7 @@ describe("the erase on a narrowed terminal", () => {
       live,
       resized,
       /** The terminal narrows to `to` columns, and says so where `announced`. */
-      narrow: (to: number, announced = true) => {
+      narrow: (to: number | undefined, announced = true) => {
         width = to;
         if (announced) for (const listener of [...resized]) listener();
       },
@@ -696,11 +696,14 @@ describe("the erase on a narrowed terminal", () => {
     expect(movedUp(writes[1])).toBe(5);
   });
 
-  it("moves up one row per line where the terminal gives a width of zero, or none", () => {
-    const zero = drawnAt60({ TMUX: "/tmp/tmux-1000/default,4242,0" });
-    zero.narrow(0);
+  it.each([
+    ["a width of zero", 0],
+    ["no width", undefined],
+  ])("moves up one row per line where the terminal gives %s", (_, to) => {
+    const { writes, narrow } = drawnAt60({ TMUX: "/tmp/tmux-1000/default,4242,0" });
+    narrow(to);
 
-    expect(movedUp(zero.writes[1])).toBe(5);
+    expect(movedUp(writes[1])).toBe(5);
   });
 
   it("counts the folded rows before a printed line and before the summary too", () => {
