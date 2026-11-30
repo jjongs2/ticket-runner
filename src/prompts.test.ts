@@ -868,6 +868,69 @@ describe("the Check recorder and the Check record", () => {
     );
   });
 
+  describe("left to the recorder by implement's review", () => {
+    const REVIEW_LINE =
+      "- Write into the brief of each review sub-agent you spawn that the full Checks (`npm test`, `npm run typecheck`) run once after the review's fixes, through the pipeline's recorder, so a criterion that asks for them to pass is not the review's to check, and that the sub-agent runs neither one of those commands as it is written nor the test runner over every test; narrower runs, whole test files included, stay its call.";
+
+    it("is written into each review sub-agent's brief where the config names a Check", () => {
+      expect(implementPrompt(url, BASE, "", OTHER_TARGET, CHECKS, undefined, RECORDER)).toContain(REVIEW_LINE);
+    });
+
+    it("is said to implement given no recorder, without naming one", () => {
+      const prompt = implementPrompt(url, BASE, "", OTHER_TARGET, CHECKS);
+
+      expect(prompt).toMatch(/brief of each review sub-agent you spawn/);
+      expect(prompt).not.toContain("recorder");
+    });
+
+    it("is not said where the config names no Check", () => {
+      expect(implementPrompt(url, BASE, "", OTHER_TARGET, NO_CHECKS, undefined, RECORDER)).not.toMatch(
+        /review sub-agent you spawn that|test runner over every test/,
+      );
+    });
+
+    it("is not said to the fix Stage, which runs no review", () => {
+      expect(fixPrompt(url, FAILED_CI, BASE, "", OTHER_TARGET, CHECKS, undefined, {}, undefined, RECORDER)).not.toMatch(
+        /review sub-agent you spawn that|test runner over every test/,
+      );
+    });
+  });
+
+  describe("verify's tests beside a valid record", () => {
+    const VERIFY_LINE =
+      "- Every test the recorded Checks run passed on the tree you are grading, as the Check record below shows, so running such a test unchanged, for any criterion, shows nothing the record does not. Read what those tests assert, and run throwaway tests and probes instead. A test you cannot tell the recorded Checks run, such as one in a suite they leave out, you may run. Nor does this stop you running a command the record does not hold, as below.";
+    const recorded = () =>
+      verifyPrompt(url, "", OTHER_TARGET, CHECKS, undefined, undefined, { ci: { workflowsCanRun: false, record: RECORD } });
+
+    it("are not run again unchanged, for any criterion", () => {
+      expect(recorded()).toContain(VERIFY_LINE);
+    });
+
+    it("are not what verify is told to run to falsify a criterion", () => {
+      const prompt = recorded();
+
+      expect(prompt).toContain(
+        "- Attempt to falsify every criterion: run the code, read the tests that bear on it, run those the recorded Checks do not run, and write throwaway tests and probes where that is the only way to tell.",
+      );
+      expect(prompt).not.toContain("run the tests that bear on it");
+      expect(prompt).not.toContain("targeted tests");
+    });
+
+    it("still leave verify to run a command such a criterion names that the record does not hold", () => {
+      expect(recorded()).toContain("Run yourself any command such a criterion names that the record does not hold.");
+    });
+
+    it("are not mentioned without a record, or where a workflow can run", () => {
+      for (const ci of [{ workflowsCanRun: false as const }, { workflowsCanRun: true as const }]) {
+        const prompt = verifyPrompt(url, "", OTHER_TARGET, CHECKS, undefined, undefined, { ci });
+
+        expect(prompt).not.toContain("Every test the recorded Checks run");
+        expect(prompt).toContain("run the tests that bear on it, and write throwaway tests where that is the only way to tell.");
+        expect(prompt).toContain("spend your turns on targeted tests and probes.");
+      }
+    });
+  });
+
   it("tells verify on a Target with no Check to run the commands such a criterion names", () => {
     const prompt = verifyPrompt(url, "", OTHER_TARGET, NO_CHECKS, undefined, undefined, {
       ci: { workflowsCanRun: false },
