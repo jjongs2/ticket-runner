@@ -241,7 +241,7 @@ The command line and the prompt are written before the Stage starts and output a
 
 ### The live status
 
-In a terminal, the Run draws a live status below its lines and redraws it every second and each time the terminal resizes. It has the summary's shape, a blank line then the rule, the header and the rows with no blank line among them, and the summary takes its place when the Run ends:
+In a terminal, the Run draws a live status below its lines and redraws it every second and once a resize of the terminal settles. It has the summary's shape, a blank line then the rule, the header and the rows with no blank line among them, and the summary takes its place when the Run ends:
 
 ```text
 ---
@@ -266,7 +266,7 @@ Where colour is on, a row's time, its ` · ` and what it is doing are dim, and i
 
 It costs no call to GitHub and writes no file. A Run killed with Ctrl+C (SIGINT) or SIGKILL, or one that ends in an error, leaves the last live status on screen, which shows where each Ticket was. A log file or a pipe gets none of it, which is also how to turn it off. The rule is `─` across the terminal, as in the summary, and `---` in a terminal that gives no width, or a width of zero.
 
-Narrow the terminal and most terminals fold each line wider than the new width onto two rows or more, the rule always among them. Where the Run can tell your terminal does that, each redraw moves up as many rows as its last lines now take, so the old live status is erased whole, and a resize redraws at once. It tells by the variable the terminal sets in the shell it starts:
+Narrow the terminal and most terminals fold each line wider than the new width onto two rows or more, the rule always among them. Where the Run can tell your terminal does that, each redraw moves up as many rows as its last lines now take, so the old live status is erased whole. It tells by the variable the terminal sets in the shell it starts:
 
 | Terminal | Told by |
 |---|---|
@@ -282,7 +282,11 @@ Narrow the terminal and most terminals fold each line wider than the new width o
 | Alacritty | `ALACRITTY_WINDOW_ID` |
 | Konsole | `KONSOLE_VERSION` of 210400 or more |
 
-Anywhere else, a variable set but empty included, it moves up one row per line: a terminal that cuts lines rather than folding them, such as xterm or the Linux console, would otherwise lose the Run's lines above, which a Run in a terminal keeps no log of. The risks this leaves: a terminal that cuts lines, started from inside a listed one, inherits its variable and loses the Run's lines above on a narrowing, and so does Konsole with its reflow setting off; a redraw already on its way when the terminal resizes can leave a stale piece once; a live status taller than the window leaves the rows scrolled off it; and a terminal off the list, macOS Terminal and Warp among them, or one reached over ssh, which passes none of these variables, leaves stale rows on every narrowing, since the rule always folds. A terminal set to draw East Asian Ambiguous characters two columns wide draws the rule twice as wide as itself and leaves a stale row every second, as Claude Code does in that setting. A line on stderr can leave stale rows behind too.
+Anywhere else, a variable set but empty included, it moves up one row per line: a terminal that cuts lines rather than folding them, such as xterm or the Linux console, would otherwise lose the Run's lines above, which a Run in a terminal keeps no log of.
+
+A resize is not redrawn at once: your terminal tells the Run of one only after its screen has taken it, and can move on to another width before the redraw reaches it, as VS Code's does when you move the terminal into a new window. Rows counted at any width but the screen's would erase the Run's lines above or leave stale rows. So the live status waits for the resize to settle: until 500 ms pass with no further resize, it is not redrawn, neither every second nor at the resize. Then, 500 ms after the last resize, it is redrawn once, counting rows at the terminal's width then, so a drag is redrawn at its end rather than at each width it passes through. A line the Run prints, or the summary, before the resize settles moves up one row per line, which can fall short but never erases the Run's lines above.
+
+The risks this leaves: a terminal that cuts lines, started from inside a listed one, inherits its variable and loses the Run's lines above on a narrowing, and so does Konsole with its reflow setting off; a redraw or a Run line written while the terminal is being resized, before the Run hears of it, can leave stale rows; a resize the screen took before the settled redraw reached it, but whose notice came after, can still erase the Run's lines above when it widened what the one before narrowed; a live status taller than the window leaves the rows scrolled off it; and a terminal off the list, macOS Terminal and Warp among them, or one reached over ssh, which passes none of these variables, leaves stale rows on every narrowing, since the rule always folds. The rows a narrowing pushes up into the scrollback stay there, leaving blank rows below the live status until the Run's lines fill them, as with Claude Code's classic renderer. A terminal set to draw East Asian Ambiguous characters two columns wide draws the rule twice as wide as itself and leaves a stale row every second, as Claude Code does in that setting. A line on stderr can leave stale rows behind too.
 
 ## From the Claude app
 

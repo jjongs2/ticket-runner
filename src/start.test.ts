@@ -17,7 +17,7 @@ import { CLAUDE_SECTION, CONVENTIONS_PATH, conventionsDoc } from "./conventions.
 import { OPERATOR_SKILL_PATH, operatorSkill } from "./operator-skill.js";
 import { SELF_HOSTING_GUIDANCE, STAGE_BOUNDARY_GUIDANCE } from "./prompts.js";
 import { type Work, startRun } from "./start.js";
-import type { Repeat, Screen } from "./live-status.js";
+import { type Delay, RESIZE_SETTLE_MS, type Repeat, type Screen } from "./live-status.js";
 import { lineColour, withoutColour } from "./terminal-colour.js";
 import type { StopSource } from "./stop.js";
 import {
@@ -104,7 +104,7 @@ async function start(
   repository?: string,
   env: Record<string, string | undefined> = {},
   terminal?: boolean,
-  drawn?: { screen: Screen; repeat?: Repeat },
+  drawn?: { screen: Screen; repeat?: Repeat; delay?: Delay },
 ) {
   const out: string[] = [];
   const err: string[] = [];
@@ -1660,7 +1660,11 @@ describe("the live status", () => {
     return { writes, drawn, listening };
   }
 
-  /** Redraws the test fires itself, and whether the Run stopped them. */
+  /**
+   * Redraws the test fires itself, and whether the Run stopped them, and the
+   * wait for a resize to settle, which ends when the test moves its clock past
+   * it.
+   */
   function redraws() {
     const state = { tick: (): void => {}, stopped: false };
     const repeat: Repeat = (_ms, tick) => {
@@ -1669,7 +1673,23 @@ describe("the live status", () => {
         state.stopped = true;
       };
     };
-    return { state, repeat };
+    const clock = { now: 0 };
+    const waits = new Set<{ at: number; done: () => void }>();
+    const delay: Delay = (ms, done) => {
+      const wait = { at: clock.now + ms, done };
+      waits.add(wait);
+      return () => {
+        waits.delete(wait);
+      };
+    };
+    /** Move the clock on by `ms`, ending each wait due by then. */
+    const advance = (ms: number) => {
+      clock.now += ms;
+      for (const wait of [...waits]) {
+        if (wait.at <= clock.now && waits.delete(wait)) wait.done();
+      }
+    };
+    return { state, repeat, delay, advance, waits };
   }
 
   /**
@@ -1854,11 +1874,12 @@ describe("the live status", () => {
       },
     };
 
-    const { state, repeat } = redraws();
+    const { state, repeat, delay, advance, waits } = redraws();
 
     const run = start({ command: "run" }, undefined, undefined, { NO_COLOR: "1", ...env }, true, {
       screen: drawn,
       repeat,
+      delay,
     });
     await implementing.started();
     await settle();
@@ -1867,12 +1888,16 @@ describe("the live status", () => {
     // rows of 41 columns, `  implement  #4       0s · Bash(npm test)`.
     width = 40;
     for (const resized of listening) resized();
+    const written = writes.length;
+    advance(RESIZE_SETTLE_MS);
 
+    expect(writes).toHaveLength(written + 1);
     expect(writes.at(-1)?.startsWith(`\r\x1b[${rows}A\x1b[J`)).toBe(true);
 
     implementing.release();
     await run;
     expect(listening.size).toBe(0);
+    expect(waits.size).toBe(0);
   });
 
   it("names the Ticket in the Landing for a Lane that waits behind it", async () => {

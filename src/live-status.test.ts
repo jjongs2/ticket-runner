@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  type Delay,
   LiveScreen,
   LiveStatus,
+  RESIZE_SETTLE_MS,
   type Screen,
   countdown,
+  delay,
   describeToolCall,
   foldedRows,
   foldsOnResize,
@@ -425,6 +428,27 @@ function ticks() {
   return { state, every };
 }
 
+/** The wait for a resize to settle, on a clock that moves only when the test moves it. */
+function timers() {
+  const clock = { now: 0 };
+  const pending = new Set<{ at: number; done: () => void }>();
+  const after: Delay = (ms, done) => {
+    const timer = { at: clock.now + ms, done };
+    pending.add(timer);
+    return () => {
+      pending.delete(timer);
+    };
+  };
+  /** Move the clock on by `ms`, calling each wait that ends by then. */
+  const advance = (ms: number) => {
+    clock.now += ms;
+    for (const timer of [...pending].sort((a, b) => a.at - b.at)) {
+      if (timer.at <= clock.now && pending.delete(timer)) timer.done();
+    }
+  };
+  return { after, advance, pending };
+}
+
 describe("the live status on a terminal", () => {
   const BLOCK = "\n---\nRunning · 0/1 lane · 0m\n";
 
@@ -610,8 +634,10 @@ describe("the erase on a narrowed terminal", () => {
     status.doing(4, "Bash(echo 가나다라마바사아자차카타)");
     status.took(5);
     status.waiting(5, () => 4);
+    const { after, advance } = timers();
     const live = new LiveScreen(screen, status, paint, {
       every: ticks().every,
+      after,
       folds: foldsOnResize(env, platform),
     });
     live.print("opening");
@@ -619,10 +645,15 @@ describe("the erase on a narrowed terminal", () => {
       writes,
       live,
       resized,
-      /** The terminal narrows to `to` columns, and says so where `announced`. */
+      /**
+       * The terminal narrows to `to` columns, and where `announced` says so
+       * and the resize is left to settle.
+       */
       narrow: (to: number | undefined, announced = true) => {
         width = to;
-        if (announced) for (const listener of [...resized]) listener();
+        if (!announced) return;
+        for (const listener of [...resized]) listener();
+        advance(RESIZE_SETTLE_MS);
       },
     };
   }
@@ -720,48 +751,205 @@ describe("the erase on a narrowed terminal", () => {
 });
 
 describe("a resized terminal", () => {
-  /** A terminal whose resizes the test makes, and which counts who listens to them. */
-  function resizable() {
+  /**
+   * A terminal that folds, whose width and resizes the test makes, and which
+   * counts who listens to them. It holds two Lanes drawn at `drawnAt` columns:
+   * one whose call is cut at the terminal's edge, and one waiting.
+   */
+  function resizable(drawnAt = 102) {
+    let width: number | undefined = drawnAt;
     const writes: string[] = [];
     const listeners = new Set<() => void>();
     const screen: Screen = {
       write: (text) => writes.push(text),
-      columns: () => undefined,
+      columns: () => width,
       onResize: (listener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
     };
-    const resize = () => {
-      for (const listener of listeners) listener();
+    const status = new LiveStatus(2, () => 0);
+    status.took(4);
+    status.at(4, "implement");
+    status.doing(4, `Bash(${"x".repeat(200)})`);
+    status.took(5);
+    status.waiting(5, () => 4);
+    const { state, every } = ticks();
+    const { after, advance, pending } = timers();
+    const live = new LiveScreen(screen, status, (text) => text, { every, after, folds: true });
+    live.print("opening");
+    /** The terminal takes `to` columns, and tells of it. */
+    const resize = (to: number | undefined) => {
+      width = to;
+      for (const listener of [...listeners]) listener();
     };
-    return { writes, screen, listeners, resize };
+    return { writes, live, listeners, resize, advance, pending, tick: () => state.tick?.() };
   }
 
-  it("redraws the status at once, not at the next second", () => {
-    const { writes, screen, resize } = resizable();
-    new LiveScreen(screen, new LiveStatus(1, () => 0), (text) => text, { every: ticks().every }).print("opening");
+  /** How many rows the erase that opens `write` moves up. */
+  function movedUp(write: string | undefined): number | undefined {
+    const erase = /^\r\x1b\[(\d+)A\x1b\[J/.exec(write ?? "");
+    return erase === null ? undefined : Number(erase[1]);
+  }
 
-    resize();
+  // Drawn at 102 columns: a blank line, the 102-column rule, the header, a row
+  // cut at 102 and a short waiting row. At 110 columns each takes one row; at
+  // 100 the rule and the cut row take two each.
+  const AT_110 = 5;
+  const AT_100 = 7;
+  /** The lines the status draws, which an erase of one row per line moves up. */
+  const LINES = 5;
 
-    expect(writes).toEqual(["opening\n\n---\nRunning · 0/1 lane · 0m\n", "\r\x1b[3A\x1b[J\n---\nRunning · 0/1 lane · 0m\n"]);
+  it("draws the rows the test counts on", () => {
+    const { writes } = resizable();
+
+    expect(writes[0]?.split("\n").map((line) => line.length)).toEqual([7, 0, 102, 24, 102, 41, 0]);
   });
 
-  it("stops listening when the redraws stop, by the summary or without one", () => {
+  it("redraws once, 500 ms after the last of two notices in one millisecond, counting rows at the width then", () => {
+    const { writes, resize, advance } = resizable();
+
+    resize(100);
+    resize(110);
+    advance(RESIZE_SETTLE_MS - 1);
+
+    expect(writes).toHaveLength(1);
+
+    advance(1);
+
+    expect(writes).toHaveLength(2);
+    expect(movedUp(writes[1])).toBe(AT_110);
+    expect(writes.slice(1).map(movedUp)).not.toContain(AT_100);
+
+    advance(10 * RESIZE_SETTLE_MS);
+
+    expect(writes).toHaveLength(2);
+  });
+
+  it("puts the redraw off again at a notice 499 ms after another", () => {
+    const { writes, resize, advance } = resizable();
+
+    resize(100);
+    advance(RESIZE_SETTLE_MS - 1);
+    resize(110);
+    advance(RESIZE_SETTLE_MS - 1);
+
+    expect(writes).toHaveLength(1);
+
+    advance(1);
+
+    expect(writes).toHaveLength(2);
+    expect(movedUp(writes[1])).toBe(AT_110);
+  });
+
+  it("writes nothing at the redraw every second before the resize settles, and redraws at it again after", () => {
+    const { writes, resize, advance, tick } = resizable();
+
+    resize(110);
+    tick();
+    advance(RESIZE_SETTLE_MS - 1);
+    tick();
+
+    expect(writes).toHaveLength(1);
+
+    advance(1);
+    tick();
+
+    expect(writes).toHaveLength(3);
+    // It counts what the settled redraw drew at 110 columns, a row a line.
+    expect(movedUp(writes[2])).toBe(LINES);
+  });
+
+  it("moves up one row per line before a printed line while the resize has not settled", () => {
+    const { writes, live, resize, advance } = resizable();
+
+    resize(100);
+    live.print("#4 implemented");
+
+    expect(movedUp(writes[1])).toBe(LINES);
+
+    // The status the line drew under, cut at 100 columns, is erased once it settles.
+    advance(RESIZE_SETTLE_MS);
+
+    expect(writes).toHaveLength(3);
+  });
+
+  it("moves up one row per line before the summary while the resize has not settled", () => {
+    const { writes, live, resize, advance } = resizable();
+
+    resize(100);
+    live.end("summary");
+
+    expect(movedUp(writes[1])).toBe(LINES);
+
+    advance(RESIZE_SETTLE_MS);
+
+    expect(writes).toHaveLength(2);
+  });
+
+  it("counts the rows the lines fold into before a printed line once the resize has settled", () => {
+    const { writes, live, resize, advance } = resizable();
+
+    resize(100);
+    advance(RESIZE_SETTLE_MS);
+    live.print("#4 implemented");
+
+    // The settled redraw counts the lines drawn at 102 at 100 columns; the
+    // printed line counts those it drew at 100, which take a row each.
+    expect(movedUp(writes[1])).toBe(AT_100);
+    expect(movedUp(writes[2])).toBe(LINES);
+  });
+
+  it("stops listening, and stops waiting for a resize to settle, when the redraws stop, by the summary or without one", () => {
     for (const ending of ["end", "stop"] as const) {
-      const { writes, screen, listeners, resize } = resizable();
-      const live = new LiveScreen(screen, new LiveStatus(1, () => 0), (text) => text, { every: ticks().every });
-      live.print("opening");
+      const { writes, live, listeners, resize, advance, pending } = resizable();
 
       expect(listeners.size).toBe(1);
 
+      resize(110);
       if (ending === "end") live.end("summary");
       else live.stop();
       const written = writes.length;
-      resize();
+      resize(100);
+      advance(RESIZE_SETTLE_MS);
 
       expect(listeners.size).toBe(0);
+      expect(pending.size).toBe(0);
       expect(writes).toHaveLength(written);
     }
+  });
+});
+
+describe("the wait for a resize to settle", () => {
+  /** How many timers hold the process open now. */
+  function heldOpen(): number {
+    return process.getActiveResourcesInfo().filter((resource) => resource === "Timeout").length;
+  }
+
+  it("holds no process open, and calls nothing once stopped", async () => {
+    const before = heldOpen();
+    let called = 0;
+
+    const stop = delay(5, () => {
+      called += 1;
+    });
+
+    expect(heldOpen()).toBe(before);
+
+    stop();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(called).toBe(0);
+  });
+
+  it("calls once when it ends", async () => {
+    let called = 0;
+    delay(5, () => {
+      called += 1;
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(called).toBe(1);
   });
 });

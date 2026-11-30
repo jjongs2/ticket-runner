@@ -5,7 +5,7 @@ import { type HostKind, hostKind } from "./host.js";
 import { BaseBranchChecks } from "./failing-base.js";
 import { printEachOutputOnce } from "./failure-message.js";
 import { Landing } from "./landing.js";
-import { LiveScreen, LiveStatus, type Repeat, type Screen, foldsOnResize } from "./live-status.js";
+import { type Delay, LiveScreen, LiveStatus, type Repeat, type Screen, foldsOnResize } from "./live-status.js";
 import { StandingNotes } from "./notes.js";
 import { lockHeldMessage, unreleasedLockMessage } from "./lock.js";
 import type { Pipeline, TicketOutcome } from "./orchestrator.js";
@@ -89,6 +89,8 @@ export interface StartOptions {
   screen?: Screen;
   /** How the live status is redrawn every second: the real clock, unless a test moves it. */
   repeat?: Repeat;
+  /** How the live status waits for a resize to settle: the real clock, unless a test moves it. */
+  delay?: Delay;
   /** Warnings and refusals, which the CLI puts on stderr as it always has. */
   error?: (line: string) => void;
   /** Where SIGTERM comes from. The process itself, unless a test is watching. */
@@ -331,6 +333,7 @@ async function execute(
   if (screen !== undefined && status !== undefined) {
     live = new LiveScreen(screen, status, paint, {
       every: options.repeat,
+      after: options.delay,
       folds: foldsOnResize(options.env ?? process.env, options.platform ?? process.platform),
     });
   }
