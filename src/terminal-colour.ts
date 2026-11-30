@@ -2,7 +2,10 @@
  * The colours a Run's lines take in a terminal, by what each asks of its
  * reader: red to act on a Ticket now, green for one that merged and needs
  * nothing, dim for the Run's own bookkeeping, which a reader can skip, and the
- * terminal's default for everything else, which is there to be read.
+ * terminal's default for everything else, which is there to be read. In the
+ * live status, dim is also what changes every second and what a Stage is
+ * doing: a clock draws the eye by changing, and what a Stage is doing is there
+ * to skim, not to act on.
  *
  * Colour is laid over the links rather than under them: a line is linked
  * whole first ({@link linkNumbers}), and each stretch between its links is
@@ -23,10 +26,12 @@ export type Colour = "red" | "green" | "dim";
 
 /**
  * What every line a Run prints on standard output is handed through: in a
- * terminal its numbers linked, and, where colour is on, painted `colour`
- * outside its links and bright blue on them. Anywhere else, the text as it is.
+ * terminal its numbers linked, unless `linked` is false, and, where colour is
+ * on, painted `colour` outside its links and bright blue on them. Anywhere
+ * else, the text as it is. A number is left unlinked where a cut shortened it,
+ * since `#1283…` may have been `#12834`.
  */
-export type Paint = (text: string, colour?: Colour) => string;
+export type Paint = (text: string, colour?: Colour, linked?: boolean) => string;
 
 /** The {@link Paint} of standard output that is not a terminal. */
 export const PLAIN: Paint = (text) => text;
@@ -53,8 +58,8 @@ export function colourWanted(env: Record<string, string | undefined>): boolean {
  * GitHub named one, and coloured only when `colour` is on.
  */
 export function terminalPaint(repository: string | undefined, colour: boolean): Paint {
-  return (text, lineColour) => {
-    const linked = linkNumbers(text, repository);
+  return (text, lineColour, numbersLinked = true) => {
+    const linked = numbersLinked ? linkNumbers(text, repository) : text;
     return colour ? painted(linked, lineColour) : linked;
   };
 }

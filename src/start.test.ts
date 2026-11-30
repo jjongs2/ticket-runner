@@ -1782,7 +1782,7 @@ describe("the live status", () => {
     // Nothing went to the log: a terminal is written as a screen.
     expect(lines).toEqual([]);
     expect(writes.length).toBeGreaterThan(5);
-    expect(writes.join("")).toContain("\n---\n\nrun · ");
+    expect(writes.join("")).toContain("\n---\n\nRunning · ");
     expect(onScreen(writes)).toBe(plain);
     expect(state.stopped).toBe(true);
   });
@@ -1805,10 +1805,10 @@ describe("the live status", () => {
       "",
       "---",
       "",
-      "run · 2/2 lanes · 0m",
+      "Running · 2/2 lanes · 0m",
       "",
-      "  implement  #4       0s  Bash npm test",
-      "  implement  #5       0s  Bash npm test",
+      "  implement  #4       0s · Bash(npm test)",
+      "  implement  #5       0s · Bash(npm test)",
     ]);
 
     implementing.release();
@@ -1833,7 +1833,7 @@ describe("the live status", () => {
 
     expect(lastStatus(writes).slice(5)).toEqual([
       "  ci         #4       0s",
-      "  waiting    #6       0s  for #4 to land",
+      "  waiting    #6       0s · for #4 to land",
     ]);
 
     ci.release();
@@ -1863,8 +1863,8 @@ describe("the live status", () => {
     expect(state.stopped).toBe(true);
     // The last write drew the status, and nothing erased it: it shows where
     // #4 was when it was last drawn, and the cursor is below it.
-    expect(writes.at(-1)).toMatch(/\n---\n\nrun · [^\n]*\n\n {2}merge {6}#4 {7}0s\n$/);
-    expect(lastStatus(writes)[3]).toMatch(/^run · 1\/2 lanes · 0m/);
+    expect(writes.at(-1)).toMatch(/\n---\n\nRunning · [^\n]*\n\n {2}merge {6}#4 {7}0s\n$/);
+    expect(lastStatus(writes)[3]).toMatch(/^Running · 1\/2 lanes · 0m/);
     expect(writes.join("")).not.toContain("Frontier");
   });
 });

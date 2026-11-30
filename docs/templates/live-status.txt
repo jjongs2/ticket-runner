@@ -3,9 +3,9 @@
 
 ---
 
-run · <busy>/<lanes> lanes · <duration>
+Running · <busy>/<lanes> lanes · <duration>
 
-  <point>  #<n>  <time>  <activity>
+  <point>  #<n>  <time> · <activity>
 
 Where standard output is a terminal, a Run draws this below its lines and
 redraws it every second, in the shape of the Run summary, so that the summary
@@ -20,15 +20,17 @@ There is no spinner and there are no column headings. With every Lane busy:
 
 ---
 
-run · 4/4 lanes · 1h 12m
+Running · 4/4 lanes · 1h 12m
 
-  implement  #368  12m 03s  Bash npm test
+  implement  #368  12m 03s · Bash(npm test)
   ci         #371   2m 10s
-  waiting    #372      40s  for #371 to land
-  fix        #375   1h 05m  Edit src/landing.ts
+  waiting    #372      40s · for #371 to land
+  fix        #375   1h 05m · Edit(src/landing.ts)
 
-The header is `run · <busy>/<lanes> lanes · <duration>`, `lane` for a Run of
-one, as the Run's first line writes it. The duration is written as the
+The header is `Running · <busy>/<lanes> lanes · <duration>`, `lane` for a Run
+of one, as the Run's first line writes it. `Running` is the state of the Run,
+not the command, and takes a capital as the CLI's other status phrases printed
+without a full stop do. The duration is written as the
 summary's header writes it: `<h>h <m>m` from an hour, `<m>m` below it, in whole
 minutes cut down rather than rounded, so a clock redrawn every second never
 runs ahead. The header carries no version, run id or billing: the first line
@@ -38,16 +40,20 @@ While a Lane is free and the Run will look at the Frontier again, the header
 adds when it looks next, written as the progress comment writes a duration and
 never below `0s`:
 
-run · 1/2 lanes · 14m · nothing to take, next look in 4m 35s
+Running · 1/2 lanes · 14m · nothing to take, next look in 4m 35s
 
 Once the Run takes no more Tickets, after a Release, a Hand-off a fault cut
 short, or a Frontier it could not list, it says so instead, since such a Run
 looks at the Frontier no more; when a Stop is why, it says that:
 
-run · 1/2 lanes · 1h 3m · taking no more
-run · 1/2 lanes · 1h 3m · stop asked, taking no more
+Running · 1/2 lanes · 1h 3m · taking no more
+Running · 1/2 lanes · 1h 3m · stop asked, taking no more
 
-A row is one Lane holding a Ticket:
+A row is one Lane holding a Ticket, `  <point>  #<n>  <time> · <activity>`, or
+`  <point>  #<n>  <time>` where the activity is empty. ` · ` sets the time
+apart from the activity, as the Run's lines and the summary's header set their
+parts apart; the columns already line up, so no other mark stands between
+them:
 
 - `<point>` is where the Ticket is: `setup`, `implement`, `verify`, `fix`,
   `conflict`, `rebase`, `pr`, `ci` or `merge`, as the progress comment names
@@ -63,33 +69,56 @@ A row is one Lane holding a Ticket:
   rather than runs the pr Stage it is empty: what CI has left would take calls
   to GitHub, and the live status makes none.
 
-A tool call is shown as the tool's name and its main argument:
+A tool call is shown as Claude Code writes one, its main argument in
+parentheses after the tool's name, but under the tool's own name (`Edit`,
+where Claude Code says `Update`):
 
-| Tool              | Shown as                                                   |
-|-------------------|------------------------------------------------------------|
-| Bash              | `Bash <command>`                                           |
-| Read, Edit, Write | `<tool> <path>`: a path inside the worktree relative to it |
-| Grep, Glob        | `<tool> <pattern>`                                         |
-| Agent             | `Agent <description>`                                      |
-| Skill             | `Skill <skill name>`                                       |
-| any other         | `<tool>`                                                   |
+| Tool              | Shown as                                                    |
+|-------------------|-------------------------------------------------------------|
+| Bash              | `Bash(<command>)`                                           |
+| Read, Edit, Write | `<tool>(<path>)`: a path inside the worktree relative to it |
+| Grep, Glob        | `<tool>(<pattern>)`                                         |
+| Agent             | `Agent(<description>)`                                      |
+| Skill             | `Skill(<skill name>)`                                       |
+| any other         | `<tool>`                                                    |
 
-A path outside the worktree is shown as it is, and a listed tool whose input
-lacks the field by its name alone. Line breaks fold into one space, and the
-Host's API key is redacted as the transcript redacts it. The tool names and
-input fields are the CLI's own: a tool it renames shows by its name alone.
+A path outside the worktree is shown as it is. Line breaks fold into one
+space, and the Host's API key is redacted as the transcript redacts it. A
+listed tool whose input lacks the field, or whose argument is empty or only
+spaces once folded, shows by its name alone, with no parentheses, as does
+`TodoWrite`. The tool names and input fields are the CLI's own: a tool it
+renames shows by its name alone.
 
 The columns hold their width for the whole Run, so nothing shifts as a time
 gains a digit or a Lane empties: the point column is as wide as `implement`,
 the time column seven, right-aligned, and the Ticket column as wide as the
 largest number the Run has shown, never narrowing. A line wider than the
 terminal at that redraw is cut at its end with `…`, so what a Stage is doing
-goes first; its width is measured as the summary measures a row's, a wide
-character such as Hangul counting two and an escape code none.
+goes first, and a call cut inside its parentheses ends with `…` and no `)`;
+its width is measured as the summary measures a row's, a wide character such
+as Hangul counting two and an escape code none.
 
-The `---` is dim where colour is on, as the summary's is, and every `#<n>` is
-a link where the Run's lines are, except one a cut shortens, which stays plain
-as one a `noted` row cuts short does. Nothing else in it is coloured.
+Where colour is on, dim (SGR 2, the dim of the Run's lines and the summary,
+which follows the terminal's theme) covers what changes every second and what
+a Stage is doing, and nothing else. A clock draws the eye by changing, so it
+needs no brightness for that, and what a Stage is doing is a sign of life to
+skim rather than something to act on. So a row's time, its ` · ` and its
+activity, `for #<n> to land` included, are dim, and in the header only the
+countdown's time (`4m 35s`) is. The header's duration changes once a minute
+and stays the terminal's default, as the summary's header does; so does the
+point. The `---` is dim, as the summary's is.
+
+Every `#<n>` is a link where the Run's lines are, bright blue at full
+intensity inside a dim stretch too, except one a cut shortens, which stays
+unlinked as one a `noted` row cuts short does and takes the colour of the text
+around it. A Ticket that is not linked stays the terminal's default. A `…`
+takes the colour of the text it stands in for. Nothing else in the live status
+is coloured.
+
+Where colour is off, `NO_COLOR` set to anything but empty, the live status is
+the same text with no colour codes, its ` · ` and parentheses included, so the
+time and the activity stay apart. The point and the Ticket are then set apart
+by their alignment alone, and so they are where a terminal ignores SGR 2.
 
 Each redraw goes out in one write, and between redraws the cursor stands at the
 start of the line below the live status and is never hidden. A Run that ends
