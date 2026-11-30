@@ -5,7 +5,7 @@ import { throwOnFailure } from "./adapters/exec.js";
 import { MAX_TAIL_CHARS } from "./log-tail.js";
 import { type Billing, emptyBilling } from "./credential.js";
 import type { RunStop } from "./run.js";
-import { terminalPaint, withoutColour } from "./terminal-colour.js";
+import { type Paint, terminalPaint, withoutColour } from "./terminal-colour.js";
 import { linkNumbers } from "./terminal-links.js";
 import {
   HANDOFF_MARKER,
@@ -851,7 +851,7 @@ describe("runSummary", () => {
     notes: [],
   };
 
-  it("opens with --- between blank lines once printed, then the header as it reads", () => {
+  it("opens with --- once printed, then the header as it reads with no blank line between", () => {
     const summary = runSummary({
       credential: "subscription",
       version: VERSION,
@@ -861,11 +861,16 @@ describe("runSummary", () => {
       stop: { reason: "frontier", blocked: [] },
     });
 
-    // The Run prints it after a newline of its own, so `---` has a blank line on both sides.
-    expect(summary.split("\n").slice(0, 3)).toEqual([
+    // The Run prints it after a newline of its own, so a blank line sets it
+    // apart from the Run's lines above: the rule, the header and the rows are
+    // one section.
+    expect(summary.split("\n")).toEqual([
       "---",
-      "",
       `ticket-runner ${VERSION} run r1 · 0m · subscription`,
+      "  merged   #3 Run: drain the Frontier (PR #12)",
+      "",
+      "Frontier empty.",
+      "",
     ]);
   });
 
@@ -902,7 +907,7 @@ describe("runSummary", () => {
 
     it("dims the --- line and leaves the header and last line in the default colour", () => {
       expect(rows[0]).toBe("\x1b[2m---\x1b[0m");
-      expect(rows[2]).toBe(`ticket-runner ${VERSION} run r1 · 0m · subscription`);
+      expect(rows[1]).toBe(`ticket-runner ${VERSION} run r1 · 0m · subscription`);
       expect(rows.at(-2)).toBe("Frontier blocked.");
     });
 
@@ -936,6 +941,27 @@ describe("runSummary", () => {
     });
   });
 
+  it("draws its rule as ─ across a terminal that gives a width, and --- anywhere else", () => {
+    const ruleAt = (width: number | undefined, paint?: Paint) =>
+      runSummary({
+        credential: "subscription",
+        version: VERSION,
+        runId: "r1",
+        durationMs: 0,
+        outcomes: [],
+        stop: { reason: "frontier", blocked: [] },
+        width,
+        ...(paint === undefined ? {} : { paint }),
+      }).split("\n")[0];
+
+    expect(ruleAt(1)).toBe("─");
+    expect(ruleAt(80)).toBe("─".repeat(80));
+    expect(ruleAt(80, terminalPaint("acme/shop", true))).toBe(`\x1b[2m${"─".repeat(80)}\x1b[0m`);
+    expect(ruleAt(80, terminalPaint("acme/shop", false))).toBe("─".repeat(80));
+    expect(ruleAt(undefined)).toBe("---");
+    expect(ruleAt(0)).toBe("---");
+  });
+
   it("heads the summary with the version, the Run and how long it took", () => {
     const summary = runSummary({
       credential: "subscription",
@@ -946,7 +972,7 @@ describe("runSummary", () => {
       stop: { reason: "frontier", blocked: [] },
     });
 
-    expect(summary.split("\n")[2]).toBe(`ticket-runner ${VERSION} run r1 · 42m · subscription`);
+    expect(summary.split("\n")[1]).toBe(`ticket-runner ${VERSION} run r1 · 42m · subscription`);
   });
 
   it.each([
@@ -967,7 +993,7 @@ describe("runSummary", () => {
       stop: { reason: "frontier", blocked: [] },
     });
 
-    expect(summary.split("\n")[2]).toBe(`ticket-runner ${VERSION} run r1 · ${written} · subscription`);
+    expect(summary.split("\n")[1]).toBe(`ticket-runner ${VERSION} run r1 · ${written} · subscription`);
   });
 
   /**
@@ -987,8 +1013,8 @@ describe("runSummary", () => {
       stop: { reason: "frontier", blocked: [] },
     });
 
-    const [rule, blank, first, second] = summary.split("\n");
-    expect([rule, blank]).toEqual(["---", ""]);
+    const [rule, first, second] = summary.split("\n");
+    expect(rule).toBe("---");
     expect(first).toBe(newer);
     expect(second).toBe(`ticket-runner ${VERSION} run r1 · 0m · subscription`);
   });
@@ -1003,7 +1029,7 @@ describe("runSummary", () => {
       stop: { reason: "frontier", blocked: [] },
     });
 
-    expect(summary.split("\n")[2]).toBe(`ticket-runner ${VERSION} run r1 · 0m · subscription`);
+    expect(summary.split("\n")[1]).toBe(`ticket-runner ${VERSION} run r1 · 0m · subscription`);
   });
 
   it("lists merged, handed-off and skipped Tickets by number", () => {
@@ -1156,7 +1182,7 @@ describe("runSummary", () => {
       },
     });
 
-    expect(summary.split("\n").slice(4, 6)).toEqual([
+    expect(summary.split("\n").slice(2, 4)).toEqual([
       "  released #6 Rebase conflict resolution · failing base branch at ci",
       "  noted    #31 comment · from #6 pipeline · The base branch `main` fails `npm test`.",
     ]);
@@ -1348,7 +1374,7 @@ describe("runSummary", () => {
       stop: { reason: "frontier", blocked: [13] },
     });
 
-    expect(summary.split("\n").slice(4, 8)).toEqual([
+    expect(summary.split("\n").slice(2, 6)).toEqual([
       "  merged   #3 Run: drain the Frontier (PR #12)",
       "  skipped  #57 pull-request",
       "  skipped  #99 no-issue",
@@ -1372,9 +1398,9 @@ describe("runSummary", () => {
 
     it("names the API key in its header, and what the Run spent on it", () => {
       const header = (billing: Partial<Billing>) =>
-        onTheKey({ billing: { ...emptyBilling(), ...billing } }).split("\n")[2];
+        onTheKey({ billing: { ...emptyBilling(), ...billing } }).split("\n")[1];
 
-      expect(onTheKey().split("\n")[2]).toBe(`ticket-runner ${VERSION} run r1 · 0m · API key · $0.00`);
+      expect(onTheKey().split("\n")[1]).toBe(`ticket-runner ${VERSION} run r1 · 0m · API key · $0.00`);
       expect(header({ spendUsd: 12.3449 })).toBe(
         `ticket-runner ${VERSION} run r1 · 0m · API key · $12.34`,
       );
@@ -1383,7 +1409,7 @@ describe("runSummary", () => {
     });
 
     it("never says extra usage, which only a subscription has", () => {
-      expect(onTheKey({ billing: { ...emptyBilling(), extraUsage: true } }).split("\n")[2]).toMatch(
+      expect(onTheKey({ billing: { ...emptyBilling(), extraUsage: true } }).split("\n")[1]).toMatch(
         / · API key · \$0\.00$/,
       );
     });
@@ -1433,8 +1459,8 @@ describe("runSummary", () => {
       stop: { reason: "frontier", blocked: [] },
     });
 
-    expect(summary.split("\n")[2]).toBe(`ticket-runner ${VERSION} run r1 · 0m · subscription`);
-    expect(summary.split("\n").slice(4, 8)).toEqual([
+    expect(summary.split("\n")[1]).toBe(`ticket-runner ${VERSION} run r1 · 0m · subscription`);
+    expect(summary.split("\n").slice(2, 6)).toEqual([
       "  merged   #3 Run: drain the Frontier (PR #12)",
       "  billed   #3 implement · apiKeySource ANTHROPIC_API_KEY · $4.15",
       "  handed   #5 Fix Stage with a single retry · verify · 1 unmet",
@@ -1457,7 +1483,7 @@ describe("runSummary", () => {
       stop: { reason: "frontier", blocked: [] },
     });
 
-    expect(summary.split("\n")[2]).toMatch(/ · API key · \$1\.00$/);
+    expect(summary.split("\n")[1]).toMatch(/ · API key · \$1\.00$/);
     expect(summary).toContain("  billed   #3 verify · apiKeySource apiKeyHelper · $0.50");
   });
 
@@ -1491,7 +1517,7 @@ describe("runSummary", () => {
       stop: { reason: "frontier", blocked: [] },
     });
 
-    expect(summary.split("\n")[2]).toBe(
+    expect(summary.split("\n")[1]).toBe(
       `ticket-runner ${VERSION} run r1 · 0m · subscription · extra usage`,
     );
   });
@@ -1804,7 +1830,7 @@ describe("Notes in a Run summary", () => {
       stop: FRONTIER_EMPTY,
     });
 
-    expect(summary.split("\n").slice(4, 7)).toEqual([
+    expect(summary.split("\n").slice(2, 5)).toEqual([
       "  merged   #3 Run: drain the Frontier (PR #12)",
       "  noted    #8 comment · from #3 implement · the CLI help drifts from the README",
       "  handed   #5 Fix Stage with a single retry · verify · 1 unmet",

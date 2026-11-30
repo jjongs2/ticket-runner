@@ -147,13 +147,11 @@ Target 하나에는 한 번에 Run 하나뿐입니다. 어느 Host에서 돌든 
 
 ## 요약 {#the-summary}
 
-Run이 끝나면 위의 줄들과 요약을 가르는 `---`를 빈 줄 사이에 출력하고, Ticket마다 한 줄씩, Ticket이 끝난 순서대로 출력하고, 왜 멈췄는지 한 줄로 마무리합니다.
+Run이 끝나면 위의 줄들과 요약을 가르는 빈 줄을 출력하고, 가로줄, 머리 줄, Ticket마다 한 줄씩을 Ticket이 끝난 순서대로 사이에 빈 줄 없이 출력한 뒤, 빈 줄 하나를 두고 왜 멈췄는지 한 줄로 마무리합니다.
 
 ```text
 ---
-
 ticket-runner 0.5.2 run 2026-09-17T09-00-00-000 · 1h 24m · subscription
-
   merged   #4 Planning guards (PR #12)
   noted    #8 comment · from #4 implement · the CLI help drifts
   handed   #5 Fix Stage with a single retry · verify · 1 unmet
@@ -164,6 +162,8 @@ Frontier blocked.
 ```
 
 머리 줄은 Run이 얼마나 돌았는지를 반올림하지 않고 분 단위로 버려서 적습니다. 한 시간부터는 `1h 24m`, 그 아래로는 `24m`입니다. 머리 줄 끝은 Stage를 무엇으로 과금했는지입니다. `subscription`, 또는 `--api-key` Run이면 `API key`. `--api-key` Run은 그 뒤에 사용 금액을 붙입니다(`API key · $12.34`). 그 키로 실행한 Stage에 청구된 금액을 CLI가 직접 매긴 값이라 Console의 금액과 다를 수 있습니다. 금액을 다 알리기 전에 멈춘 Stage가 있으면 `$12.34+`처럼 `+`로 끝나며, 적어도 그만큼 썼다는 뜻입니다. subscription Run은 금액을 보여 주지 않고, Stage가 요금제의 extra usage를 썼으면 `extra usage`를 붙입니다. 아무것도 가져가지 않은 Run은 줄 대신 `  nothing to do`를 출력합니다.
+
+터미널에서는 가로줄이 Claude Code가 자기 가로줄을 그리듯 터미널 너비만큼 이어진 `─`이고, 로그 파일이나 파이프에서는 Operator의 지켜보기가 요약을 찾는 줄인 `---`입니다. 링크와 색 말고는 이것이 터미널에 보이는 것과 로그에 남는 것의 유일한 차이입니다.
 
 | 줄 | 뜻 |
 |---|---|
@@ -219,7 +219,7 @@ ticket-runner 0.5.2 run 2026-09-17T09-00-00-000 · 1 lane
 | 빨강 | 지금 이 Ticket을 처리할 것 | `handed off at`, `failed outside the hand-off path`, `has a state file this version cannot use`, 요약의 `handed` |
 | 초록 | 아무것도 없음, merge됨 | `merged ·`, 요약의 `merged` |
 | 기본색 | 읽을 것 | 그 밖의 모든 줄. `implemented ·`, `verified ·` 같은 Stage 줄, `released at`, `stopped the run`, `skipped`, 요약의 머리, 나머지 줄과 마지막 줄 |
-| 흐리게 | 건너뛰어도 됨, Run 자신의 기록 | 첫 줄, `claimed`, `resumed from`, `taken from the top`, `keeps agent/`, `noted on`, `---`, 요약의 `noted` 줄 |
+| 흐리게 | 건너뛰어도 됨, Run 자신의 기록 | 첫 줄, `claimed`, `resumed from`, `taken from the top`, `keeps agent/`, `noted on`, 요약의 가로줄과 `noted` 줄 |
 
 요약의 줄은 동사에만 색을 칠해 제목은 그대로 두고, 링크가 걸린 번호는 흐린 줄에서도 모두 밝은 파랑입니다. `NO_COLOR`를 아무 값으로나 설정하면 색은 꺼지고 링크는 남습니다. 로그 파일이나 파이프에는 링크도 색도 없이 같은 텍스트가 가고, stderr에는 색을 칠하지 않습니다.
 
@@ -241,20 +241,18 @@ Stage가 한 일은 모두 Target의 gitignore된 `.ticket-runner/` 아래 디�
 
 ### 실시간 상태 {#the-live-status}
 
-터미널에서 Run은 자기 줄들 아래에 실시간 상태를 그리고 1초마다 다시 그립니다. 요약과 같은 모양이라, Run이 끝나면 요약이 그 자리를 차지합니다.
+터미널에서 Run은 자기 줄들 아래에 실시간 상태를 그리고 1초마다, 그리고 터미널 크기가 바뀔 때마다 다시 그립니다. 빈 줄 하나 뒤에 가로줄, 머리 줄, 줄들이 사이에 빈 줄 없이 오는 요약과 같은 모양이라, Run이 끝나면 요약이 그 자리를 차지합니다.
 
 ```text
 ---
-
-Running · 4/5 lanes · 1h 12m · nothing to take, next look in 4m 35s
-
+Running · 4/5 lanes · 1h 12m · nothing to take, next look in 4m
   implement  #368  12m 03s · Bash(npm test)
   ci         #371   2m 10s
   waiting    #372      40s · for #371 to land
   verify     #376      12s · TodoWrite
 ```
 
-머리 줄은 일하는 Lane의 수와 Run이 얼마나 돌았는지를 요약의 머리 줄과 같은 꼴로 적습니다. 빈 Lane이 있고 Run이 Frontier를 다시 볼 예정이면 `· nothing to take, next look in 4m 35s`를 붙입니다. Run이 더는 Ticket을 가져가지 않게 되면 그 대신 `· taking no more`를, Stop 때문이면 `· stop asked, taking no more`를 붙입니다. 줄마다 Ticket을 쥔 Lane 하나이고, 빈 Lane에는 줄이 없습니다. 진행 상황 코멘트가 부르는 이름으로 그 Lane이 있는 단계, 또는 다른 Lane의 Ticket이 [Landing](./ticket-to-merge.md#the-landing)을 떠나기를 기다리는 동안이면 `waiting`, 그다음 Ticket, 그 단계에 머문 시간, 그리고 ` · ` 뒤에 하고 있는 일이 옵니다.
+머리 줄은 일하는 Lane의 수와 Run이 얼마나 돌았는지를 요약의 머리 줄과 같은 꼴로 적습니다. 빈 Lane이 있고 Run이 Frontier를 다시 볼 예정이면 `· nothing to take, next look in 4m`을 붙입니다. 1분 아래로는 `35s`처럼 초로, 1분부터는 머리 줄의 Run 시간처럼 분 단위로 버려서 `4m`이나 `1h 5m`으로 적습니다. Run이 더는 Ticket을 가져가지 않게 되면 그 대신 `· taking no more`를, Stop 때문이면 `· stop asked, taking no more`를 붙입니다. 줄마다 Ticket을 쥔 Lane 하나이고, 빈 Lane에는 줄이 없습니다. 진행 상황 코멘트가 부르는 이름으로 그 Lane이 있는 단계, 또는 다른 Lane의 Ticket이 [Landing](./ticket-to-merge.md#the-landing)을 떠나기를 기다리는 동안이면 `waiting`, 그다음 Ticket, 그 단계에 머문 시간, 그리고 ` · ` 뒤에 하고 있는 일이 옵니다.
 
 | 단계 | 줄 끝에 오는 것 |
 |---|---|
@@ -264,9 +262,27 @@ Running · 4/5 lanes · 1h 12m · nothing to take, next look in 4m 35s
 
 열 너비는 Run 내내 그대로이고, 터미널보다 넓은 줄은 끝을 잘라 `…`로 맺습니다. 호출의 괄호 안에서 잘리면 `)` 없이 `…`로 끝납니다.
 
-색이 켜져 있으면 줄의 시간, 그 뒤의 ` · `, 하고 있는 일이 흐리게 나오고, 머리 줄에서는 다음에 볼 때까지 남은 시간 `4m 35s`만 흐리게 나옵니다. 시계는 바뀌는 것만으로 눈길을 끌고, Stage가 하고 있는 일은 훑어볼 것이지 처리할 것이 아니니, 둘 다 밝을 필요가 없습니다. 머리 줄의 Run 시간은 1분에 한 번 바뀌므로 요약의 머리 줄처럼 터미널 기본색으로 두고, 단계도 기본색입니다. `---`는 흐리게, Ticket을 포함한 번호는 Run의 줄들처럼 밝은 파랑 링크가 되고 흐린 부분 안에서도 그러하며, 그 밖에는 색을 칠하지 않습니다. 이 흐림은 Run의 줄들과 같은 흐림이라 터미널 테마를 따릅니다. `NO_COLOR`를 설정해도 ` · `가 시간과 Lane이 하는 일을 갈라 놓습니다.
+색이 켜져 있으면 줄의 시간, 그 뒤의 ` · `, 하고 있는 일이 흐리게 나오고, 머리 줄에서는 다음에 볼 때까지 남은 시간 `4m`만 흐리게 나옵니다. 시계는 바뀌는 것만으로 눈길을 끌고, Stage가 하고 있는 일은 훑어볼 것이지 처리할 것이 아니니, 둘 다 밝을 필요가 없습니다. 머리 줄의 Run 시간은 1분에 한 번 바뀌므로 요약의 머리 줄처럼 터미널 기본색으로 두고, 단계도 기본색입니다. 가로줄은 흐리게, Ticket을 포함한 번호는 Run의 줄들처럼 밝은 파랑 링크가 되고 흐린 부분 안에서도 그러하며, 그 밖에는 색을 칠하지 않습니다. 이 흐림은 Run의 줄들과 같은 흐림이라 터미널 테마를 따릅니다. `NO_COLOR`를 설정해도 ` · `가 시간과 Lane이 하는 일을 갈라 놓습니다.
 
-GitHub를 한 번도 부르지 않고 파일도 쓰지 않습니다. Ctrl+C(SIGINT)나 SIGKILL로 kill된 Run, 또는 오류로 끝난 Run은 마지막 실시간 상태를 화면에 남기니, 각 Ticket이 어디에 있었는지 보입니다. 로그 파일이나 파이프에는 전혀 가지 않으니, 끄는 방법도 출력을 돌리는 것입니다. stderr에 찍힌 줄이나 다시 그리는 사이에 크기가 바뀐 터미널은 낡은 줄을 남길 수 있습니다.
+GitHub를 한 번도 부르지 않고 파일도 쓰지 않습니다. Ctrl+C(SIGINT)나 SIGKILL로 kill된 Run, 또는 오류로 끝난 Run은 마지막 실시간 상태를 화면에 남기니, 각 Ticket이 어디에 있었는지 보입니다. 로그 파일이나 파이프에는 전혀 가지 않으니, 끄는 방법도 출력을 돌리는 것입니다. 가로줄은 요약처럼 터미널 너비만큼의 `─`이고, 너비를 알려 주지 않거나 너비가 0인 터미널에서는 `---`입니다.
+
+터미널을 좁히면 대부분의 터미널은 새 너비보다 넓은 줄을 두 행 이상으로 접고, 가로줄은 늘 그중 하나입니다. 터미널이 그렇게 접는다는 것을 Run이 알 수 있으면, 다시 그릴 때마다 마지막에 그린 줄들이 지금 차지하는 행 수만큼 올라가서 이전 실시간 상태를 통째로 지우고, 크기가 바뀌면 곧바로 다시 그립니다. 터미널이 자기가 띄운 셸에 설정하는 변수로 알아봅니다.
+
+| 터미널 | 알아보는 변수 |
+|---|---|
+| tmux | `TMUX` |
+| GNU screen | `STY` |
+| VS Code | `TERM_PROGRAM=vscode`. 단 Run이 Windows에서 돌면 제외. 거기서는 VS Code 터미널이 일부 빌드에서만 접음 |
+| Windows Terminal | `WT_SESSION`. WSL 안으로도 넘겨 줌 |
+| iTerm2 | `TERM_PROGRAM=iTerm.app` |
+| WezTerm | `TERM_PROGRAM=WezTerm` |
+| Ghostty | `TERM_PROGRAM=ghostty` |
+| GNOME Terminal과 그 밖의 VTE 터미널 | 3600 이상인 `VTE_VERSION` |
+| kitty | `KITTY_WINDOW_ID` |
+| Alacritty | `ALACRITTY_WINDOW_ID` |
+| Konsole | 210400 이상인 `KONSOLE_VERSION` |
+
+그 밖의 경우, 설정은 됐지만 값이 빈 변수도 포함해, 줄 하나에 한 행씩 올라갑니다. xterm이나 Linux 콘솔처럼 줄을 접지 않고 자르는 터미널에서는 그렇지 않으면 위에 있는 Run의 줄들이 지워지는데, 터미널에서 돈 Run은 그 줄들의 로그를 따로 남기지 않습니다. 이렇게 해서 남는 위험은 이렇습니다. 목록에 있는 터미널 안에서 띄운, 줄을 자르는 터미널은 그 변수를 물려받아 좁힐 때 위의 Run 줄들을 잃고, reflow 설정을 끈 Konsole도 마찬가지입니다. 터미널 크기가 바뀔 때 이미 나가던 다시 그리기는 낡은 조각을 한 번 남길 수 있습니다. 창보다 키가 큰 실시간 상태는 창 밖으로 밀려난 줄들을 남깁니다. macOS Terminal과 Warp를 포함해 목록에 없는 터미널이나, 이 변수들을 하나도 넘겨 주지 않는 ssh로 연결한 터미널은 가로줄이 늘 접히니 좁힐 때마다 낡은 줄을 남깁니다. East Asian Ambiguous 문자를 두 칸으로 그리게 설정한 터미널은 가로줄을 터미널의 두 배 너비로 그려서 1초마다 낡은 줄을 하나씩 남기는데, 그 설정에서는 Claude Code도 똑같이 깨집니다. stderr에 찍힌 줄도 낡은 줄을 남길 수 있습니다.
 
 ## Claude 앱에서 실행하기 {#from-the-claude-app}
 

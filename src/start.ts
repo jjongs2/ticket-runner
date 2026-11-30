@@ -5,7 +5,7 @@ import { type HostKind, hostKind } from "./host.js";
 import { BaseBranchChecks } from "./failing-base.js";
 import { printEachOutputOnce } from "./failure-message.js";
 import { Landing } from "./landing.js";
-import { LiveScreen, LiveStatus, type Repeat, type Screen } from "./live-status.js";
+import { LiveScreen, LiveStatus, type Repeat, type Screen, foldsOnResize } from "./live-status.js";
 import { StandingNotes } from "./notes.js";
 import { lockHeldMessage, unreleasedLockMessage } from "./lock.js";
 import type { Pipeline, TicketOutcome } from "./orchestrator.js";
@@ -98,6 +98,12 @@ export interface StartOptions {
    * exports a key. The process's own, unless a test says otherwise.
    */
   env?: Record<string, string | undefined>;
+  /**
+   * The platform the Run runs on, which with the environment says whether the
+   * terminal folds its lines when narrowed. The process's own, unless a test
+   * says otherwise.
+   */
+  platform?: NodeJS.Platform;
 }
 
 /**
@@ -323,7 +329,10 @@ async function execute(
   };
 
   if (screen !== undefined && status !== undefined) {
-    live = new LiveScreen(screen, status, paint, options.repeat);
+    live = new LiveScreen(screen, status, paint, {
+      every: options.repeat,
+      folds: foldsOnResize(options.env ?? process.env, options.platform ?? process.platform),
+    });
   }
   try {
     print(opening(version, runId, work, config.lanes));
@@ -344,6 +353,8 @@ async function execute(
         ...(newer === undefined ? {} : { newer }),
         stop,
         paint,
+        // Drawn across the terminal the live status was, at its width now.
+        width: screen?.columns(),
       });
 
     const { outcomes, stop } = await processRun(pipeline, stopping, work.tickets);

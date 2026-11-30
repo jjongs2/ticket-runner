@@ -723,7 +723,7 @@ async function takeTicket(
           criteria,
           written,
           unmetBefore,
-          ci: await judgeCi(pipeline, issue.number, worktree, branch, checkRecord),
+          ci: await judgeCi(pipeline, worktree, branch, checkRecord),
         });
         // Once verify has passed, so the verdict its Evidence reads is one the
         // branch earned, and before the Landing, which no other Lane should
@@ -2576,8 +2576,13 @@ async function requireGreenCi(
     pipeline.config.ciTimeoutMinutes * 60_000,
     { workflowsCanRun },
   );
-  const record = (cell: string) =>
-    progress.record({ point: "ci", outcome: cell, durationMs: Date.now() - startedAt });
+  // A row is timed unless no CI ran at all.
+  const record = (cell: string, timed = true) =>
+    progress.record({
+      point: "ci",
+      outcome: cell,
+      ...(timed ? { durationMs: Date.now() - startedAt } : {}),
+    });
 
   switch (outcome.state) {
     case "passed":
@@ -2622,8 +2627,11 @@ async function requireGreenCi(
       );
     case "none":
       // Worth a row of its own: nothing ran the Ticket's code before it
-      // merges, and the row says whether a check was ever coming.
-      await record(workflowsCanRun ? "⚠️ no checks" : "⚠️ no workflow runs");
+      // merges, and the row says whether a check was ever coming. With none
+      // coming there was no wait, so no duration: only the grace waited for a
+      // check that never came is one.
+      if (workflowsCanRun) await record("⚠️ no checks");
+      else await record("⚠️ no workflow runs", false);
       return false;
   }
 }
@@ -2637,20 +2645,12 @@ async function requireGreenCi(
  */
 async function judgeCi(
   pipeline: Pipeline,
-  ticket: number,
   worktree: string,
   branch: string,
   left: LeftRecord | undefined,
 ): Promise<CiJudgement> {
   if (await workflowsCanRunOn(pipeline, worktree, branch)) return { workflowsCanRun: true };
   const record = await givenRecord(pipeline, worktree, left);
-  pipeline.log?.(
-    `#${ticket} no workflow can run on the pull request · ${
-      record === undefined
-        ? "verify is given no check record"
-        : `verify is given the ${record.stage} stage's check record`
-    }`,
-  );
   return record === undefined ? { workflowsCanRun: false } : { workflowsCanRun: false, record };
 }
 

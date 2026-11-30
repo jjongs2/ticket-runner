@@ -667,7 +667,7 @@ describe("what a Run's Stages are billed to", () => {
       "subscription",
       "subscription",
     ]);
-    expect(lines.at(-1)?.split("\n")[3]).toBe(
+    expect(lines.at(-1)?.split("\n")[2]).toBe(
       `ticket-runner ${VERSION} run run-1 · 0m · subscription`,
     );
   });
@@ -685,7 +685,7 @@ describe("what a Run's Stages are billed to", () => {
 
     expect(code).toBe(0);
     expect(runner.requests.map((request) => request.credential)).toEqual(["api-key", "api-key"]);
-    expect(lines.at(-1)?.split("\n")[3]).toBe(
+    expect(lines.at(-1)?.split("\n")[2]).toBe(
       `ticket-runner ${VERSION} run run-1 · 0m · API key · $10.53`,
     );
   });
@@ -945,7 +945,7 @@ describe("the version a Run ran", () => {
   it("heads the summary the Run ends with", async () => {
     const { lines } = await start();
 
-    expect(lines.at(-1)?.split("\n")[3]).toBe(
+    expect(lines.at(-1)?.split("\n")[2]).toBe(
       `ticket-runner ${VERSION} run run-1 · 0m · subscription`,
     );
   });
@@ -1038,19 +1038,20 @@ describe("the Run log", () => {
     expect(lines[6]).toBe("#4 claimed");
   });
 
-  it("opens its summary with --- between blank lines", async () => {
+  it("opens its summary with a blank line and ---, with the header straight below it", async () => {
     tracker.addIssue({ number: 4 });
 
     const { lines } = await start();
 
     expect(lines.at(-2)).toBe("#4 merged · PR #100");
-    expect(lines.at(-1)?.startsWith(`\n---\n\nticket-runner ${VERSION} run run-1 · `)).toBe(true);
+    expect(lines.at(-1)?.startsWith(`\n---\nticket-runner ${VERSION} run run-1 · `)).toBe(true);
+    expect(lines.at(-1)).toMatch(/ · subscription\n {2}merged {3}#4 [^\n]*\n\nFrontier empty\.\n$/);
   });
 
   it("separates a Run with no Ticket line from its summary by the summary's blank line alone", async () => {
     const { out } = await start();
 
-    expect(out).toMatch(new RegExp(`^ticket-runner \\S+ run run-1 · 1 lane\n\n---\n\nticket-runner `));
+    expect(out).toMatch(new RegExp(`^ticket-runner \\S+ run run-1 · 1 lane\n\n---\nticket-runner `));
   });
 
   it("prints a failure's output once, however many events it fails", async () => {
@@ -1209,7 +1210,7 @@ describe("the numbers a Run prints", () => {
     expect(lines.some((line) => line.startsWith(`${blue(5)}\x1b[31m handed off at `))).toBe(true);
     expect(lines).toContain(`${blue(5)} fixing · 1 of 1 criteria unmet`);
     expect(lines).toContain(`${blue(57)} skipped · no-issue`);
-    expect(out).toContain("\n\x1b[2m---\x1b[0m\n\n");
+    expect(out).toContain(`\n\n\x1b[2m---\x1b[0m\nticket-runner ${VERSION} run run-1 · `);
     expect(out).toContain(
       `  \x1b[32mmerged\x1b[0m   ${blue(4)} Follow up on ${blue(2)} after acme/other#12 (PR ${blue(100)})\n`,
     );
@@ -1360,9 +1361,9 @@ describe("what a Run says about another version", () => {
     expect(lines[1]).toContain("0.5.0");
     expect(lines[1]).toContain("0.4.0");
     const summary = (lines.at(-1) ?? "").trim().split("\n");
-    expect(summary.slice(0, 2)).toEqual(["---", ""]);
-    expect(summary[2]).toBe(lines[1]);
-    expect(summary[3]).toContain(`ticket-runner ${VERSION} run run-1`);
+    expect(summary[0]).toBe("---");
+    expect(summary[1]).toBe(lines[1]);
+    expect(summary[2]).toContain(`ticket-runner ${VERSION} run run-1`);
   });
 
   it("says it once to a narrowed Run as well", async () => {
@@ -1638,11 +1639,25 @@ describe("what a Run says about the Target's conventions document", () => {
  * same Run: the live status asks nothing of anything and writes no file.
  */
 describe("the live status", () => {
-  /** A terminal that keeps every write, as wide as a terminal is. */
+  /** The rule across the terminal {@link screen} gives. */
+  const RULE = "─".repeat(120);
+
+  /**
+   * A terminal that keeps every write, as wide as a terminal is, and counts
+   * who listens for it to resize.
+   */
   function screen() {
     const writes: string[] = [];
-    const drawn: Screen = { write: (text) => writes.push(text), columns: () => 120 };
-    return { writes, drawn };
+    const listening = new Set<() => void>();
+    const drawn: Screen = {
+      write: (text) => writes.push(text),
+      columns: () => 120,
+      onResize: (resized) => {
+        listening.add(resized);
+        return () => listening.delete(resized);
+      },
+    };
+    return { writes, drawn, listening };
   }
 
   /** Redraws the test fires itself, and whether the Run stopped them. */
@@ -1671,10 +1686,10 @@ describe("the live status", () => {
     return lines.join("\n");
   }
 
-  /** The status drawn last: the lines from the last `---` down. */
+  /** The status drawn last: the lines from the last rule down. */
   function lastStatus(writes: string[]): string[] {
     const shown = onScreen(writes).split("\n");
-    return shown.slice(shown.lastIndexOf("---") - 1);
+    return shown.slice(shown.lastIndexOf(RULE) - 1);
   }
 
   /**
@@ -1761,12 +1776,12 @@ describe("the live status", () => {
     expect(inTerminal?.files).toEqual(elsewhere?.files);
   });
 
-  it("prints every line above it in the same words, and the summary in its place", async () => {
+  it("prints every line above it in the same words, and the summary in its place, its rule across the terminal", async () => {
     threeTickets();
     const { out: plain } = await start({ command: "run" }, undefined, undefined, { NO_COLOR: "1" });
     setUpTarget();
     threeTickets();
-    const { writes, drawn } = screen();
+    const { writes, drawn, listening } = screen();
     const { state, repeat } = redraws();
 
     const { code, lines } = await start(
@@ -1782,9 +1797,17 @@ describe("the live status", () => {
     // Nothing went to the log: a terminal is written as a screen.
     expect(lines).toEqual([]);
     expect(writes.length).toBeGreaterThan(5);
-    expect(writes.join("")).toContain("\n---\n\nRunning · ");
-    expect(onScreen(writes)).toBe(plain);
+    expect(writes.join("")).toContain(`\n${RULE}\nRunning · `);
+    // The log's `---` is the one line the terminal draws otherwise.
+    expect(plain.split("\n").filter((line) => line === "---")).toHaveLength(1);
+    expect(onScreen(writes)).toBe(
+      plain
+        .split("\n")
+        .map((line) => (line === "---" ? RULE : line))
+        .join("\n"),
+    );
     expect(state.stopped).toBe(true);
+    expect(listening.size).toBe(0);
   });
 
   it("draws each Lane's point, Ticket, time and the Stage's last call while the Run works", async () => {
@@ -1803,16 +1826,53 @@ describe("the live status", () => {
 
     expect(lastStatus(writes)).toEqual([
       "",
-      "---",
-      "",
+      RULE,
       "Running · 2/2 lanes · 0m",
-      "",
       "  implement  #4       0s · Bash(npm test)",
       "  implement  #5       0s · Bash(npm test)",
     ]);
 
     implementing.release();
     await run;
+  });
+
+  it.each([
+    ["counts the rows its lines fold into in a terminal the environment says folds", { TMUX: "/tmp/tmux-1000/default,1,0" }, 1 + 3 + 1 + 2 + 2],
+    ["moves up one row per line in a terminal the environment does not say folds", {}, 5],
+  ])("%s, when the terminal narrows", async (_, env, rows) => {
+    threeTickets();
+    const implementing = runner.holds("implement");
+    let width = 120;
+    const writes: string[] = [];
+    const listening = new Set<() => void>();
+    const drawn: Screen = {
+      write: (text) => writes.push(text),
+      columns: () => width,
+      onResize: (resized) => {
+        listening.add(resized);
+        return () => listening.delete(resized);
+      },
+    };
+
+    const { state, repeat } = redraws();
+
+    const run = start({ command: "run" }, undefined, undefined, { NO_COLOR: "1", ...env }, true, {
+      screen: drawn,
+      repeat,
+    });
+    await implementing.started();
+    await settle();
+    state.tick();
+    // The status now: a blank line, the 120-column rule, the header and two
+    // rows of 41 columns, `  implement  #4       0s · Bash(npm test)`.
+    width = 40;
+    for (const resized of listening) resized();
+
+    expect(writes.at(-1)?.startsWith(`\r\x1b[${rows}A\x1b[J`)).toBe(true);
+
+    implementing.release();
+    await run;
+    expect(listening.size).toBe(0);
   });
 
   it("names the Ticket in the Landing for a Lane that waits behind it", async () => {
@@ -1831,7 +1891,7 @@ describe("the live status", () => {
     await settle();
     state.tick();
 
-    expect(lastStatus(writes).slice(5)).toEqual([
+    expect(lastStatus(writes).slice(3)).toEqual([
       "  ci         #4       0s",
       "  waiting    #6       0s · for #4 to land",
     ]);
@@ -1851,7 +1911,7 @@ describe("the live status", () => {
       if (listings > 1) throw new Error("gh: HTTP 502");
       return listCandidates(label);
     };
-    const { writes, drawn } = screen();
+    const { writes, drawn, listening } = screen();
     const { state, repeat } = redraws();
 
     const started = start({ command: "run" }, undefined, undefined, { NO_COLOR: "1" }, true, {
@@ -1863,8 +1923,9 @@ describe("the live status", () => {
     expect(state.stopped).toBe(true);
     // The last write drew the status, and nothing erased it: it shows where
     // #4 was when it was last drawn, and the cursor is below it.
-    expect(writes.at(-1)).toMatch(/\n---\n\nRunning · [^\n]*\n\n {2}merge {6}#4 {7}0s\n$/);
-    expect(lastStatus(writes)[3]).toMatch(/^Running · 1\/2 lanes · 0m/);
+    expect(writes.at(-1)).toMatch(new RegExp(`\n${RULE}\nRunning · [^\n]*\n {2}merge {6}#4 {7}0s\n$`));
+    expect(lastStatus(writes)[2]).toMatch(/^Running · 1\/2 lanes · 0m/);
+    expect(listening.size).toBe(0);
     expect(writes.join("")).not.toContain("Frontier");
   });
 });

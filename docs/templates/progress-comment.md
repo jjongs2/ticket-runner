@@ -70,9 +70,13 @@ was, above the new Run's.
 `–` is what a cell has no answer for: a row no session reported has no
 context — `setup`, `rebase`, `ci` and `merge`, a `pr` row for publishing
 (`⏸ GitHub failure`, `⏸ remote unreachable`), and a `conflict` row whose Stage
-result was lost (`❌ unknown`) — and the merge takes no measurable time of its
-own. A Stage whose session printed no request of its own with any usage on it
-has `–` too.
+result was lost (`❌ unknown`) — and two rows have no duration: the merge,
+which takes no measurable time of its own, and a `ci` row reading `⚠️ no
+workflow runs`, whose time is only how long the Run took to find that no
+workflow can run, not a CI run, and would read as one beside `✅ passed · 2m
+10s` rows. Every other row has its duration, `⚠️ no checks` included, which is
+the grace it waited. A Stage whose session printed no request of its own with
+any usage on it has `–` for its context too.
 
 `<context>` is the main session's context when the Stage ended: the
 `input_tokens`, `cache_creation_input_tokens` and `cache_read_input_tokens` of
@@ -153,7 +157,7 @@ no criterion has evidence to merge on.
 wait's first reading when none of the workflow files on its branch can run on
 it, as the files and GitHub's report of disabled workflows and of Actions say
 (the "From Ticket to merge" guide's section on the CI wait), so the wait gave
-it no grace. It merges too, on the same terms.
+it no grace, and its duration is `–`. It merges too, on the same terms.
 
 `❌ conflicting` is the `ci` row for a pull request GitHub reports as
 conflicting with the base branch, which has moved since the rebase — a human
