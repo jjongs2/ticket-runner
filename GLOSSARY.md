@@ -53,8 +53,12 @@ One Claude Code session inside a Run with a single purpose: implement, verify, f
 _Avoid_: step, phase, task
 
 **Check**:
-A deterministic command the Target names, such as its tests or typecheck. Never an agent's opinion, never run by the pipeline on a Ticket's branch, and never the CI on a pull request, which the Target sets up and which gates the merge.
+A deterministic command the Target names, such as its tests or typecheck. Never an agent's opinion, never started by the pipeline on a Ticket's branch, where a code Stage runs it through the pipeline's recorder, and never the CI on a pull request, which the Target sets up and which gates the merge.
 _Avoid_: validation, test run
+
+**Check record**:
+The exit codes of the Checks a code Stage ran through the pipeline's recorder, with the tree they ran on and whether the worktree was clean. Evidence verify may grade a criterion on when no workflow can run on the pull request.
+_Avoid_: receipt, check log
 
 **Landing**:
 The stretch of a Ticket's way from bringing the base branch up to date and rebasing onto it to pulling the base branch after its merge, which only one Lane is in at a time.

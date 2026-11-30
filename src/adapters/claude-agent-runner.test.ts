@@ -1336,3 +1336,147 @@ describe("the main session's context", () => {
     expect(result.context).toEqual({ tokens: 107_600 });
   });
 });
+
+describe("the Bash cap", () => {
+  const CAP = 1_860_000;
+  let target: string;
+
+  beforeEach(() => {
+    target = mkdtempSync(join(tmpdir(), "ticket-runner-target-"));
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(target, { recursive: true, force: true });
+  });
+
+  /** The cap the session ran with, in its environment and in the settings that outrank the Target's. */
+  async function capOf(overrides: Partial<StageRequest> = {}) {
+    calls = [];
+    await runner(execution({ stdout: SUCCESS })).run(request({ cwd: target, ...overrides }));
+    const args = calls[0]?.args ?? [];
+    const settings = JSON.parse(args[args.indexOf("--settings") + 1] ?? "{}") as {
+      env?: Record<string, string>;
+    };
+    return { env: calls[0]?.options.extraEnv?.BASH_MAX_TIMEOUT_MS, settings: settings.env?.BASH_MAX_TIMEOUT_MS };
+  }
+
+  function targetSettings(file: string, env: Record<string, unknown>): void {
+    mkdirSync(join(target, ".claude"), { recursive: true });
+    writeFileSync(join(target, ".claude", file), JSON.stringify({ env }));
+  }
+
+  it("is the one the Stage asks for, set where the Target's settings cannot set a smaller one over it", async () => {
+    targetSettings("settings.json", { BASH_MAX_TIMEOUT_MS: "120000" });
+
+    expect(await capOf({ bashTimeoutMs: CAP })).toEqual({ env: String(CAP), settings: String(CAP) });
+  });
+
+  it("leaves the CLI's default Bash timeout as it is", async () => {
+    await capOf({ bashTimeoutMs: CAP });
+
+    expect(calls[0]?.options.extraEnv).not.toHaveProperty("BASH_DEFAULT_TIMEOUT_MS");
+    expect(calls[0]?.args.join(" ")).not.toContain("BASH_DEFAULT_TIMEOUT_MS");
+  });
+
+  it("is the Host's where its environment already sets a larger one", async () => {
+    vi.stubEnv("BASH_MAX_TIMEOUT_MS", "7200000");
+
+    expect(await capOf({ bashTimeoutMs: CAP })).toEqual({ env: "7200000", settings: "7200000" });
+  });
+
+  it.each(["settings.json", "settings.local.json"])("is the Target's where its %s already sets a larger one", async (file) => {
+    targetSettings(file, { BASH_MAX_TIMEOUT_MS: 3_600_000 });
+
+    expect(await capOf({ bashTimeoutMs: CAP })).toEqual({ env: "3600000", settings: "3600000" });
+  });
+
+  it("ignores a cap that is not a positive whole number of milliseconds", async () => {
+    vi.stubEnv("BASH_MAX_TIMEOUT_MS", "a lot");
+    targetSettings("settings.json", { BASH_MAX_TIMEOUT_MS: -1 });
+
+    expect(await capOf({ bashTimeoutMs: CAP })).toEqual({ env: String(CAP), settings: String(CAP) });
+  });
+
+  it("is not set where the Stage asks for none", async () => {
+    vi.stubEnv("BASH_MAX_TIMEOUT_MS", "7200000");
+
+    expect(await capOf()).toEqual({ env: undefined, settings: undefined });
+  });
+});
+
+describe("the Check recorder", () => {
+  const RECORDER = { commands: ["echo one && echo two", "exit 4"], checkTimeoutMs: 60_000 };
+  let target: string;
+
+  beforeEach(() => {
+    target = mkdtempSync(join(tmpdir(), "ticket-runner-target-"));
+    const git = (...args: string[]) => spawnSync("git", args, { cwd: target, encoding: "utf8" });
+    git("init", "--initial-branch=main", ".");
+    writeFileSync(join(target, "a.txt"), "a\n");
+    git("add", "-A");
+    git("-c", "user.email=a@b", "-c", "user.name=a", "commit", "-qm", "first");
+  });
+
+  afterEach(() => {
+    rmSync(target, { recursive: true, force: true });
+  });
+
+  /** A session that runs `command` in its worktree, in a shell, as its Bash tool would. */
+  function session(command: (recorder: string) => string) {
+    return runner(() => {
+      const ran = spawnSync("/bin/sh", ["-c", command(join(logDir, "implement.record-checks"))], {
+        cwd: target,
+        encoding: "utf8",
+      });
+      if (ran.status !== 0 && ran.status !== 1) throw new Error(`the recorder failed: ${ran.stderr}`);
+      return execution({ stdout: SUCCESS });
+    });
+  }
+
+  it.each([
+    ["as it is", (recorder: string) => recorder],
+    ["piped through tail", (recorder: string) => `${recorder} 2>&1 | tail -1`],
+    ["piped into a reader that stops at once", (recorder: string) => `${recorder} 2>&1 | head -c 1`],
+  ])("leaves a code Stage the record its run made %s", async (_, command) => {
+    const tree = spawnSync("git", ["rev-parse", "HEAD^{tree}"], { cwd: target, encoding: "utf8" }).stdout.trim();
+
+    const result = await session(command).run(request({ cwd: target, recorder: RECORDER }));
+
+    expect(result.checkRecord).toEqual({
+      before: { tree, clean: true },
+      checks: [
+        { command: "echo one && echo two", exitCode: 0, timedOut: false },
+        { command: "exit 4", exitCode: 4, timedOut: false },
+      ],
+      after: { tree, clean: true },
+    });
+  }, 30_000);
+
+  it("writes the recorder as a script that runs from any directory, with nothing to pass it", async () => {
+    await runner(execution({ stdout: SUCCESS })).run(request({ cwd: target, recorder: RECORDER }));
+
+    const script = readFileSync(join(logDir, "implement.record-checks"), "utf8");
+    expect(script).toMatch(/^#!\/bin\/sh\n/);
+    expect(script).toContain(process.execPath);
+    expect(script).toContain("bin/record-checks.js");
+    expect(spawnSync("test", ["-x", join(logDir, "implement.record-checks")]).status).toBe(0);
+  });
+
+  it("leaves no record a session did not write, clearing one an earlier Stage of the name left", async () => {
+    writeFileSync(join(logDir, "implement.check-record.json"), JSON.stringify({ stale: true }));
+
+    const result = await runner(execution({ stdout: SUCCESS })).run(request({ cwd: target, recorder: RECORDER }));
+
+    expect(result).not.toHaveProperty("checkRecord");
+  });
+
+  it("gives no recorder to a Stage that asks for none, or that writes no code", async () => {
+    await runner(execution({ stdout: SUCCESS })).run(request({ cwd: target }));
+    await runner(execution({ stdout: SUCCESS })).run(
+      request({ cwd: target, stage: "verify", recorder: RECORDER }),
+    );
+
+    expect(readdirSync(logDir).filter((file) => file.includes("record"))).toEqual([]);
+  });
+});

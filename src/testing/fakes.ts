@@ -874,6 +874,17 @@ export class FakeWorkspace implements Workspace {
     return { ok: true, output: "" };
   }
 
+  /**
+   * The tree a worktree's checked-out commit has, where a test says; one
+   * name per length of {@link commits} otherwise, so a commit moves it on.
+   */
+  tree: string | undefined;
+
+  /** Not in `calls`: a read, asked before a verify no workflow can run behind. */
+  async headTree(_cwd: string): Promise<string> {
+    return this.tree ?? `tree-${this.commits.length}`;
+  }
+
   async uncommittedPaths(cwd: string): Promise<string[]> {
     this.calls.push(`uncommittedPaths:${cwd}`);
     return [...this.uncommitted];

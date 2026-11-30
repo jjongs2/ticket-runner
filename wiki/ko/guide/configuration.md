@@ -14,7 +14,7 @@ Target은 설정 없이도 돌아가야 하므로 모든 필드는 선택이고,
 | [`baseBranch`](#basebranch) | GitHub의 기본 branch | Ticket을 따 오고, rebase하고, merge하는 branch |
 | [`lanes`](#lanes) | `1` | Run이 동시에 맡는 Ticket 수 |
 | [`checks`](#checks) | `package.json`에서 추론 | Stage 프롬프트에 이름이 오르고, CI가 실패했을 때 merge-base에서 판정에 쓰는 명령 |
-| [`checkTimeoutMinutes`](#checks) | `15` | merge-base에서 돌리는 Check 명령 하나당 wall-clock 한도 |
+| [`checkTimeoutMinutes`](#checks) | `15` | merge-base에서, 또는 recorder가 돌리는 Check 명령 하나당 wall-clock 한도 |
 | [`merge`](#merge) | `true` | CI가 초록인 Ticket을 Run이 merge할지, merge를 사람에게 맡길지 |
 | [`stages`](#stages) | 아래 참고 | Stage별 모델, effort, 한도, 추가 지시 |
 | [`permissionMode`](#permissionmode) | `"auto"` | 모든 Stage 세션이 묻지 않고 할 수 있는 일 |
@@ -67,7 +67,7 @@ Run이 동시에 맡는 Ticket 수입니다. [Lane](https://github.com/jjongs2/t
 - `checks`: 문자열 배열
 - `checkTimeoutMinutes`: 0보다 큰 수
 
-[Check](https://github.com/jjongs2/ticket-runner/blob/main/GLOSSARY.md)는 Target이 이름 댄 명령이고, 파이프라인은 Ticket의 branch에서 이 명령을 돌리지 않습니다. 이 명령은 두 가지에 쓰입니다. 하나는 Stage 프롬프트가 이름을 대는 것입니다. implement와 fix Stage는 작업하는 동안에는 바꾼 부분에 닿는 테스트만, commit한 뒤에는 전체 Check를 한 번 돌리라는 지시를 받고, conflict Stage는 type checker와 해결한 파일에 닿는 테스트를 돌리라는 지시를 받습니다. 다른 하나는 pull request의 CI가 실패했을 때, 파이프라인이 branch와 base branch의 merge-base에서 이 명령을 직접 돌려 branch가 물려받은 실패인지 들여온 실패인지 가리는 것입니다([base branch도 함께 실패할 때](./ticket-to-merge.md#a-failure-the-base-branch-shares)). 그러니 CI가 돌리는 명령과 같은 것을 적어 두세요. merge를 막는 것은 Target이 설정해 둔 pull request의 [CI](#ci)입니다.
+[Check](https://github.com/jjongs2/ticket-runner/blob/main/GLOSSARY.md)는 Target이 이름 댄 명령이고, 파이프라인은 Ticket의 branch에서 이 명령을 돌리지 않습니다. 이 명령은 두 가지에 쓰입니다. 하나는 Stage 프롬프트가 이름을 대는 것입니다. implement와 fix Stage는 작업하는 동안에는 바꾼 부분에 닿는 테스트만, commit한 뒤에는 전체 Check를 파이프라인의 recorder를 거쳐 한 번 돌리라는 지시를 받습니다. recorder는 각 Check의 종료 코드를 담은 [Check record](https://github.com/jjongs2/ticket-runner/blob/main/GLOSSARY.md)를 남기고, pull request에서 돌 수 있는 workflow가 없으면 verify가 그것으로 판정합니다([코드 Stage가 Check를 돌린다](./ticket-to-merge.md#the-code-stages-run-the-checks)). 그리고 conflict Stage는 type checker와 해결한 파일에 닿는 테스트를 돌리라는 지시를 받습니다. 다른 하나는 pull request의 CI가 실패했을 때, 파이프라인이 branch와 base branch의 merge-base에서 이 명령을 직접 돌려 branch가 물려받은 실패인지 들여온 실패인지 가리는 것입니다([base branch도 함께 실패할 때](./ticket-to-merge.md#a-failure-the-base-branch-shares)). 그러니 CI가 돌리는 명령과 같은 것을 적어 두세요. merge를 막는 것은 Target이 설정해 둔 pull request의 [CI](#ci)입니다.
 
 이 필드가 없으면 `package.json`에 `test`, `typecheck` 스크립트 중 정의된 것을 보고 `npm test`와 `npm run typecheck`를 추론합니다. 둘 다 없으면 Run은 이렇게 시작을 거절합니다.
 
@@ -75,9 +75,9 @@ Run이 동시에 맡는 Ticket 수입니다. [Lane](https://github.com/jjongs2/t
 No Check commands are configured and none could be inferred from package.json. The Stage prompts name them, and a red CI is graded with them at the branch's merge-base with the base branch. Add them to `checks` in ticket-runner.json, add `test` and `typecheck` scripts to package.json, or write `"checks": []` in ticket-runner.json to run with no Check command.
 ```
 
-Check 명령이 없는 Target은 `"checks": []`를 적습니다. 그러면 Run은 경고와 함께 시작하고, Stage 프롬프트는 아무 명령도 이름 대지 않으며, CI가 실패하면 merge-base에서 아무것도 돌리지 않고 branch에 물립니다.
+Check 명령이 없는 Target은 `"checks": []`를 적습니다. 그러면 Run은 경고와 함께 시작하고, Stage 프롬프트는 아무 명령도 이름 대지 않고, 어느 Stage도 recorder를 받지 않으며, CI가 실패하면 merge-base에서 아무것도 돌리지 않고 branch에 물립니다.
 
-`checkTimeoutMinutes`는 merge-base에서 돌리는 모든 명령에 하나로 적용되는 한도이고, 명령마다 이 시간을 통째로 받습니다. 한도에서 kill된 명령은 base branch가 실패한 명령으로 칩니다.
+`checkTimeoutMinutes`는 merge-base에서 돌리는 모든 명령과 recorder가 돌리는 각 Check에 하나로 적용되는 한도이고, 명령마다 이 시간을 통째로 받습니다. 한도에서 kill된 명령은 base branch가 실패한 명령으로 치고, recorder가 한도에서 죽인 Check는 실패로 기록됩니다. 모든 Stage는 Check 명령 수에 이 한도를 곱한 것보다 큰 Bash 상한으로 돌아, Bash 호출 한 번으로 recorder를 거쳐 모든 Check를 돌릴 수 있습니다. Host의 환경 변수나 Target의 설정이 이미 더 큰 상한을 정했으면 그 값을 씁니다.
 
 ## `merge` {#merge}
 
@@ -186,5 +186,5 @@ Target이 이미 다른 라벨 이름을 쓰고 있다면 triage 어휘의 이�
 ## 참고 자료 {#references}
 
 - [`src/config.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/config.ts), [`src/transcript-home.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/transcript-home.ts), [`src/ports/agent-runner.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/ports/agent-runner.ts), [`src/startup.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/startup.ts), [`src/base-branch.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/base-branch.ts)
-- [`src/orchestrator.ts` · `requireGreenCi`, `handOff`](https://github.com/jjongs2/ticket-runner/blob/main/src/orchestrator.ts), [`src/failing-base.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/failing-base.ts), [`src/prompts.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/prompts.ts), [`src/adapters/claude-agent-runner.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/claude-agent-runner.ts), [`src/adapters/gh-tracker.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/gh-tracker.ts), [`src/adapters/git-workspace.ts` · `runCheck`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/git-workspace.ts)
+- [`src/orchestrator.ts` · `requireGreenCi`, `handOff`](https://github.com/jjongs2/ticket-runner/blob/main/src/orchestrator.ts), [`src/failing-base.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/failing-base.ts), [`src/check-record.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/check-record.ts), [`src/adapters/check-recorder.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/check-recorder.ts), [`src/prompts.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/prompts.ts), [`src/adapters/claude-agent-runner.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/claude-agent-runner.ts), [`src/adapters/gh-tracker.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/gh-tracker.ts), [`src/adapters/git-workspace.ts` · `runCheck`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/git-workspace.ts)
 - [ADR-0002](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0002-claude-p-child-process-per-stage.md), [ADR-0004](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0004-resume-state-lives-on-the-targets-remote.md), [ADR-0005](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0005-landing-is-a-serialized-section.md), [ADR-0007](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0007-a-version-is-cut-by-a-human-and-installs-follow-tags.md), [ADR-0008](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0008-a-cloud-host-is-a-claude-code-cloud-session.md)

@@ -790,6 +790,95 @@ describe("the Checks, which the pipeline runs on no branch", () => {
   });
 });
 
+describe("the Check recorder and the Check record", () => {
+  const RECORDER = {
+    path: "/home/me/acme/.ticket-runner/runs/run-1/2/implement.record-checks",
+    bashTimeoutMs: 1_860_000,
+    checkTimeoutMinutes: 15,
+  };
+  const RECORD = {
+    stage: "implement" as const,
+    tree: "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+    checks: [
+      { command: "npm test", exitCode: 0, timedOut: false },
+      { command: "npm run typecheck", exitCode: 0, timedOut: false },
+    ],
+  };
+  const codePrompts = (recorder?: typeof RECORDER) => [
+    implementPrompt(url, BASE, "", OTHER_TARGET, CHECKS, undefined, recorder),
+    fixPrompt(url, FAILED_CI, BASE, "", OTHER_TARGET, CHECKS, undefined, {}, undefined, recorder),
+  ];
+
+  it("is named to both code Stages by its absolute path, with the timeout to pass it", () => {
+    for (const prompt of codePrompts(RECORDER)) {
+      expect(prompt).toMatch(/run the full Checks once, in the foreground through the pipeline's recorder/i);
+      expect(prompt).toContain(`The recorder is \`${RECORDER.path}\`.`);
+      expect(prompt).toContain("pass the Bash tool a `timeout` of 1860000");
+      expect(prompt).toContain("kills one still running after 15 minutes");
+      expect(prompt).toMatch(/Piping its output, through `tail` or anything else, does not change what it records/);
+    }
+  });
+
+  it("is named to no Stage given none", () => {
+    for (const prompt of codePrompts()) expect(prompt).not.toContain("recorder");
+    expect(implementPrompt(url, BASE, "", OTHER_TARGET, NO_CHECKS, undefined, RECORDER)).not.toContain("recorder");
+  });
+
+  it("leaves verify's prompt as it is where a workflow can run", () => {
+    expect(verifyPrompt(url, "", OTHER_TARGET, CHECKS, undefined, undefined, { ci: { workflowsCanRun: true } })).toBe(
+      verifyPrompt(url, "", OTHER_TARGET, CHECKS),
+    );
+  });
+
+  it("tells verify where no workflow can run, offering it no `ci` status", () => {
+    const prompt = verifyPrompt(url, "", OTHER_TARGET, CHECKS, undefined, undefined, {
+      ci: { workflowsCanRun: false },
+    });
+
+    expect(prompt).toContain("No workflow can run on this pull request");
+    expect(prompt).toContain("your verdict has no `ci` status");
+    expect(prompt).not.toContain("answer `ci`");
+    expect(prompt).toContain(
+      'A criterion that names no command, such as "The existing tests pass." or "CI passes.", asks for the configured Checks you judge it to mean, and for every configured Check when in doubt.',
+    );
+    expect(prompt).toContain("Do not run them to grade the branch, beyond what a criterion that asks for nothing but some commands to pass needs");
+  });
+
+  it("gives verify the valid record's commands, exit codes and tree, to grade such a criterion `met` on", () => {
+    const prompt = verifyPrompt(url, "", OTHER_TARGET, CHECKS, undefined, undefined, {
+      ci: { workflowsCanRun: false, record: RECORD },
+    });
+
+    expect(prompt).toContain(
+      `## The Check record\n\nThe pipeline's recorder ran these Checks for the implement Stage on tree \`${RECORD.tree}\`, the tree of the branch tip you are grading, with the worktree clean before the first Check and after the last.\n\n- \`npm test\`: exit 0\n- \`npm run typecheck\`: exit 0`,
+    );
+    expect(prompt).toContain("Answer such a criterion `met` on that record when every Check it asks for passed there");
+    expect(prompt).toContain("Run yourself any command such a criterion names that the record does not hold.");
+    expect(prompt).not.toContain("No valid Check record");
+  });
+
+  it("tells verify without a valid record to run the commands such a criterion names", () => {
+    const prompt = verifyPrompt(url, "", OTHER_TARGET, CHECKS, undefined, undefined, {
+      ci: { workflowsCanRun: false },
+    });
+
+    expect(prompt).not.toContain("## The Check record");
+    expect(prompt).toContain(
+      "No valid Check record covers the tree you are grading, so run yourself the commands such a criterion names, or the configured Checks it asks for.",
+    );
+  });
+
+  it("tells verify on a Target with no Check to run the commands such a criterion names", () => {
+    const prompt = verifyPrompt(url, "", OTHER_TARGET, NO_CHECKS, undefined, undefined, {
+      ci: { workflowsCanRun: false },
+    });
+
+    expect(prompt).toContain("No workflow can run on this pull request");
+    expect(prompt).toContain("to pass yourself, running the commands it names.");
+    expect(prompt).not.toMatch(/Check record|configured Check/);
+  });
+});
+
 describe("a defect the branch introduced", () => {
   it("is the code Stages' to fix, never a Note", () => {
     for (const prompt of [

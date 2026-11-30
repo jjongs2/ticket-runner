@@ -421,6 +421,11 @@ export interface Workspace {
    * code the pull request never carries.
    */
   uncommittedPaths(cwd: string): Promise<string[]>;
+  /**
+   * The tree of the commit checked out at `cwd`: what a Check record's
+   * readings are held to before verify is given the record.
+   */
+  headTree(cwd: string): Promise<string>;
   /** Restore the worktree to its committed state, tracked and untracked. */
   discardChanges(cwd: string): Promise<void>;
   /**

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { listCriteria } from "./acceptance-criteria.js";
 import {
+  NO_CI_VERDICT_JSON_SCHEMA,
   VERDICT_JSON_SCHEMA,
+  verdictJsonSchema,
   type Verdict,
   countStatuses,
   gradeVerdict,
@@ -228,6 +230,26 @@ describe("verifiedSummary", () => {
 describe("unmetCriteria", () => {
   it("returns only the criteria a fix Stage would have to address", () => {
     expect(unmetCriteria(graded(["met", "unmet"])).map((c) => c.text)).toEqual(["broken"]);
+  });
+});
+
+describe("verdictJsonSchema", () => {
+  it("offers the `ci` status where a workflow can run, and only there", () => {
+    const status = (workflowsCanRun: boolean) =>
+      verdictJsonSchema(workflowsCanRun).properties.criteria.items.properties.status;
+
+    expect(verdictJsonSchema(true)).toBe(VERDICT_JSON_SCHEMA);
+    expect(status(false).enum).toEqual(["met", "unmet", "unverifiable"]);
+    expect(JSON.stringify(verdictJsonSchema(false))).not.toMatch(/\bci\b|`ci`/);
+  });
+
+  it("is otherwise the verdict's schema", () => {
+    const { criteria, ...rest } = NO_CI_VERDICT_JSON_SCHEMA.properties;
+    const { criteria: withCi, ...same } = VERDICT_JSON_SCHEMA.properties;
+
+    expect(rest).toEqual(same);
+    expect(NO_CI_VERDICT_JSON_SCHEMA.required).toEqual(VERDICT_JSON_SCHEMA.required);
+    expect(criteria.items.properties.evidence).toEqual(withCi.items.properties.evidence);
   });
 });
 

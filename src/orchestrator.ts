@@ -1,6 +1,14 @@
-import { relative } from "node:path";
+import { relative, resolve } from "node:path";
 import { type ListedCriterion, listCriteria } from "./acceptance-criteria.js";
 import { claimBranch, namedBranch, parseBranchSlug, worktreePath } from "./branch.js";
+import {
+  type CodeStage,
+  type GivenCheckRecord,
+  bashCapMs,
+  isCodeStage,
+  recorderPath,
+  validCheckRecord,
+} from "./check-record.js";
 import type { Config } from "./config.js";
 import {
   type Billing,
@@ -26,6 +34,7 @@ import {
 } from "./notes.js";
 import type {
   AgentRunner,
+  RecorderRequest,
   StageFailure,
   StageName,
   StageResult,
@@ -40,6 +49,8 @@ import type {
 } from "./ports/workspace.js";
 import { Progress, type ProgressPoint, type ProgressRow } from "./progress.js";
 import {
+  type CheckRecorder,
+  type CiJudgement,
   type FixAllowance,
   type FixFailure,
   conflictPrompt,
@@ -87,7 +98,7 @@ import {
   type GradedCriterion,
   type Misnumbered,
   type Verdict,
-  VERDICT_JSON_SCHEMA,
+  verdictJsonSchema,
   countStatuses,
   gradeVerdict,
   isMisnumbered,
@@ -545,6 +556,10 @@ async function takeTicket(
   // The Notes this Ticket's code Stages write in this Run, which every verify
   // behind them grades for a defect of the branch.
   const written: WrittenNote[] = [];
+  // The Check record the Ticket's last code Stage in this Run left, which a
+  // verify no workflow can run behind may be given. A resumed Ticket has none
+  // until a code Stage of this Run runs.
+  let checkRecord: LeftRecord | undefined;
   // The criteria verify grades, numbered once from the Ticket as it was
   // claimed, so a verify behind a fix answers the same numbers as the first.
   const criteria = listCriteria([issue.body, ...issue.comments.map((comment) => comment.body)]);
@@ -626,6 +641,7 @@ async function takeTicket(
       );
       branch = implemented.branch;
       owed = implemented.uncommitted;
+      checkRecord = implemented.checkRecord;
       // The branch now carries work no later Run should pay for again.
       await record.advance({ state: "implemented" });
     } else {
@@ -665,6 +681,7 @@ async function takeTicket(
           criteria,
           written,
           unmetBefore,
+          ci: await judgeCi(pipeline, issue.number, worktree, branch, checkRecord),
         });
         // Once verify has passed, so the verdict its Evidence reads is one the
         // branch earned, and before the Landing, which no other Lane should
@@ -775,7 +792,10 @@ async function takeTicket(
               ? "added-criteria"
               : "hand-off",
         };
-        owed = await fix(
+        // No record of an earlier code Stage counts once a fix Stage runs,
+        // whatever becomes of it.
+        checkRecord = undefined;
+        const fixed = await fix(
           pipeline,
           issue,
           worktree,
@@ -787,6 +807,8 @@ async function takeTicket(
           { notes, written },
           record,
         );
+        owed = fixed.uncommitted;
+        checkRecord = fixed.checkRecord;
         // Recorded once the Stage has come back, not when the budget was
         // committed: a fix Stage the rate limit or an API failure stopped
         // before it ran spends nothing, and the release below says so.
@@ -1346,6 +1368,13 @@ async function runStage(
   },
 ): Promise<StageResult> {
   const limits = pipeline.config.stages[stage];
+  const { checks, checkTimeoutMinutes } = pipeline.config;
+  const cap = bashCapMs(checks, checkTimeoutMinutes);
+  // Every code Stage is given the recorder where the config names any Check.
+  const recorder: RecorderRequest | undefined =
+    cap === undefined || !isCodeStage(stage)
+      ? undefined
+      : { commands: checks, checkTimeoutMs: checkTimeoutMinutes * 60_000 };
   const result = await pipeline.runner.run({
     stage,
     prompt: request.prompt,
@@ -1357,6 +1386,8 @@ async function runStage(
     model: limits.model,
     effort: limits.effort,
     maxMinutes: limits.maxMinutes,
+    ...(cap === undefined ? {} : { bashTimeoutMs: cap }),
+    ...(recorder === undefined ? {} : { recorder }),
     ...(request.jsonSchema === undefined ? {} : { jsonSchema: request.jsonSchema }),
     ...(request.resultRequired === undefined
       ? {}
@@ -1364,6 +1395,34 @@ async function runStage(
   });
   noteBilling(pipeline, request.ticket, stage, result);
   return result;
+}
+
+/**
+ * The recorder a code Stage's prompt names, by its absolute path, with the
+ * Bash timeout to run it under; nothing where the config names no Check, and
+ * so where {@link runStage} gives the Stage no recorder.
+ */
+function recorderFor(pipeline: Pipeline, logDir: string, stage: CodeStage): CheckRecorder | undefined {
+  const { checks, checkTimeoutMinutes } = pipeline.config;
+  const cap = bashCapMs(checks, checkTimeoutMinutes);
+  if (cap === undefined) return undefined;
+  return { path: resolve(recorderPath(logDir, stage)), bashTimeoutMs: cap, checkTimeoutMinutes };
+}
+
+/**
+ * The Check record a code Stage left, as it was read, and which Stage left
+ * it. Kept for the Ticket's last code Stage in this Run only: each code Stage
+ * replaces the one before it, with nothing where it left none, and a Run that
+ * resumes a Ticket starts with none.
+ */
+interface LeftRecord {
+  stage: CodeStage;
+  raw: unknown;
+}
+
+/** What a code Stage left of a Check record, where it left one. */
+function leftRecord(stage: CodeStage, result: StageResult): LeftRecord | undefined {
+  return result.checkRecord === undefined ? undefined : { stage, raw: result.checkRecord };
 }
 
 /**
@@ -1599,6 +1658,8 @@ interface CodeStageNotes {
 interface Implemented {
   branch: string;
   uncommitted?: TicketFailure;
+  /** The Check record the Stage left, where it left one. */
+  checkRecord?: LeftRecord;
 }
 
 /** The implement Stage. */
@@ -1622,6 +1683,7 @@ async function implement(
       pipeline.selfHosted,
       pipeline.config.checks,
       await standingNotesNumber(pipeline),
+      recorderFor(pipeline, logDir, "implement"),
     ),
     cwd: worktree,
     logDir,
@@ -1663,7 +1725,12 @@ async function implement(
     stageRow("implement", result, uncommitted === undefined ? "✅ committed" : UNCOMMITTED_CELL),
   );
   pipeline.log?.(`#${issue.number} implemented · ${named}`);
-  return { branch: named, ...(uncommitted === undefined ? {} : { uncommitted }) };
+  const checkRecord = leftRecord("implement", result);
+  return {
+    branch: named,
+    ...(uncommitted === undefined ? {} : { uncommitted }),
+    ...(checkRecord === undefined ? {} : { checkRecord }),
+  };
 }
 
 /**
@@ -1880,6 +1947,7 @@ async function verify(
     criteria,
     written,
     unmetBefore,
+    ci,
   }: {
     /** The Ticket's criteria, numbered, which the verdict answers by number. */
     criteria: readonly ListedCriterion[];
@@ -1887,6 +1955,8 @@ async function verify(
     written: readonly WrittenNote[];
     /** The unmet criteria, defects and evidence of the verdict a fix Stage was sent in for. */
     unmetBefore: string | undefined;
+    /** Whether a workflow can run on the pull request, and the Check record where none can. */
+    ci: CiJudgement;
   },
 ): Promise<Verdict> {
   const stage = pipeline.config.stages.verify;
@@ -1899,11 +1969,11 @@ async function verify(
       pipeline.config.checks,
       await standingNotesNumber(pipeline),
       unmetBefore,
-      { criteria, written },
+      { criteria, written, ci },
     ),
     cwd: worktree,
     logDir,
-    jsonSchema: VERDICT_JSON_SCHEMA,
+    jsonSchema: verdictJsonSchema(ci.workflowsCanRun),
   });
 
   // Before anything else is done with the Stage at all, as the code Stages do
@@ -2034,7 +2104,7 @@ async function fix(
   progress: Progress,
   { notes, written }: CodeStageNotes,
   record: ResumeRecord,
-): Promise<TicketFailure | undefined> {
+): Promise<Fixed> {
   const stage = pipeline.config.stages.fix;
   pipeline.log?.(`#${issue.number} fixing · ${failure.summary}`);
 
@@ -2055,6 +2125,7 @@ async function fix(
       await standingNotesNumber(pipeline),
       record.answers,
       allowance,
+      recorderFor(pipeline, logDir, "fix"),
     ),
     cwd: worktree,
     logDir,
@@ -2099,7 +2170,16 @@ async function fix(
   await progress.record(
     stageRow("fix", result, uncommitted === undefined ? "✅ committed" : UNCOMMITTED_CELL),
   );
-  return uncommitted;
+  return { uncommitted, checkRecord: leftRecord("fix", result) };
+}
+
+/**
+ * What a fix Stage that committed left: the failure owed when it left work no
+ * commit carries, and the Check record it left, where it left one.
+ */
+interface Fixed {
+  uncommitted: TicketFailure | undefined;
+  checkRecord: LeftRecord | undefined;
 }
 
 /** What the pr Stage is given and works in. */
@@ -2455,6 +2535,60 @@ async function requireGreenCi(
       await record(workflowsCanRun ? "⚠️ no checks" : "⚠️ no workflow runs");
       return false;
   }
+}
+
+/**
+ * What verify is told of the pull request's CI, judged before it starts as the
+ * wait for CI judges it: whether a workflow can run on it, and where none can,
+ * the Check record the Ticket's last code Stage in this Run left, when it is
+ * valid for the branch tip verify grades. A workflow that can run leaves
+ * verify's brief as it always was, whatever record there is.
+ */
+async function judgeCi(
+  pipeline: Pipeline,
+  ticket: number,
+  worktree: string,
+  branch: string,
+  left: LeftRecord | undefined,
+): Promise<CiJudgement> {
+  if (await workflowsCanRunOn(pipeline, worktree, branch)) return { workflowsCanRun: true };
+  const record = await givenRecord(pipeline, worktree, left);
+  pipeline.log?.(
+    `#${ticket} no workflow can run on the pull request · ${
+      record === undefined
+        ? "verify is given no Check record"
+        : `verify is given the ${record.stage} Stage's Check record`
+    }`,
+  );
+  return record === undefined ? { workflowsCanRun: false } : { workflowsCanRun: false, record };
+}
+
+/**
+ * The Check record as verify is given it, where it holds an exit code of 0
+ * for every configured Check and both its readings are a clean worktree at the
+ * branch tip's tree; nothing otherwise, and nothing when the tip's tree cannot
+ * be read, since a record nothing could hold to the tip is not evidence.
+ */
+async function givenRecord(
+  pipeline: Pipeline,
+  worktree: string,
+  left: LeftRecord | undefined,
+): Promise<GivenCheckRecord | undefined> {
+  if (left === undefined) return undefined;
+  let tree: string;
+  try {
+    tree = await pipeline.workspace.headTree(worktree);
+  } catch {
+    return undefined;
+  }
+  const { checks } = pipeline.config;
+  const valid = validCheckRecord(left.raw, { checks, tree });
+  if (valid === undefined) return undefined;
+  return {
+    stage: left.stage,
+    tree,
+    checks: valid.checks.filter((run) => checks.includes(run.command)),
+  };
 }
 
 /**
