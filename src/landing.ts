@@ -7,8 +7,12 @@
  * entering twice and leaving what was never entered are both nothing.
  */
 export interface LandingTurn {
-  /** Wait for the Landing, and hold it until {@link leave}. */
-  enter(): Promise<void>;
+  /**
+   * Wait for the Landing, and hold it until {@link leave}. `waiting` is called
+   * once, before the wait, where another Ticket holds the Landing, and never
+   * where the turn walks straight in.
+   */
+  enter(waiting?: () => void): Promise<void>;
   /** Give the Landing up, so the Ticket that arrived next takes it. */
   leave(): void;
 }
@@ -29,20 +33,29 @@ export interface LandingTurn {
  * same calls in the same order it always did.
  */
 export class Landing {
-  /** Whether a Ticket is in the Landing right now. */
-  private occupied = false;
+  /**
+   * The Ticket in the Landing right now, which the live status names for every
+   * Ticket waiting behind it. Undefined while the Landing is empty.
+   */
+  private holding: number | undefined;
 
-  /** What resumes each waiting Ticket, in the order they arrived. */
-  private readonly waiting: (() => void)[] = [];
+  /** Each waiting Ticket and what resumes it, in the order they arrived. */
+  private readonly waiting: { ticket: number; resume: () => void }[] = [];
 
-  turn(): LandingTurn {
+  /** The Ticket in the Landing right now, or nothing while it is empty. */
+  get holder(): number | undefined {
+    return this.holding;
+  }
+
+  /** `ticket`'s turn: what it enters, gives up, and enters again. */
+  turn(ticket: number): LandingTurn {
     // Whether this Ticket is the one inside, which only its own turn knows:
-    // the Landing itself counts places, not Tickets.
+    // the Landing itself names the holder, never which turn it came by.
     let inside = false;
     return {
-      enter: async () => {
+      enter: async (waiting) => {
         if (inside) return;
-        await this.take();
+        await this.take(ticket, waiting);
         inside = true;
       },
       leave: () => {
@@ -53,12 +66,13 @@ export class Landing {
     };
   }
 
-  private async take(): Promise<void> {
-    if (!this.occupied) {
-      this.occupied = true;
+  private async take(ticket: number, waiting: (() => void) | undefined): Promise<void> {
+    if (this.holding === undefined) {
+      this.holding = ticket;
       return;
     }
-    await new Promise<void>((resume) => this.waiting.push(resume));
+    waiting?.();
+    await new Promise<void>((resume) => this.waiting.push({ ticket, resume }));
   }
 
   private give(): void {
@@ -66,10 +80,7 @@ export class Landing {
     // to whoever asks next: a Landing left empty for a turn of the event loop
     // is one a Ticket arriving late could take ahead of the queue.
     const next = this.waiting.shift();
-    if (next === undefined) {
-      this.occupied = false;
-      return;
-    }
-    next();
+    this.holding = next?.ticket;
+    next?.resume();
   }
 }

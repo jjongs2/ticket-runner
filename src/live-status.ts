@@ -1,0 +1,372 @@
+/**
+ * The live status: what each Lane of a Run is doing, drawn below the Run's
+ * lines where standard output is a terminal and redrawn every second, in the
+ * shape of the Run summary so that the summary takes its place when the Run
+ * ends.
+ *
+ * It is drawn only in a terminal, and nothing of it reaches a log file or a
+ * pipe, so what an Operator's watch reads is what it always read. It costs no
+ * call to GitHub and writes no file: everything it shows is what the Run
+ * already holds in memory, a Stage's tool calls included, which are read off
+ * its output as it arrives.
+ *
+ * `docs/templates/live-status.txt` is the source of truth for the shape.
+ */
+
+import { isAbsolute, relative } from "node:path";
+import type { ToolCall } from "./ports/agent-runner.js";
+import { type ProgressPoint, durationWords } from "./progress.js";
+import { SUMMARY_RULE, columns, runDuration } from "./templates.js";
+import { PLAIN, type Paint } from "./terminal-colour.js";
+
+/**
+ * The point a Lane is at: the progress comment's, or `waiting` while its
+ * Ticket waits for another Lane's to leave the Landing.
+ */
+export type LanePoint = ProgressPoint | "waiting";
+
+/**
+ * What a Run tells the live status as it works. Every call is about what the
+ * Run is doing anyway, and none of them asks anything back, so a Run that draws
+ * nothing makes the same calls of everything else as one that does.
+ */
+export interface LiveReport {
+  /** A Lane took `ticket`: it is at `setup` until it says otherwise. */
+  took(ticket: number): void;
+  /**
+   * `ticket` is at `point`. Its clock starts again, and what it was doing is
+   * forgotten, only where the point changed.
+   */
+  at(ticket: number, point: ProgressPoint): void;
+  /** What `ticket`'s Stage is doing now, or nothing once the Stage has ended. */
+  doing(ticket: number, activity: string | undefined): void;
+  /**
+   * `ticket` waits for the Landing, which `holder` names the Ticket in: asked
+   * at every redraw, since the Ticket it waits behind can change while it waits.
+   */
+  waiting(ticket: number, holder: () => number | undefined): void;
+  /** `ticket` ended, and its Lane is free. */
+  ended(ticket: number): void;
+  /**
+   * The Run will look at the Frontier again in `inMs`, or nothing where no look
+   * is coming.
+   */
+  nextLook(inMs: number | undefined): void;
+  /** The Run takes no more Tickets, a Stop being why where `stopAsked`. */
+  takingNoMore(stopAsked: boolean): void;
+}
+
+/** One Lane holding a Ticket. */
+interface Lane {
+  ticket: number;
+  point: LanePoint;
+  /** When the Lane reached its point, on the status's clock. */
+  since: number;
+  activity?: string;
+  /** Names the Ticket in the Landing, for a Lane at `waiting`. */
+  holder?: () => number | undefined;
+}
+
+/** How wide the point column is: as wide as its widest point, `implement`. */
+const POINT_WIDTH = "implement".length;
+
+/** How wide the time column is, which a time is right-aligned in. */
+const TIME_WIDTH = 7;
+
+/** What a line cut at the terminal's edge ends with. */
+const ELLIPSIS = "…";
+
+/**
+ * What the live status knows of a Run: each Lane's Ticket, the point it is at
+ * and since when, what its Stage is doing, and whether the Run will take more.
+ */
+export class LiveStatus implements LiveReport {
+  private readonly startedAt: number;
+  /** One place per Lane, so a Ticket keeps its row while the others come and go. */
+  private readonly lanes: (Lane | undefined)[];
+  /** When the Run looks at the Frontier next, where it will. */
+  private nextLookAt: number | undefined;
+  /** Why the Run takes no more Tickets, where it takes no more. */
+  private noMore: { stopAsked: boolean } | undefined;
+  /** How wide the Ticket column has been at its widest, which it never narrows from. */
+  private ticketWidth = 0;
+
+  constructor(
+    lanes: number,
+    private readonly now: () => number = Date.now,
+  ) {
+    this.startedAt = now();
+    this.lanes = Array.from({ length: lanes }, () => undefined);
+  }
+
+  took(ticket: number): void {
+    const lane: Lane = { ticket, point: "setup", since: this.now() };
+    const free = this.lanes.indexOf(undefined);
+    if (free === -1) this.lanes.push(lane);
+    else this.lanes[free] = lane;
+  }
+
+  at(ticket: number, point: ProgressPoint): void {
+    const lane = this.lane(ticket);
+    if (lane === undefined || lane.point === point) return;
+    this.lanes[this.lanes.indexOf(lane)] = { ticket, point, since: this.now() };
+  }
+
+  doing(ticket: number, activity: string | undefined): void {
+    const lane = this.lane(ticket);
+    if (lane === undefined) return;
+    if (activity === undefined) delete lane.activity;
+    else lane.activity = activity;
+  }
+
+  waiting(ticket: number, holder: () => number | undefined): void {
+    const lane = this.lane(ticket);
+    if (lane === undefined) return;
+    this.lanes[this.lanes.indexOf(lane)] = {
+      ticket,
+      point: "waiting",
+      since: this.now(),
+      holder,
+    };
+  }
+
+  ended(ticket: number): void {
+    const lane = this.lane(ticket);
+    if (lane !== undefined) this.lanes[this.lanes.indexOf(lane)] = undefined;
+  }
+
+  nextLook(inMs: number | undefined): void {
+    this.nextLookAt = inMs === undefined ? undefined : this.now() + inMs;
+  }
+
+  takingNoMore(stopAsked: boolean): void {
+    this.noMore ??= { stopAsked };
+  }
+
+  /**
+   * The live status as it is drawn now: a blank line, the `---`, a blank line,
+   * the header, a blank line and one row per Lane holding a Ticket, each line
+   * cut to `width` where it is wider, and handed through `paint`.
+   */
+  lines(width: number | undefined, paint: Paint = PLAIN): string[] {
+    const now = this.now();
+    const held = this.lanes.filter((lane) => lane !== undefined);
+    for (const { ticket } of held) {
+      this.ticketWidth = Math.max(this.ticketWidth, `#${ticket}`.length);
+    }
+    return [
+      "",
+      paint(SUMMARY_RULE, "dim"),
+      "",
+      fitted(this.header(held.length, now), width, paint),
+      "",
+      ...held.map((lane) => fitted(this.row(lane, now), width, paint)),
+    ];
+  }
+
+  private header(busy: number, now: number): string {
+    const lanes = this.lanes.length;
+    const head = `run · ${busy}/${lanes} ${lanes === 1 ? "lane" : "lanes"} · ${runDuration(now - this.startedAt)}`;
+    if (this.noMore !== undefined) {
+      return `${head} · ${this.noMore.stopAsked ? "stop asked, " : ""}taking no more`;
+    }
+    if (this.nextLookAt !== undefined && busy < lanes) {
+      return `${head} · nothing to take, next look in ${durationWords(Math.max(0, this.nextLookAt - now))}`;
+    }
+    return head;
+  }
+
+  private row(lane: Lane, now: number): string {
+    const activity = lane.point === "waiting" ? landingWait(lane.holder?.()) : (lane.activity ?? "");
+    const cells = [
+      lane.point.padEnd(POINT_WIDTH),
+      `#${lane.ticket}`.padEnd(this.ticketWidth),
+      laneTime(now - lane.since).padStart(TIME_WIDTH),
+    ].join("  ");
+    return activity === "" ? `  ${cells}` : `  ${cells}  ${activity}`;
+  }
+
+  private lane(ticket: number): Lane | undefined {
+    return this.lanes.find((lane) => lane?.ticket === ticket);
+  }
+}
+
+/** What a Lane at `waiting` is doing: waiting for the Ticket in the Landing to land. */
+function landingWait(holder: number | undefined): string {
+  return holder === undefined ? "" : `for #${holder} to land`;
+}
+
+/**
+ * How long a Lane has been at its point: the first unit as it is and the rest
+ * two digits, in whole seconds cut down, `40s`, `2m 10s`, `12m 03s`, `1h 05m`.
+ */
+export function laneTime(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  if (hours > 0) return `${hours}h ${twoDigits(minutes)}m`;
+  if (minutes > 0) return `${minutes}m ${twoDigits(seconds)}s`;
+  return `${seconds}s`;
+}
+
+function twoDigits(count: number): string {
+  return String(count).padStart(2, "0");
+}
+
+/**
+ * `text` handed through `paint`, cut at its end with `…` where it is wider than
+ * `width`, as the summary measures a row's width: a wide character such as
+ * Hangul counting two. A `#N` the cut shortens stays plain, since `#1283…` may
+ * have been `#12834` and a link would open another issue.
+ */
+function fitted(text: string, width: number | undefined, paint: Paint): string {
+  if (width === undefined || columns(text) <= width) return paint(text);
+  let kept = "";
+  for (const character of text) {
+    if (columns(kept + character) + columns(ELLIPSIS) > width) break;
+    kept += character;
+  }
+  const cut = /#\d*$/.exec(kept);
+  if (cut !== null && /\d/.test(text.charAt(kept.length))) {
+    return `${paint(kept.slice(0, cut.index))}${cut[0]}${ELLIPSIS}`;
+  }
+  return `${paint(kept)}${ELLIPSIS}`;
+}
+
+/** The argument each listed tool is shown by, as the CLI names its input field. */
+const SHOWN_FIELD: Partial<Record<string, string>> = {
+  Bash: "command",
+  Read: "file_path",
+  Edit: "file_path",
+  Write: "file_path",
+  Grep: "pattern",
+  Glob: "pattern",
+  Agent: "description",
+  Skill: "skill",
+};
+
+/** The tools whose argument is a path, shown relative to the worktree where it is inside it. */
+const PATH_TOOLS = new Set(["Read", "Edit", "Write"]);
+
+/**
+ * What a Stage's tool call shows as in the live status: the tool's name and its
+ * main argument, on one line. A path inside the worktree is shown relative to
+ * it, any other as it is. A tool the table does not list, or a listed one whose
+ * input lacks the field, shows by its name alone, which is all a tool the CLI
+ * renames costs.
+ */
+export function describeToolCall({ name, input }: ToolCall, worktree: string): string {
+  const field = SHOWN_FIELD[name];
+  const value =
+    field === undefined || typeof input !== "object" || input === null
+      ? undefined
+      : (input as Record<string, unknown>)[field];
+  if (typeof value !== "string") return name;
+  const argument = oneLine(PATH_TOOLS.has(name) ? shownPath(value, worktree) : value);
+  return argument === "" ? name : `${name} ${argument}`;
+}
+
+/** `path` relative to `worktree` where it is inside it, and as it is anywhere else. */
+function shownPath(path: string, worktree: string): string {
+  if (!isAbsolute(path)) return path;
+  const inside = relative(worktree, path);
+  if (inside === "") return ".";
+  return inside.startsWith("..") || isAbsolute(inside) ? path : inside;
+}
+
+/**
+ * `text` on one line: each line break, and the space around it, folded into one
+ * space, and every other control character a space too, so a call can neither
+ * break the live status across lines nor send the terminal an escape code.
+ */
+function oneLine(text: string): string {
+  return text
+    .trim()
+    .replace(/\s*[\r\n]+\s*/g, " ")
+    .replace(/[\x00-\x1f\x7f-\x9f]/g, " ");
+}
+
+/** Where the live status is drawn: a terminal, as standard output is one. */
+export interface Screen {
+  /** Write `text` as it is, in one write. */
+  write(text: string): void;
+  /** How many columns wide the terminal is now, where it says. */
+  columns(): number | undefined;
+}
+
+/**
+ * Call `tick` every `ms` until the returned function is called. The real one
+ * holds no process open, so a Run whose summary is printed exits however its
+ * redraws were left.
+ */
+export type Repeat = (ms: number, tick: () => void) => () => void;
+
+export const repeat: Repeat = (ms, tick) => {
+  const handle = setInterval(tick, ms);
+  handle.unref();
+  return () => clearInterval(handle);
+};
+
+/** How often the live status is drawn again. */
+export const REDRAW_MS = 1000;
+
+/**
+ * The live status on a terminal: every line of the Run printed above it, the
+ * status drawn again below them every second, and, when the Run ends with its
+ * summary, the summary printed where it stood.
+ *
+ * Each draw goes out in one write, the old status erased and the new one drawn
+ * after whatever line goes above it, and leaves the cursor at the start of the
+ * line below the status, never hidden: a Run killed between two draws leaves
+ * the shell's prompt below its last row.
+ */
+export class LiveScreen {
+  /** How many lines the status took when it was last drawn. */
+  private drawn = 0;
+  private stopTicking: (() => void) | undefined;
+
+  constructor(
+    private readonly screen: Screen,
+    private readonly status: LiveStatus,
+    private readonly paint: Paint,
+    every: Repeat = repeat,
+  ) {
+    this.stopTicking = every(REDRAW_MS, () => this.redraw());
+  }
+
+  /** Print one of the Run's lines above the status, and draw the status below it. */
+  print(line: string): void {
+    this.screen.write(`${this.erase()}${line}\n${this.draw()}`);
+  }
+
+  /** Draw the status again where it stands, unless the redraws have stopped. */
+  redraw(): void {
+    if (this.stopTicking === undefined) return;
+    this.screen.write(`${this.erase()}${this.draw()}`);
+  }
+
+  /** Stop the redraws, and print `summary` where the status stood. */
+  end(summary: string): void {
+    this.stop();
+    this.screen.write(`${this.erase()}${summary}\n`);
+    this.drawn = 0;
+  }
+
+  /** Stop the redraws, and leave the status on the screen as it was last drawn. */
+  stop(): void {
+    this.stopTicking?.();
+    this.stopTicking = undefined;
+  }
+
+  /** Up to the status's first line, and everything from there down cleared. */
+  private erase(): string {
+    return this.drawn === 0 ? "" : `\r\x1b[${this.drawn}A\x1b[J`;
+  }
+
+  private draw(): string {
+    const lines = this.status.lines(this.screen.columns(), this.paint);
+    this.drawn = lines.length;
+    return `${lines.join("\n")}\n`;
+  }
+}

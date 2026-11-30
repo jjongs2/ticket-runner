@@ -137,7 +137,7 @@ export async function processRun(
   stopping: StopSignal = new StopSignal(),
   tickets?: readonly number[],
 ): Promise<RunResult> {
-  const { tracker, config } = pipeline;
+  const { tracker, config, status } = pipeline;
   const named = tickets === undefined ? undefined : new Set(tickets);
 
   const outcomes: TicketOutcome[] = [];
@@ -180,6 +180,7 @@ export async function processRun(
     const held = [...busy.keys()].sort((first, second) => first - second);
     pipeline.log?.(stopLine(held));
     runStop ??= { reason: "stopped", at, busy: held };
+    status?.takingNoMore(runStop.reason === "stopped");
   });
 
   // Taken off the front as Lanes free, so the sweep is a queue rather than a
@@ -213,10 +214,12 @@ export async function processRun(
    */
   function fillLane(ticket: Taken): void {
     taken.add(ticket.number);
+    status?.took(ticket.number);
     busy.set(
       ticket.number,
       take(pipeline, ticket).then((outcome) => {
         busy.delete(ticket.number);
+        status?.ended(ticket.number);
         ended += 1;
         outcomes.push(outcome);
         if (outcome.outcome === "handed-off" && outcome.fault !== undefined) {
@@ -225,6 +228,7 @@ export async function processRun(
           if (runStop !== undefined) return;
           const { side, command, line } = outcome.fault;
           runStop = { reason: side, command, line };
+          status?.takingNoMore(false);
           pipeline.log?.(
             `#${outcome.ticket} stopped the Run · ${releaseWords(side, pipeline.credential)}`,
           );
@@ -233,6 +237,7 @@ export async function processRun(
         if (outcome.outcome !== "released") return;
         if (runStop === undefined) {
           runStop = releaseStop(outcome, pipeline.baseBranch);
+          status?.takingNoMore(false);
           pipeline.log?.(
             `#${outcome.ticket} stopped the Run · ${releaseWords(outcome.cause, pipeline.credential)}`,
           );
@@ -291,10 +296,12 @@ export async function processRun(
     const ending = Promise.race(busy.values());
     if (!polling()) return await ending;
     const poll = (pipeline.startTimer ?? startTimer)(POLL_MS);
+    status?.nextLook(POLL_MS);
     try {
       await Promise.race([ending, poll.elapsed]);
     } finally {
       poll.cancel();
+      status?.nextLook(undefined);
     }
   }
 
@@ -308,6 +315,7 @@ export async function processRun(
       } catch (error) {
         if (!looking) {
           listing = error;
+          status?.takingNoMore(false);
         } else {
           pipeline.log?.(pollFailure(error));
           // A Lane that ended while the look was listing is still owed its

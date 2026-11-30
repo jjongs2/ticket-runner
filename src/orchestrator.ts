@@ -22,6 +22,7 @@ import type { BaseBranchChecks, FailingBase } from "./failing-base.js";
 import { type SkipReason, isGuardReason, skipReason, tickedBoxes } from "./guards.js";
 import { criteriaAddedSinceHandoff, markHandoffsTaken } from "./handoff.js";
 import type { Landing, LandingTurn } from "./landing.js";
+import { type LiveReport, describeToolCall } from "./live-status.js";
 import type { FailureKind, FailurePoint } from "./lifecycle.js";
 import {
   type NotingStage,
@@ -38,6 +39,7 @@ import type {
   StageFailure,
   StageName,
   StageResult,
+  ToolCall,
 } from "./ports/agent-runner.js";
 import type { Issue, Tracker } from "./ports/tracker.js";
 import type {
@@ -243,6 +245,13 @@ export interface Pipeline {
    */
   startTimer?: StartTimer;
   log?: (line: string) => void;
+  /**
+   * What the live status is told as each Ticket moves, where the Run draws one:
+   * the point it is at, what its Stage is doing, and which Ticket it waits
+   * behind at the Landing. Absent where nothing is drawn, and then nothing
+   * about a Stage's output is read for it.
+   */
+  status?: LiveReport;
 }
 
 /**
@@ -432,12 +441,28 @@ export async function processTicket(
   // ends — including on a path nobody wrote a hand-off for — the Landing is
   // given back. Every path that leaves it early says so where it happens; this
   // is only the backstop behind them.
-  const turn = pipeline.landing.turn();
+  const turn = pipeline.landing.turn(ticket);
   try {
     return await takeTicket(pipeline, ticket, turn, notes);
   } finally {
     turn.leave();
   }
+}
+
+/** `point`, which `ticket` has reached, as the live status is told where there is one. */
+function reach(pipeline: Pipeline, ticket: number, point: FailurePoint): FailurePoint {
+  pipeline.status?.at(ticket, point);
+  return point;
+}
+
+/**
+ * What a Ticket entering the Landing at its rebase tells the live status, where
+ * there is one, while it waits: which Ticket it waits behind. Called by the
+ * Landing, so a Run that draws the status awaits the Landing exactly as often
+ * as one that does not, and interleaves its Lanes the same way.
+ */
+function waitingAtLanding(pipeline: Pipeline, ticket: number): () => void {
+  return () => pipeline.status?.waiting(ticket, () => pipeline.landing.holder);
 }
 
 /** One Ticket, holding the turn at the Landing its caller owes the Run. */
@@ -628,7 +653,7 @@ async function takeTicket(
     // does for every other failure of the branch's.
     let owed: TicketFailure | undefined;
     if (resume === undefined || resume.state === "claimed") {
-      point = "implement";
+      point = reach(pipeline, ticket, "implement");
       const implemented = await implement(
         pipeline,
         issue,
@@ -672,11 +697,11 @@ async function takeTicket(
         }
         if (rebaseOwed) {
           rebaseOwed = false;
-          point = "rebase";
+          point = reach(pipeline, ticket, "rebase");
           await rebaseFirst(pipeline, issue, worktree, branch, logDir, landing, progress);
           await record.advance({ rebaseFirst: false });
         }
-        point = "verify";
+        point = reach(pipeline, ticket, "verify");
         verdict = await verify(pipeline, issue, worktree, logDir, progress, notes, {
           criteria,
           written,
@@ -687,16 +712,18 @@ async function takeTicket(
         // branch earned, and before the Landing, which no other Lane should
         // wait a session behind.
         if (prStageOwed) {
-          point = "pr";
+          point = reach(pipeline, ticket, "pr");
           await revise(pipeline, { issue, worktree, branch, logDir, verdict, progress, record });
           prStageOwed = false;
         }
 
-        point = "rebase";
+        point = reach(pipeline, ticket, "rebase");
         // The Landing, from here until the base branch has been pulled: the
         // Ticket waits its turn, and the base branch it rebases onto is then
         // the one its merge will land on.
-        await landing.enter();
+        await landing.enter(waitingAtLanding(pipeline, ticket));
+        // Back at the rebase, where a wait for the Landing took it off it.
+        pipeline.status?.at(ticket, "rebase");
         // Up to the remote first: a base branch the checkout holds behind it
         // is a rebase that changes nothing and a pull request that conflicts,
         // which GitHub then runs no CI for. One that cannot be brought up is a
@@ -721,7 +748,7 @@ async function takeTicket(
           );
         }
 
-        point = "pr";
+        point = reach(pipeline, ticket, "pr");
         // Read after the rebase, because these are the commits that land on
         // the base branch.
         commits = await workspace.commitSubjects(branch, baseBranch);
@@ -735,7 +762,7 @@ async function takeTicket(
           pullRequest,
         );
         await record.advance({ pullRequest });
-        point = "ci";
+        point = reach(pipeline, ticket, "ci");
         const ciPassed = await requireGreenCi(
           pipeline,
           { worktree, branch, pullRequest },
@@ -771,7 +798,7 @@ async function takeTicket(
         if (funding === "budget") fixUsed = true;
         else addedCriteriaFixUsed = true;
         fixing = funding;
-        point = "fix";
+        point = reach(pipeline, ticket, "fix");
         // A fix Stage is a session nobody else is waiting on, so the Landing
         // goes back: another Ticket lands while it runs, and this one rejoins
         // the queue at the back when it reaches the rebase again.
@@ -819,7 +846,7 @@ async function takeTicket(
       }
     }
 
-    point = "merge";
+    point = reach(pipeline, ticket, "merge");
     if (!config.merge) {
       // A Target that merges by hand. The Ticket leaves the Landing below
       // without the pull, since nothing was merged: the next Ticket rebases
@@ -1367,6 +1394,35 @@ async function runStage(
     resultRequired?: boolean;
   },
 ): Promise<StageResult> {
+  // The Stage's point, and what it is doing, for the live status: nothing until
+  // its first call, and nothing again once it has ended, however it ended.
+  const { status } = pipeline;
+  status?.at(request.ticket, stage);
+  const onToolCall =
+    status === undefined
+      ? undefined
+      : (call: ToolCall) => status.doing(request.ticket, describeToolCall(call, request.cwd));
+  let result: StageResult;
+  try {
+    result = await runStageSession(pipeline, stage, request, onToolCall);
+  } finally {
+    status?.doing(request.ticket, undefined);
+  }
+  noteBilling(pipeline, request.ticket, stage, result);
+  return result;
+}
+
+/**
+ * {@link runStage}'s session, under the settings its Stage's config names: the
+ * runner's own promise, so a Run that draws a live status awaits a Stage as
+ * often as one that does not.
+ */
+function runStageSession(
+  pipeline: Pipeline,
+  stage: StageName,
+  request: { prompt: string; cwd: string; logDir: string; jsonSchema?: unknown; resultRequired?: boolean },
+  onToolCall: ((call: ToolCall) => void) | undefined,
+): Promise<StageResult> {
   const limits = pipeline.config.stages[stage];
   const { checks, checkTimeoutMinutes } = pipeline.config;
   const cap = bashCapMs(checks, checkTimeoutMinutes);
@@ -1375,7 +1431,7 @@ async function runStage(
     cap === undefined || !isCodeStage(stage)
       ? undefined
       : { commands: checks, checkTimeoutMs: checkTimeoutMinutes * 60_000 };
-  const result = await pipeline.runner.run({
+  return pipeline.runner.run({
     stage,
     prompt: request.prompt,
     cwd: request.cwd,
@@ -1392,9 +1448,8 @@ async function runStage(
     ...(request.resultRequired === undefined
       ? {}
       : { resultRequired: request.resultRequired }),
+    ...(onToolCall === undefined ? {} : { onToolCall }),
   });
-  noteBilling(pipeline, request.ticket, stage, result);
-  return result;
 }
 
 /**
@@ -1816,7 +1871,8 @@ async function rebaseFirst(
   progress: Progress,
 ): Promise<void> {
   const { workspace, baseBranch } = pipeline;
-  await landing.enter();
+  await landing.enter(waitingAtLanding(pipeline, issue.number));
+  pipeline.status?.at(issue.number, "rebase");
   let rebase: RebaseOutcome;
   try {
     await workspace.pullBase(baseBranch);

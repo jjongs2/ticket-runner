@@ -152,7 +152,7 @@ Run이 끝나면 위의 줄들과 요약을 가르는 `---`를 빈 줄 사이에
 ```text
 ---
 
-ticket-runner 0.5.2 run 2026-09-17T09-00-00-000 · 84m · subscription
+ticket-runner 0.5.2 run 2026-09-17T09-00-00-000 · 1h 24m · subscription
 
   merged   #4 Planning guards (PR #12)
   noted    #8 comment · from #4 implement · the CLI help drifts
@@ -163,7 +163,7 @@ ticket-runner 0.5.2 run 2026-09-17T09-00-00-000 · 84m · subscription
 Frontier blocked.
 ```
 
-머리 줄 끝은 Stage를 무엇으로 과금했는지입니다. `subscription`, 또는 `--api-key` Run이면 `API key`. `--api-key` Run은 그 뒤에 사용 금액을 붙입니다(`API key · $12.34`). 그 키로 실행한 Stage에 청구된 금액을 CLI가 직접 매긴 값이라 Console의 금액과 다를 수 있습니다. 금액을 다 알리기 전에 멈춘 Stage가 있으면 `$12.34+`처럼 `+`로 끝나며, 적어도 그만큼 썼다는 뜻입니다. subscription Run은 금액을 보여 주지 않고, Stage가 요금제의 extra usage를 썼으면 `extra usage`를 붙입니다. 아무것도 가져가지 않은 Run은 줄 대신 `  nothing to do`를 출력합니다.
+머리 줄은 Run이 얼마나 돌았는지를 반올림하지 않고 분 단위로 버려서 적습니다. 한 시간부터는 `1h 24m`, 그 아래로는 `24m`입니다. 머리 줄 끝은 Stage를 무엇으로 과금했는지입니다. `subscription`, 또는 `--api-key` Run이면 `API key`. `--api-key` Run은 그 뒤에 사용 금액을 붙입니다(`API key · $12.34`). 그 키로 실행한 Stage에 청구된 금액을 CLI가 직접 매긴 값이라 Console의 금액과 다를 수 있습니다. 금액을 다 알리기 전에 멈춘 Stage가 있으면 `$12.34+`처럼 `+`로 끝나며, 적어도 그만큼 썼다는 뜻입니다. subscription Run은 금액을 보여 주지 않고, Stage가 요금제의 extra usage를 썼으면 `extra usage`를 붙입니다. 아무것도 가져가지 않은 Run은 줄 대신 `  nothing to do`를 출력합니다.
 
 | 줄 | 뜻 |
 |---|---|
@@ -210,7 +210,7 @@ ticket-runner 0.5.2 run 2026-09-17T09-00-00-000 · 1 lane
 #4 merged · PR #12
 ```
 
-첫 줄은 요약의 머리처럼 버전을 적습니다. 그래서 요약을 내기 전에 kill된 Run의 로그도 어느 버전이 돌았는지 말해 줍니다. 새 버전이 나왔다는 알림처럼 첫 줄에 딸린 알림은 그 바로 뒤에 오고, 첫 Ticket 줄 앞에는 빈 줄이 하나 옵니다. Stage가 도는 동안이나 CI를 기다리는 동안에는 아무것도 출력하지 않고, 이 시간은 한 시간이 될 수도 있습니다. Stage 자신의 출력은 아래의 `.transcript.jsonl` 파일에 세션이 출력하는 대로 덧붙습니다. 좁힌 Run이면 첫 줄에 지정한 Ticket이 덧붙습니다. Ticket은 `agent/<n>`에서 claim되므로 `claimed`는 branch를 적지 않고, implement Stage가 branch 이름을 지은 뒤 `implemented`가 그 이름을 적습니다([worktree와 branch](./ticket-to-merge.md#the-worktree-and-branch)). branch가 `agent/<n>`로 남는 Ticket은 그 앞에 이유를 적습니다. `#4 keeps agent/4 · …`. `verified`는 verify 줄과 같이 읽습니다. 충족된 기준 수, 그리고 있으면 `· <c> to CI`와 `· <u> unverifiable`입니다. 재개한 Ticket은 `claimed` 대신 `resumed from <state>`라고 출력하고, implement Stage 뒤에서 재개하면 그 뒤에 branch를 적습니다. Run과 다른 곳에 과금된 Stage는 끝나는 즉시 알려 줍니다. `#4 implement ran on apiKeySource apiKeyHelper, not the subscription (none)`. 경고와 거절은 stderr로 갑니다.
+첫 줄은 요약의 머리처럼 버전을 적습니다. 그래서 요약을 내기 전에 kill된 Run의 로그도 어느 버전이 돌았는지 말해 줍니다. 새 버전이 나왔다는 알림처럼 첫 줄에 딸린 알림은 그 바로 뒤에 오고, 첫 Ticket 줄 앞에는 빈 줄이 하나 옵니다. Stage가 도는 동안이나 CI를 기다리는 동안, 이 시간은 한 시간이 될 수도 있는데, 터미널에서는 이 줄들 아래의 [실시간 상태](#the-live-status)가 Lane마다 무엇을 하고 있는지 보여 줍니다. Stage의 출력 전체는 아래의 `.transcript.jsonl` 파일에 세션이 출력하는 대로 덧붙습니다. 좁힌 Run이면 첫 줄에 지정한 Ticket이 덧붙습니다. Ticket은 `agent/<n>`에서 claim되므로 `claimed`는 branch를 적지 않고, implement Stage가 branch 이름을 지은 뒤 `implemented`가 그 이름을 적습니다([worktree와 branch](./ticket-to-merge.md#the-worktree-and-branch)). branch가 `agent/<n>`로 남는 Ticket은 그 앞에 이유를 적습니다. `#4 keeps agent/4 · …`. `verified`는 verify 줄과 같이 읽습니다. 충족된 기준 수, 그리고 있으면 `· <c> to CI`와 `· <u> unverifiable`입니다. 재개한 Ticket은 `claimed` 대신 `resumed from <state>`라고 출력하고, implement Stage 뒤에서 재개하면 그 뒤에 branch를 적습니다. Run과 다른 곳에 과금된 Stage는 끝나는 즉시 알려 줍니다. `#4 implement ran on apiKeySource apiKeyHelper, not the subscription (none)`. 경고와 거절은 stderr로 갑니다.
 
 터미널에서는 이 줄들과 요약의 `#4`, `PR #12`가 GitHub의 해당 이슈나 pull request로 가는 링크가 됩니다. 링크를 지원하는 터미널에서만 그렇습니다. 그리고 줄마다 읽는 사람에게 바라는 바에 따라 색이 붙습니다.
 
@@ -222,6 +222,34 @@ ticket-runner 0.5.2 run 2026-09-17T09-00-00-000 · 1 lane
 | 흐리게 | 건너뛰어도 됨, Run 자신의 기록 | 첫 줄, `claimed`, `resumed from`, `taken from the top`, `keeps agent/`, `noted on`, `---`, 요약의 `noted` 줄 |
 
 요약의 줄은 동사에만 색을 칠해 제목은 그대로 두고, 링크가 걸린 번호는 흐린 줄에서도 모두 밝은 파랑입니다. `NO_COLOR`를 아무 값으로나 설정하면 색은 꺼지고 링크는 남습니다. 로그 파일이나 파이프에는 링크도 색도 없이 같은 텍스트가 가고, stderr에는 색을 칠하지 않습니다.
+
+### 실시간 상태 {#the-live-status}
+
+터미널에서 Run은 자기 줄들 아래에 실시간 상태를 그리고 1초마다 다시 그립니다. 요약과 같은 모양이라, Run이 끝나면 요약이 그 자리를 차지합니다.
+
+```text
+#365 verified · 5 met
+#365 merged · PR #370
+
+---
+
+run · 4/4 lanes · 1h 12m
+
+  implement  #368  12m 03s  Bash npm test
+  ci         #371   2m 10s
+  waiting    #372      40s  for #371 to land
+  fix        #375   1h 05m  Edit src/landing.ts
+```
+
+머리 줄은 일하는 Lane의 수와 Run이 얼마나 돌았는지를 요약의 머리 줄과 같은 꼴로 적습니다. 빈 Lane이 있고 Run이 Frontier를 다시 볼 예정이면 `· nothing to take, next look in 4m 35s`를 붙입니다. Run이 더는 Ticket을 가져가지 않게 되면 그 대신 `· taking no more`를, Stop 때문이면 `· stop asked, taking no more`를 붙입니다. 줄마다 Ticket을 쥔 Lane 하나이고, 빈 Lane에는 줄이 없습니다. 진행 상황 코멘트가 부르는 이름으로 그 Lane이 있는 단계, 또는 다른 Lane의 Ticket이 [Landing](https://github.com/jjongs2/ticket-runner/blob/main/GLOSSARY.md)을 떠나기를 기다리는 동안이면 `waiting`, 그다음 Ticket, 그 단계에 머문 시간, 그리고 하고 있는 일이 옵니다.
+
+| 단계 | 줄 끝에 오는 것 |
+|---|---|
+| Stage의 단계: `implement`, `verify`, `fix`, `conflict`, pr Stage가 도는 동안의 `pr` | 메인 세션의 마지막 도구 호출. `Bash`와 그 명령, `Read`, `Edit`, `Write`와 경로(worktree 안이면 worktree 기준 상대 경로), `Grep`, `Glob`과 패턴, `Agent`와 그 설명, `Skill`과 그 skill, 그 밖의 도구는 이름만. Stage의 첫 호출 전과 Stage가 끝난 뒤에는 비어 있음. subagent의 호출은 빠짐 |
+| `waiting` | `for #<n> to land`, Landing에 있는 Ticket |
+| `setup`, `rebase`, `ci`, `merge`, pull request를 게시하는 동안의 `pr` | – |
+
+열 너비는 Run 내내 그대로이고, 터미널보다 넓은 줄은 끝을 잘라 `…`로 맺습니다. `---`는 흐리게, 번호는 Run의 줄들처럼 링크가 되며, 그 밖에는 색을 칠하지 않습니다. GitHub를 한 번도 부르지 않고 파일도 쓰지 않습니다. Ctrl+C로 kill된 Run이나 오류로 끝난 Run은 마지막 실시간 상태를 화면에 남기니, 각 Ticket이 어디에 있었는지 보입니다. 로그 파일이나 파이프에는 전혀 가지 않으니, 끄는 방법도 출력을 돌리는 것입니다. stderr에 찍힌 줄이나 다시 그리는 사이에 크기가 바뀐 터미널은 낡은 줄을 남길 수 있습니다.
 
 Stage가 한 일은 모두 Target의 gitignore된 `.ticket-runner/` 아래 디스크에 남습니다. run id는 `2026-09-17T09-00-00-000`처럼 UTC 시작 시각입니다.
 
@@ -300,6 +328,6 @@ Target을 잡은 Run이 없을 때, 곧 lock이 비어 있거나 Operator 자신
 - [`src/cli.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/cli.ts), [`src/command-line.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/command-line.ts), [`src/start.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/start.ts), [`src/run.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/run.ts)
 - [`src/credential.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/credential.ts), [`src/adapters/claude-agent-runner.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/claude-agent-runner.ts), [`src/adapters/gh-tracker.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/gh-tracker.ts)
 - [`src/stop.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/stop.ts), [`src/lock.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/lock.ts), [`src/stage-guard.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/stage-guard.ts), [`src/host.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/host.ts)
-- [`src/templates.ts` · `runSummary`](https://github.com/jjongs2/ticket-runner/blob/main/src/templates.ts), [`src/run-log.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/run-log.ts), [`src/check-record.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/check-record.ts), [`src/adapters/version.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/version.ts), [`src/terminal-links.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/terminal-links.ts), [`src/terminal-colour.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/terminal-colour.ts)
-- [`docs/templates/run-summary.txt`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/run-summary.txt), [`docs/templates/stop-report.txt`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/stop-report.txt), [`docs/templates/operator-skill.md`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/operator-skill.md)
+- [`src/templates.ts` · `runSummary`](https://github.com/jjongs2/ticket-runner/blob/main/src/templates.ts), [`src/run-log.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/run-log.ts), [`src/check-record.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/check-record.ts), [`src/adapters/version.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/version.ts), [`src/terminal-links.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/terminal-links.ts), [`src/terminal-colour.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/terminal-colour.ts), [`src/live-status.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/live-status.ts)
+- [`docs/templates/run-summary.txt`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/run-summary.txt), [`docs/templates/live-status.txt`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/live-status.txt), [`docs/templates/stop-report.txt`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/stop-report.txt), [`docs/templates/operator-skill.md`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/operator-skill.md)
 - [ADR-0006](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0006-stop-is-a-signal-and-ctrl-c-is-a-kill.md), [ADR-0007](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0007-a-version-is-cut-by-a-human-and-installs-follow-tags.md), [ADR-0008](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0008-a-cloud-host-is-a-claude-code-cloud-session.md)

@@ -5,6 +5,7 @@ import { type HostKind, hostKind } from "./host.js";
 import { BaseBranchChecks } from "./failing-base.js";
 import { printEachOutputOnce } from "./failure-message.js";
 import { Landing } from "./landing.js";
+import { LiveScreen, LiveStatus, type Repeat, type Screen } from "./live-status.js";
 import { StandingNotes } from "./notes.js";
 import { lockHeldMessage, unreleasedLockMessage } from "./lock.js";
 import type { Pipeline, TicketOutcome } from "./orchestrator.js";
@@ -79,6 +80,15 @@ export interface StartOptions {
    * whether standard output is one; anywhere else nothing is linked or coloured.
    */
   terminal?: boolean;
+  /**
+   * The terminal standard output is, where it is one, which the live status is
+   * drawn on below the Run's lines. Given one, a Run in a terminal writes its
+   * lines and its summary there rather than to `log`; given none, it draws no
+   * live status, and prints what it always printed.
+   */
+  screen?: Screen;
+  /** How the live status is redrawn every second: the real clock, unless a test moves it. */
+  repeat?: Repeat;
   /** Warnings and refusals, which the CLI puts on stderr as it always has. */
   error?: (line: string) => void;
   /** Where SIGTERM comes from. The process itself, unless a test is watching. */
@@ -245,7 +255,15 @@ async function execute(
     options.terminal === true
       ? terminalPaint(target, colourWanted(options.env ?? process.env))
       : PLAIN;
-  const print = (line: string) => write(paint(line, lineColour(line)));
+  // Drawn below the Run's lines where standard output is a terminal, from the
+  // opening on: until then there is nothing to draw it below.
+  let live: LiveScreen | undefined;
+  const status =
+    options.terminal === true && options.screen !== undefined
+      ? new LiveStatus(config.lanes)
+      : undefined;
+  const out = (line: string) => (live === undefined ? write(line) : live.print(line));
+  const print = (line: string) => out(paint(line, lineColour(line)));
   // The opening and its notices are one block, and a blank line sets the
   // first line after it apart: written with that line, so a Run with nothing
   // to say before its summary has only the summary's own blank line there.
@@ -254,7 +272,7 @@ async function execute(
   // several of them with the same output, so each output is printed once. The
   // summary is printed as it is: it is one block, written once.
   const log = printEachOutputOnce((line) => {
-    if (!setApart) write("");
+    if (!setApart) out("");
     setApart = true;
     print(line);
   });
@@ -299,32 +317,44 @@ async function execute(
     selfHosted,
     transcriptHome: transcriptHome.home,
     log,
+    ...(status === undefined ? {} : { status }),
   };
 
   const startedAt = Date.now();
-  print(opening(version, runId, work, config.lanes));
-  if (newer !== undefined) print(newer);
-  if (transcriptHome.said !== undefined) print(transcriptHome.said);
-  // Before the first claim, on any Host: a shallow clone refuses every move of
-  // its base branch a rebase needs, and would hand off each Ticket there.
-  if (await workspace.unshallow()) print("the clone was shallow, so its full history was fetched");
-  if (versionUnrecorded !== undefined) print(versionUnrecorded);
-  const summary = (outcomes: TicketOutcome[], stop: RunStop) =>
-    runSummary({
-      version,
-      runId,
-      durationMs: Date.now() - startedAt,
-      credential,
-      outcomes,
-      billing: pipeline.billing,
-      ...(newer === undefined ? {} : { newer }),
-      stop,
-      paint,
-    });
+  if (status !== undefined && options.screen !== undefined) {
+    live = new LiveScreen(options.screen, status, paint, options.repeat);
+  }
+  try {
+    print(opening(version, runId, work, config.lanes));
+    if (newer !== undefined) print(newer);
+    if (transcriptHome.said !== undefined) print(transcriptHome.said);
+    // Before the first claim, on any Host: a shallow clone refuses every move of
+    // its base branch a rebase needs, and would hand off each Ticket there.
+    if (await workspace.unshallow()) print("the clone was shallow, so its full history was fetched");
+    if (versionUnrecorded !== undefined) print(versionUnrecorded);
+    const summary = (outcomes: TicketOutcome[], stop: RunStop) =>
+      runSummary({
+        version,
+        runId,
+        durationMs: Date.now() - startedAt,
+        credential,
+        outcomes,
+        billing: pipeline.billing,
+        ...(newer === undefined ? {} : { newer }),
+        stop,
+        paint,
+      });
 
-  const { outcomes, stop } = await processRun(pipeline, stopping, work.tickets);
-  write(`\n${summary(outcomes, stop)}`);
-  return exitCode(outcomes, work.tickets !== undefined);
+    const { outcomes, stop } = await processRun(pipeline, stopping, work.tickets);
+    const printed = `\n${summary(outcomes, stop)}`;
+    if (live === undefined) write(printed);
+    else live.end(printed);
+    return exitCode(outcomes, work.tickets !== undefined);
+  } finally {
+    // However the Run ends, the redraws end with it: a summary has taken the
+    // live status's place by now, and an error leaves the last one drawn.
+    live?.stop();
+  }
 }
 
 /**

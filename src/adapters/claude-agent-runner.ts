@@ -14,6 +14,7 @@ import {
   type StageFailure,
   type StageRequest,
   type StageResult,
+  type ToolCall,
 } from "../ports/agent-runner.js";
 import { STAGE_ENV_VAR } from "../stage-guard.js";
 import { type Execution, type RunProcess, exec } from "./exec.js";
@@ -130,6 +131,8 @@ interface AssistantEvent {
   type: "assistant";
   parent_tool_use_id?: unknown;
   message?: {
+    /** The blocks of the message, a `tool_use` block among them for each tool call. */
+    content?: unknown;
     usage?: {
       input_tokens?: unknown;
       cache_creation_input_tokens?: unknown;
@@ -203,6 +206,7 @@ export class ClaudeAgentRunner implements AgentRunner {
     env: Record<string, string>,
     session: Mark,
     log: StageLog,
+    toolCalls: ((chunk: string) => void) | undefined,
   ): Promise<Execution> {
     try {
       return await this.runProcess(this.binary, args, {
@@ -216,7 +220,13 @@ export class ClaudeAgentRunner implements AgentRunner {
         // command line, where a pattern kill aimed at any of them on the Host
         // would find every Stage.
         input: request.prompt,
-        onStdout: log.appendStdout,
+        onStdout:
+          toolCalls === undefined
+            ? log.appendStdout
+            : (chunk) => {
+                log.appendStdout(chunk);
+                toolCalls(chunk);
+              },
         onStderr: log.appendStderr,
       });
     } catch (error) {
@@ -235,9 +245,12 @@ export class ClaudeAgentRunner implements AgentRunner {
 
     // Started before the child, so a Run killed mid-Stage still leaves the
     // command line, its prompt and everything printed so far behind.
-    const log = startStageLog(request, commandLine, promptPath, process.env[API_KEY_ENV_VAR]);
+    const key = process.env[API_KEY_ENV_VAR];
+    const log = startStageLog(request, commandLine, promptPath, key);
     const record = writeRecorder(request);
-    const execution = await this.spawn(request, args, env, session, log);
+    const toolCalls =
+      request.onToolCall === undefined ? undefined : toolCallReader(request.onToolCall, key);
+    const execution = await this.spawn(request, args, env, session, log, toolCalls);
 
     log.close(execution);
     const checkRecord = record === undefined ? undefined : readCheckRecord(record);
@@ -654,6 +667,50 @@ function keyPrefixAtEnd(text: string, key: string | undefined): number {
     if (text.endsWith(key.slice(0, length))) return length;
   }
   return 0;
+}
+
+/**
+ * What reads a Stage's standard output for the main session's tool calls as it
+ * arrives, chunk by chunk, and hands each one to `onToolCall` once the line
+ * carrying it is whole. It runs inside the child's stream handler, where a
+ * throw would take the whole Run down, so nothing it meets is let out.
+ */
+function toolCallReader(
+  onToolCall: (call: ToolCall) => void,
+  /** The Host's API key, which no call handed on may carry, as no file of the Stage may. */
+  key: string | undefined,
+): (chunk: string) => void {
+  let partial = "";
+  return (chunk) => {
+    const lines = (partial + chunk).split("\n");
+    partial = lines.pop() ?? "";
+    for (const line of lines) {
+      try {
+        for (const call of toolCallsOf(line, key)) onToolCall(call);
+      } catch {
+        // A call the live status could not take is one it does not show.
+      }
+    }
+  };
+}
+
+/** The tool calls one line of a Stage's output makes, where it is the main session's. */
+function toolCallsOf(line: string, key: string | undefined): ToolCall[] {
+  const redacted = key === undefined || key === "" ? line : line.replaceAll(key, REDACTED_KEY);
+  let event: unknown;
+  try {
+    event = JSON.parse(redacted.trim());
+  } catch {
+    return [];
+  }
+  if (!isAssistantEvent(event) || !ofMainSession(event)) return [];
+  const content = event.message?.content;
+  if (!Array.isArray(content)) return [];
+  return content.flatMap((block: unknown) => {
+    if (typeof block !== "object" || block === null) return [];
+    const { type, name, input } = block as { type?: unknown; name?: unknown; input?: unknown };
+    return type === "tool_use" && typeof name === "string" ? [{ name, input }] : [];
+  });
 }
 
 function parseEvents(stdout: string): unknown[] {

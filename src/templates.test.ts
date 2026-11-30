@@ -949,6 +949,27 @@ describe("runSummary", () => {
     expect(summary.split("\n")[2]).toBe(`ticket-runner ${VERSION} run r1 · 42m · subscription`);
   });
 
+  it.each([
+    [0, "0m"],
+    [59_999, "0m"],
+    [42 * 60_000 + 59_999, "42m"],
+    [59 * 60_000 + 59_999, "59m"],
+    [60 * 60_000, "1h 0m"],
+    [84 * 60_000 + 40_000, "1h 24m"],
+    [125 * 60_000, "2h 5m"],
+  ])("writes a Run of %i ms as %s, in whole minutes cut down", (durationMs, written) => {
+    const summary = runSummary({
+      credential: "subscription",
+      version: VERSION,
+      runId: "r1",
+      durationMs,
+      outcomes: [],
+      stop: { reason: "frontier", blocked: [] },
+    });
+
+    expect(summary.split("\n")[2]).toBe(`ticket-runner ${VERSION} run r1 · ${written} · subscription`);
+  });
+
   /**
    * Above the header rather than below it: a Run that has been going all night
    * ends in a summary the human scrolls back to, and the line they most need

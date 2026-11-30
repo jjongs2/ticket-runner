@@ -14,6 +14,12 @@ Frontier empty.
 The verb is padded to nine columns so the Ticket numbers line up. A Run that
 took no Ticket prints `  nothing to do` in place of the rows.
 
+The header writes the duration as `<h>h <m>m` from an hour and `<m>m` below
+it, in whole minutes cut down rather than rounded: a Run of 84 minutes and 40
+seconds is `1h 24m`, one of 59 seconds `0m`. The live status's header
+(`live-status.txt`) writes its duration the same way, and in a terminal the
+summary is printed where the live status stood.
+
 The summary opens with `---` on a line of its own, a blank line on either side
 of it, so it stands apart from the Run's lines above it and an Operator's watch
 finds it by that line. The examples below start at the header and leave it out.

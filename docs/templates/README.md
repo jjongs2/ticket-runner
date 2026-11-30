@@ -17,6 +17,7 @@ Humans read all of these, so each stays short: one line of status, details folde
 | `draft-pr-body.md` | a hand-off opens the pull request as a draft, or makes an open one a draft; written again once the transcripts are kept. Never on a Target that merges by hand, whose green Ticket's pull request keeps the body `pr-body.md` gave it | none (PR body) |
 | `squash-commit.txt` | the pull request is squash-merged | none (commit message) |
 | `run-summary.txt` | a Run ends (terminal) | none |
+| `live-status.txt` | a Run whose standard output is a terminal runs, redrawn every second below its lines until the summary takes its place (terminal only) | none |
 | `init-report.txt` | `ticket-runner init` finishes (terminal) | none |
 | `remove-report.txt` | `ticket-runner remove` takes the pipeline out of a Target, asks first, or says why it did not (terminal) | none |
 | `stop-report.txt` | `ticket-runner stop` asks a Run to stop, or says why it did not (terminal) | none |

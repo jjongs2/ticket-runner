@@ -3,8 +3,8 @@ import { Landing } from "./landing.js";
 import { settle } from "./testing/settle.js";
 
 /** A Ticket asking for the Landing, which records its name once it is in. */
-function arrive(landing: Landing, name: string, entered: string[]) {
-  const turn = landing.turn();
+function arrive(landing: Landing, name: string, entered: string[], ticket = 1) {
+  const turn = landing.turn(ticket);
   const inside = turn.enter().then(() => {
     entered.push(name);
   });
@@ -82,7 +82,7 @@ describe("the Landing", () => {
     const entered: string[] = [];
     // The hand-off path of a Ticket that failed before its rebase: it gives the
     // Landing up without ever having been in it, and takes nobody's turn away.
-    landing.turn().leave();
+    landing.turn(9).leave();
     arrive(landing, "first", entered);
     arrive(landing, "second", entered);
     await settle();
@@ -106,5 +106,34 @@ describe("the Landing", () => {
     await settle();
 
     expect(entered).toEqual(["first", "second"]);
+  });
+
+  it("names the Ticket inside, the one the next in the queue takes it from, and none once it is empty", async () => {
+    const landing = new Landing();
+    const entered: string[] = [];
+    const told: string[] = [];
+
+    expect(landing.holder).toBeUndefined();
+
+    const first = landing.turn(4);
+    await first.enter(() => told.push("first waits"));
+    const second = landing.turn(5);
+    const inside = second.enter(() => told.push(`second waits for #${landing.holder}`));
+    void inside.then(() => entered.push("second"));
+    await settle();
+
+    expect(landing.holder).toBe(4);
+    // Told once, before the wait; a turn that walks straight in is told nothing.
+    expect(told).toEqual(["second waits for #4"]);
+
+    first.leave();
+    await settle();
+
+    expect(entered).toEqual(["second"]);
+    expect(landing.holder).toBe(5);
+
+    second.leave();
+
+    expect(landing.holder).toBeUndefined();
   });
 });
