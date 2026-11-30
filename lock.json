@@ -1,13 +1,1 @@
-{
-  "held": true,
-  "host": {
-    "kind": "workstation",
-    "id": "595a3de669a74295863fbaf53dd0e182",
-    "name": "jjongs"
-  },
-  "pid": 1147887,
-  "command": "ticket-runner run",
-  "runId": "2026-11-30T06-32-55-770",
-  "startedAt": "2026-11-30T06:33:10.974Z",
-  "processStartedAt": "3363765"
-}
+{ "held": false }
