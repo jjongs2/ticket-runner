@@ -137,7 +137,43 @@ export const VERDICT_JSON_SCHEMA = {
   additionalProperties: false,
 } as const;
 
-/** Parse the verify Stage's structured output. Throws when it is unusable. */
+/**
+ * The verdict's schema for a verify Stage told that no workflow can run on the
+ * pull request: the same, with no `ci` status to answer, since nothing would
+ * ever settle one.
+ */
+export const NO_CI_VERDICT_JSON_SCHEMA = {
+  ...VERDICT_JSON_SCHEMA,
+  properties: {
+    ...VERDICT_JSON_SCHEMA.properties,
+    criteria: {
+      ...VERDICT_JSON_SCHEMA.properties.criteria,
+      items: {
+        ...VERDICT_JSON_SCHEMA.properties.criteria.items,
+        properties: {
+          ...VERDICT_JSON_SCHEMA.properties.criteria.items.properties,
+          status: {
+            type: "string",
+            enum: ["met", "unmet", "unverifiable"],
+          },
+        },
+      },
+    },
+  },
+} as const;
+
+/** The verdict's schema, with the `ci` status where a workflow can run on the pull request and without it where none can. */
+export function verdictJsonSchema(workflowsCanRun: boolean): typeof VERDICT_JSON_SCHEMA | typeof NO_CI_VERDICT_JSON_SCHEMA {
+  return workflowsCanRun ? VERDICT_JSON_SCHEMA : NO_CI_VERDICT_JSON_SCHEMA;
+}
+
+/**
+ * Parse the verify Stage's structured output. Throws when it is unusable.
+ *
+ * A `ci` status parses whatever schema the Stage was given: where it was
+ * offered none, no CI runs on the pull request either, so the wait for CI
+ * settles such an answer as `unverifiable` ({@link settleCiCriteria}).
+ */
 export function parseVerdict(result: unknown): AnsweredVerdict {
   return answeredSchema.parse(result);
 }

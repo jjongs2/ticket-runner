@@ -503,30 +503,12 @@ export class GitWorkspace implements Workspace {
     return { ok: false, output: result.output, timedOut: result.timedOut };
   }
 
-  /**
-   * NUL-separated, so a path git would otherwise quote comes back as it is
-   * spelt. Ignored files stay out, which is git's default; a whole untracked
-   * directory is named once, as the directory, which is also git's default.
-   * The untracked mode is spelt out so a Target's status.showUntrackedFiles
-   * cannot hide an uncommitted file.
-   */
   async uncommittedPaths(cwd: string): Promise<string[]> {
-    const { stdout } = await execOrThrow(
-      "git",
-      ["status", "--porcelain", "-z", "--untracked-files=normal"],
-      { cwd },
-    );
-    const entries = stdout.split("\0");
-    const paths: string[] = [];
-    for (let i = 0; i < entries.length; i++) {
-      const entry = entries[i] ?? "";
-      if (entry === "") continue;
-      paths.push(entry.slice(3));
-      // A rename or a copy is followed by the path it came from, which no
-      // longer holds anything to commit.
-      if (/[RC]/.test(entry.slice(0, 2))) i++;
-    }
-    return paths;
+    return await uncommittedPathsAt(cwd);
+  }
+
+  async headTree(cwd: string): Promise<string> {
+    return await headTreeAt(cwd);
   }
 
   async discardChanges(cwd: string): Promise<void> {
@@ -1067,4 +1049,41 @@ class Turns {
     );
     return started;
   }
+}
+
+/**
+ * The paths in the worktree at `cwd` that no commit carries.
+ *
+ * NUL-separated, so a path git would otherwise quote comes back as it is
+ * spelt. Ignored files stay out, which is git's default; a whole untracked
+ * directory is named once, as the directory, which is also git's default.
+ * The untracked mode is spelt out so a Target's status.showUntrackedFiles
+ * cannot hide an uncommitted file.
+ *
+ * A function of its own because the Check recorder reads a worktree's
+ * cleanness by the same rule the pipeline does.
+ */
+export async function uncommittedPathsAt(cwd: string): Promise<string[]> {
+  const { stdout } = await execOrThrow(
+    "git",
+    ["status", "--porcelain", "-z", "--untracked-files=normal"],
+    { cwd },
+  );
+  const entries = stdout.split("\0");
+  const paths: string[] = [];
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i] ?? "";
+    if (entry === "") continue;
+    paths.push(entry.slice(3));
+    // A rename or a copy is followed by the path it came from, which no
+    // longer holds anything to commit.
+    if (/[RC]/.test(entry.slice(0, 2))) i++;
+  }
+  return paths;
+}
+
+/** The tree of the commit checked out at `cwd`, which the Check recorder reads too. */
+export async function headTreeAt(cwd: string): Promise<string> {
+  const { stdout } = await execOrThrow("git", ["rev-parse", "HEAD^{tree}"], { cwd });
+  return stdout.trim();
 }

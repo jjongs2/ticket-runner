@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { checkRecordPath, isCodeStage, recorderPath } from "../check-record.js";
 import { API_KEY_ENV_VAR, type Credential } from "../credential.js";
 import {
   type AgentPreflight,
@@ -60,6 +62,22 @@ const DISALLOWED_TOOLS = [
  * session's settings, so a Stage would load the Host user's own plugins.
  */
 const PLUGIN_DIRS_ENV_VAR = "CLAUDE_CODE_PLUGIN_DIRS";
+
+/**
+ * The variable the CLI caps a single Bash call with, in milliseconds. Its
+ * default Bash timeout, `BASH_DEFAULT_TIMEOUT_MS`, is left as it is, so any
+ * other command that hangs still ends where it always did.
+ */
+const BASH_CAP_ENV_VAR = "BASH_MAX_TIMEOUT_MS";
+
+/**
+ * The settings files of the Target's own that a Stage loads, under its
+ * worktree, whose `env` may already raise the Bash cap.
+ */
+const TARGET_SETTINGS = [".claude/settings.json", ".claude/settings.local.json"];
+
+/** The recorder program a code Stage's recorder runs, in this package. */
+const RECORDER_PROGRAM = fileURLToPath(new URL("../../bin/record-checks.js", import.meta.url));
 
 /**
  * How long one preflight question may take. Generous for a CLI printing its
@@ -206,9 +224,10 @@ export class ClaudeAgentRunner implements AgentRunner {
   }
 
   async run(request: StageRequest): Promise<StageResult> {
-    const args = buildArgs(request, join(this.home, ".claude", "CLAUDE.md"));
+    const cap = bashCap(request);
+    const args = buildArgs(request, join(this.home, ".claude", "CLAUDE.md"), cap);
     const session = { name: SESSION_ENV_VAR, value: randomUUID() };
-    const env = this.stageEnv(request, session);
+    const env = this.stageEnv(request, session, cap);
     const promptPath = stagePromptPath(request);
     const commandLine = quoteCommand(request.credential, env, this.binary, args, promptPath);
     const startedAt = Date.now();
@@ -216,9 +235,11 @@ export class ClaudeAgentRunner implements AgentRunner {
     // Started before the child, so a Run killed mid-Stage still leaves the
     // command line, its prompt and everything printed so far behind.
     const log = startStageLog(request, commandLine, promptPath, process.env[API_KEY_ENV_VAR]);
+    const recorder = writeRecorder(request);
     const execution = await this.spawn(request, args, env, session, log);
 
     log.close(execution);
+    const checkRecord = recorder === undefined ? undefined : readCheckRecord(recorder.record);
     const events = parseEvents(execution.stdout);
 
     const results = events.filter(isResultEvent);
@@ -238,6 +259,7 @@ export class ClaudeAgentRunner implements AgentRunner {
       ...(context === undefined ? {} : { context }),
       ...(resetsAt === undefined ? {} : { limitResetsAt: resetsAt }),
       ...(apiKeySource === undefined ? {} : { apiKeySource }),
+      ...(checkRecord === undefined ? {} : { checkRecord }),
       ...cost,
       ...(events.some(usedExtraUsage) ? { extraUsage: true } : {}),
       // The clock is the runner's own. A session that woke for a background
@@ -248,7 +270,11 @@ export class ClaudeAgentRunner implements AgentRunner {
   }
 
   /** What a Stage's environment carries beyond the one it inherits. */
-  private stageEnv(request: StageRequest, session: Mark): Record<string, string> {
+  private stageEnv(
+    request: StageRequest,
+    session: Mark,
+    cap: number | undefined,
+  ): Record<string, string> {
     return {
       // The Stage mark the CLI refuses on, so the session cannot nest a Run.
       [STAGE_ENV_VAR]: request.stage,
@@ -258,8 +284,98 @@ export class ClaudeAgentRunner implements AgentRunner {
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
       // Where the Host has no bash, its own shell is still better than none.
       ...(this.exists(STAGE_SHELL) ? { CLAUDE_CODE_SHELL: STAGE_SHELL } : {}),
+      // So one Bash call can run every Check through the recorder.
+      ...(cap === undefined ? {} : { [BASH_CAP_ENV_VAR]: String(cap) }),
     };
   }
+}
+
+/**
+ * The Bash cap the Stage runs with: the one the pipeline asks for, or the
+ * larger one the Host's environment or the Target's settings already set.
+ * Nothing where the pipeline asks for none, which leaves the CLI's own.
+ */
+function bashCap(request: StageRequest): number | undefined {
+  if (request.bashTimeoutMs === undefined) return undefined;
+  const set = [
+    process.env[BASH_CAP_ENV_VAR],
+    ...TARGET_SETTINGS.map((path) => settingsEnv(join(request.cwd, path), BASH_CAP_ENV_VAR)),
+  ].map(milliseconds);
+  return Math.max(request.bashTimeoutMs, ...set.filter((value) => value !== undefined));
+}
+
+/** A variable a settings file's `env` sets, or nothing where the file sets none or cannot be read. */
+function settingsEnv(path: string, name: string): unknown {
+  try {
+    const settings: unknown = JSON.parse(readFileSync(path, "utf8"));
+    if (typeof settings !== "object" || settings === null) return undefined;
+    const env = (settings as { env?: unknown }).env;
+    return typeof env === "object" && env !== null ? (env as Record<string, unknown>)[name] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A cap as the CLI reads one, a positive whole number of milliseconds, or nothing. */
+function milliseconds(value: unknown): number | undefined {
+  const number = typeof value === "number" ? value : typeof value === "string" ? Number(value.trim()) : NaN;
+  return Number.isSafeInteger(number) && number > 0 ? number : undefined;
+}
+
+/** Where a code Stage's recorder was written, and where it writes the record. */
+interface WrittenRecorder {
+  path: string;
+  record: string;
+}
+
+/**
+ * Write the recorder a code Stage is given, where it is given one, and clear
+ * any record a Stage of that name left in the same directory before, so the
+ * record read after the session is this session's or none.
+ *
+ * The recorder is a shell script naming everything it needs by its absolute
+ * path, this Node and this package's recorder program among them, so it runs
+ * as it is from any directory, with nothing set in the Stage's environment.
+ */
+function writeRecorder(request: StageRequest): WrittenRecorder | undefined {
+  const { recorder } = request;
+  if (recorder === undefined || !isCodeStage(request.stage)) return undefined;
+  const path = resolve(recorderPath(request.logDir, request.stage));
+  const record = resolve(checkRecordPath(request.logDir, request.stage));
+  rmSync(record, { force: true });
+  const spec = {
+    cwd: resolve(request.cwd),
+    record,
+    commands: [...recorder.commands],
+    checkTimeoutMs: recorder.checkTimeoutMs,
+  };
+  const words = [process.execPath, RECORDER_PROGRAM, JSON.stringify(spec)].map(alwaysQuoted);
+  writeFileSync(
+    path,
+    [
+      "#!/bin/sh",
+      `# ticket-runner's Check recorder for this ${request.stage} Stage: it runs every Check in order and records each exit code.`,
+      `exec ${words.join(" ")}`,
+      "",
+    ].join("\n"),
+  );
+  chmodSync(path, 0o755);
+  return { path, record };
+}
+
+
+/** The record at `path` as it was written, or nothing where there is none or it is not JSON. */
+function readCheckRecord(path: string): unknown {
+  try {
+    return JSON.parse(readFileSync(path, "utf8")) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+/** One word of a shell script, single-quoted whatever it holds. */
+function alwaysQuoted(word: string): string {
+  return `'${word.replaceAll("'", `'\\''`)}'`;
 }
 
 /**
@@ -399,6 +515,8 @@ function buildArgs(
   request: StageRequest,
   /** The Host user's own `CLAUDE.md`, by its absolute path. */
   userClaudeMd: string,
+  /** The Bash cap, where the Stage runs with one. */
+  cap: number | undefined,
 ): string[] {
   const args = [
     "--print",
@@ -421,7 +539,12 @@ function buildArgs(
     // The CLI also reads a `.claude/CLAUDE.md` in every directory above the
     // worktree, which on a Target under the Host user's home is theirs again.
     "--settings",
-    JSON.stringify({ claudeMdExcludes: [userClaudeMd] }),
+    JSON.stringify({
+      claudeMdExcludes: [userClaudeMd],
+      // Here as well as in the environment: these settings outrank the
+      // Target's own, whose `env` would otherwise set a smaller cap over it.
+      ...(cap === undefined ? {} : { env: { [BASH_CAP_ENV_VAR]: String(cap) } }),
+    }),
     // The one plugin from that scope a Stage needs, loaded back by its path.
     "--plugin-dir",
     request.pluginDir,

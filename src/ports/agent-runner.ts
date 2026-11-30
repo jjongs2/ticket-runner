@@ -71,6 +71,20 @@ export interface StageRequest {
   /** When set, the Stage is asked for structured output matching this schema. */
   jsonSchema?: unknown;
   /**
+   * The Bash cap the session runs with, in milliseconds, where the config
+   * names any Check: every Stage gets it, so one Bash call can run every Check
+   * through the recorder. Where the Host's environment or the Target's
+   * settings already set a larger one, the larger wins. The CLI's default Bash
+   * timeout is left as it is.
+   */
+  bashTimeoutMs?: number;
+  /**
+   * The Check recorder a code Stage is given where the config names any
+   * Check: the adapter writes it to the path {@link import("../check-record.js").recorderPath} names in the
+   * Stage's log directory, and reads back the Check record it writes.
+   */
+  recorder?: RecorderRequest;
+  /**
    * Whether a Stage that emitted no structured output has failed. Defaults to
    * true.
    *
@@ -82,9 +96,23 @@ export interface StageRequest {
   resultRequired?: boolean;
 }
 
+/** What the recorder a code Stage is given runs. */
+export interface RecorderRequest {
+  /** The configured Checks, in order. */
+  commands: readonly string[];
+  /** How long each Check may run before the recorder kills it: `checkTimeoutMinutes`. */
+  checkTimeoutMs: number;
+}
+
 export interface StageResult {
   ok: boolean;
   failure?: StageFailure;
+  /**
+   * The Check record the Stage's recorder left in its log directory when the
+   * session ended, as it was read, not yet held to anything. Absent where the
+   * Stage was given no recorder, or the recorder wrote no record.
+   */
+  checkRecord?: unknown;
   /** The structured output, present only when `jsonSchema` was requested. */
   result?: unknown;
   /**

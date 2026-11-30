@@ -5,6 +5,7 @@
  */
 
 import type { ListedCriterion } from "./acceptance-criteria.js";
+import type { GivenCheckRecord } from "./check-record.js";
 import type { FailureKind } from "./lifecycle.js";
 import { BRANCH_DEFECT, OWN_DEFECT } from "./note-schema.js";
 import { NOTE_PARTS, type WrittenNote } from "./notes.js";
@@ -81,10 +82,39 @@ function checkList(checks: readonly string[]): string {
  * implement Stage's wall clock. implement's comes after the review, because
  * the review changes code in nearly every Stage.
  */
-function codeChecksLine(checks: readonly string[], afterReview: boolean): string {
+function codeChecksLine(
+  checks: readonly string[],
+  afterReview: boolean,
+  recorder: CheckRecorder | undefined,
+): string {
   if (checks.length === 0) return "";
   const review = afterReview ? " That one run comes after the review's fixes are committed." : "";
-  return `\n- This repository's Checks are ${checkList(checks)}. While you work, run only the tests your change touches. Commit, then run the full Checks once, in the foreground, and commit whatever that run makes you change.${review}`;
+  const through = recorder === undefined ? "" : " through the pipeline's recorder";
+  return `\n- This repository's Checks are ${checkList(checks)}. While you work, run only the tests your change touches. Commit, then run the full Checks once, in the foreground${through}, and commit whatever that run makes you change.${review}${recorderLine(recorder)}`;
+}
+
+/**
+ * The recorder a code Stage runs the Checks through, by its absolute path,
+ * with the timeout its Bash call needs: the CLI caps a call at ten minutes
+ * unless told otherwise, and a Target's suite alone has taken nine. What the
+ * record buys is said, because nothing forces a Stage to run it.
+ */
+export interface CheckRecorder {
+  /** The recorder, by its absolute path. */
+  path: string;
+  /** The `timeout` its Bash call is passed, in milliseconds. */
+  bashTimeoutMs: number;
+  /** How long it lets each Check run before killing it. */
+  checkTimeoutMinutes: number;
+}
+
+function recorderLine(recorder: CheckRecorder | undefined): string {
+  if (recorder === undefined) return "";
+  return `\n- The recorder is \`${recorder.path}\`. Run it as it is, with no arguments, from any directory, and pass the Bash tool a \`timeout\` of ${recorder.bashTimeoutMs}. It runs every Check in order in this worktree, kills one still running after ${minutes(recorder.checkTimeoutMinutes)}, and records each exit code with the tree at \`HEAD\` and whether the worktree was clean, before the first Check and after the last. Piping its output, through \`tail\` or anything else, does not change what it records, and its own exit code is 0 only when every Check passed. When no workflow can run on the pull request, the verify Stage grades a criterion that asks for the Checks to pass on that record, provided your last commit came before it and the worktree was clean, rather than running them again; a run of the Checks made any other way leaves no record.`;
+}
+
+function minutes(count: number): string {
+  return `${count} ${count === 1 ? "minute" : "minutes"}`;
 }
 
 /** The title a code Stage answers, what it is and what it is for, wherever it is told to answer one. */
@@ -172,6 +202,7 @@ const implementGuidance = (
   issueUrl: string,
   base: string,
   checks: readonly string[],
+  recorder: CheckRecorder | undefined,
 ) => `This session is unattended. Follow this guidance as well as the skill's own:
 
 - Make an initial commit before running \`/mattpocock-skills:code-review\`, so the reviewed diff is not empty.
@@ -183,7 +214,7 @@ ${CODE_STAGE_LANGUAGE}
 - Pass the review this Ticket's URL, \`${issueUrl}\`, as the spec. It otherwise looks for the spec in the commit messages, which need not name the Ticket, and reviews with no spec without saying so.
 - Spawn its review sub-agents with \`run_in_background: false\` set explicitly, several in one message so they still run in parallel. Omitting \`run_in_background\` still runs them in the background, and you would then reach your answer before the review has come back.
 - Do not answer the schema until the review has returned and the fixes you take from it are committed. An answer you have already given does not stop you committing: the pipeline waits for this session to exit before it reads the branch.
-- A later answer replaces an earlier one, so if you answer again, repeat every Note you still stand by.${codeChecksLine(checks, true)}
+- A later answer replaces an earlier one, so if you answer again, repeat every Note you still stand by.${codeChecksLine(checks, true, recorder)}
 ${FINISH_GUIDANCE}
 - Do not spawn nested review agents beyond what the skill itself does.
 - Do not push, do not open pull requests and do not close the issue; the pipeline does all three, and names the branch before its first push.
@@ -299,12 +330,12 @@ const NEEDS_A_HUMAN =
  * merged with the branch that made it, and triage opened a bug Ticket for it
  * within hours.
  */
-const verifyInstructions = (checks: readonly string[]) => `You are the verify Stage of an unattended pipeline. Your job is adversarial: try to prove each Acceptance Criterion is NOT met, and find the defects this branch made.
+const verifyInstructions = (checks: readonly string[], ci: CiJudgement) => `You are the verify Stage of an unattended pipeline. Your job is adversarial: try to prove each Acceptance Criterion is NOT met, and find the defects this branch made.
 
 - The pipeline lists the Ticket's Acceptance Criteria below, numbered, each with the indented lines under its checkbox. Read the Ticket for their context, and grade the criteria as listed: answer each by its number, every listed number once and no other.
 - Work in the checked-out branch, which already contains the implementation.
-- Attempt to falsify every criterion: run the code, run the tests that bear on it, and write throwaway tests where that is the only way to tell.${verifyChecksLine(checks)}
-- ${CI_CRITERION_LINE}
+- Attempt to falsify every criterion: run the code, run the tests that bear on it, and write throwaway tests where that is the only way to tell.${verifyChecksLine(checks, ci)}
+- ${ci.workflowsCanRun ? CI_CRITERION_LINE : noWorkflowLines(checks, ci.record !== undefined)}
 - Judge the code as it is. Do not fix anything, and never commit, stage or push. Scratch files are fine; the pipeline discards them.
 - Mark a criterion \`unverifiable\` only when no evidence can be gathered, never as a substitute for looking.
 - When a criterion ${NEEDS_A_HUMAN}, mark it \`unmet\` and say in its evidence that a human decision is needed, naming what it collides with. A workaround that sidesteps the collision does not meet it.
@@ -314,9 +345,63 @@ const verifyInstructions = (checks: readonly string[]) => `You are the verify St
 ${languageLine("your Notes and the verdict's evidence")}`;
 
 /** The Checks as the verify Stage is told about them: run by nobody since the Stage before it, and not its to run. */
-function verifyChecksLine(checks: readonly string[]): string {
+function verifyChecksLine(checks: readonly string[], ci: CiJudgement): string {
   if (checks.length === 0) return "";
-  return `\n- The pipeline does not run its Checks (${checkList(checks)}), and the Stage before you was told to run them once. Do not run them to grade the branch: spend your turns on targeted tests and probes.`;
+  const beyond = ci.workflowsCanRun
+    ? ""
+    : ", beyond what a criterion that asks for nothing but some commands to pass needs, as below";
+  return `\n- The pipeline does not run its Checks (${checkList(checks)}), and the Stage before you was told to run them once. Do not run them to grade the branch${beyond}: spend your turns on targeted tests and probes.`;
+}
+
+/**
+ * What the pipeline judged, before verify started, of whether a workflow can
+ * run on the pull request, as the wait for CI judges it; and where none can,
+ * the Check record verify may grade on, when the Ticket's last code Stage in
+ * this Run left a valid one.
+ */
+export type CiJudgement =
+  | { workflowsCanRun: true }
+  | { workflowsCanRun: false; record?: GivenCheckRecord };
+
+/** The judgement of a pull request a workflow can run on: verify's brief as it always was. */
+const WORKFLOWS_CAN_RUN: CiJudgement = { workflowsCanRun: true };
+
+/**
+ * How the verify Stage grades a criterion that asks for nothing but CI, or
+ * some commands, to pass, where no workflow can run on the pull request:
+ * itself, since no CI will, and on the Check record where it has a valid one.
+ *
+ * The record is not turned into a met criterion by the pipeline. The Checks
+ * and a Target's CI need not run the same commands, so verify matches each
+ * criterion to the Checks it asks for, as it matches one to a workflow's
+ * steps where a workflow can run.
+ */
+function noWorkflowLines(checks: readonly string[], recorded: boolean): string {
+  const judged =
+    "No workflow can run on this pull request: the pipeline judged its workflow files, the paths this branch changes, the workflows GitHub reports disabled and whether Actions is on, as the wait for CI judges them, and no CI will grade it. So nothing is left to CI, and your verdict has no `ci` status.";
+  if (checks.length === 0) {
+    return `${judged} Grade a criterion that asks for nothing but the pull request's CI, or some commands, to pass yourself, running the commands it names.`;
+  }
+  const meaning =
+    'A criterion that names no command, such as "The existing tests pass." or "CI passes.", asks for the configured Checks you judge it to mean, and for every configured Check when in doubt.';
+  const evidence = recorded
+    ? "The Check record below is the pipeline's recorder's, written when the Stage before you ran the Checks on the tree you are grading. Answer such a criterion `met` on that record when every Check it asks for passed there, with evidence naming those Checks and their exit codes. Run yourself any command such a criterion names that the record does not hold."
+    : "No valid Check record covers the tree you are grading, so run yourself the commands such a criterion names, or the configured Checks it asks for.";
+  return `${judged} Grade a criterion that asks for nothing but the pull request's CI, or some commands, to pass yourself. ${meaning}\n- ${evidence}`;
+}
+
+/** The valid Check record verify is given, under a heading of its own; nothing where it is given none. */
+function checkRecordSection(ci: CiJudgement): string {
+  if (ci.workflowsCanRun || ci.record === undefined) return "";
+  const { stage, tree, checks } = ci.record;
+  const lines = checks.map(({ command, exitCode }) => `- \`${command}\`: exit ${exitCode}`);
+  return [
+    "## The Check record",
+    "",
+    `The pipeline's recorder ran these Checks for the ${stage} Stage on tree \`${tree}\`, the tree of the branch tip you are grading, with the worktree clean before the first Check and after the last.`,
+    "",
+    ...lines,
+  ].join("\n");
 }
 
 /** How the verify Stage grades a criterion that asks for nothing but CI, or some commands, to pass. */
@@ -353,12 +438,13 @@ const fixInstructions = (
   kind: FailureKind,
   checks: readonly string[],
   allowance: FixAllowance,
+  recorder: CheckRecorder | undefined,
 ) => `You are the fix Stage of an unattended pipeline. The Ticket below is already implemented on the branch you are on, and one gate failed. ${allowanceSentence(allowance)}
 
 - Commit your fix on the branch you are on, in this worktree. ${NO_OTHER_BRANCH} Do not open pull requests, and do not close the Ticket.
 - Start from the evidence: reproduce the failure, find what actually causes it, and fix that rather than the symptom.
 - Where the failure is an unmet Acceptance Criterion or a defect this branch made, add the regression test that would have caught it and commit it with the fix.${kind === "unmet-criteria" ? `${unmetCauseLines(base)}${HUMAN_DECISION_LINE}` : ""}
-- Stay inside this Ticket's Acceptance Criteria and the defects this branch introduced. Anything else you find belongs to another Ticket, not to this session; record it as a Note rather than mending it.${codeChecksLine(checks, false)}
+- Stay inside this Ticket's Acceptance Criteria and the defects this branch introduced. Anything else you find belongs to another Ticket, not to this session; record it as a Note rather than mending it.${codeChecksLine(checks, false, recorder)}
 ${FINISH_GUIDANCE}
 - Write commit subjects ${SUBJECT_RULE}. The pipeline re-runs the verify Stage as soon as you finish.
 ${fixTitleGuidance(base)}
@@ -534,10 +620,11 @@ export function implementPrompt(
   selfHosted: boolean,
   checks: readonly string[],
   standingNotes?: number,
+  recorder?: CheckRecorder,
 ): string {
   return sections([
     `/mattpocock-skills:implement ${issueUrl}`,
-    implementGuidance(issueUrl, base, checks),
+    implementGuidance(issueUrl, base, checks, recorder),
     stageBoundary(selfHosted),
     notesGuidance(standingNotes),
     extraPrompt,
@@ -550,6 +637,8 @@ export interface VerifyBrief {
   criteria?: readonly ListedCriterion[];
   /** The Notes this Ticket's implement and fix Stages wrote in this Run. */
   written?: readonly WrittenNote[];
+  /** Whether a workflow can run on the pull request, and the Check record where none can. */
+  ci?: CiJudgement;
 }
 
 /**
@@ -567,12 +656,13 @@ export function verifyPrompt(
   checks: readonly string[],
   standingNotes?: number,
   unmetBefore?: string,
-  { criteria = [], written = [] }: VerifyBrief = {},
+  { criteria = [], written = [], ci = WORKFLOWS_CAN_RUN }: VerifyBrief = {},
 ): string {
   return sections([
     `Ticket: ${issueUrl}`,
-    verifyInstructions(checks),
+    verifyInstructions(checks, ci),
     criteriaSection(criteria),
+    checkRecordSection(ci),
     unmetBefore === undefined ? "" : unmetBeforeSection(unmetBefore),
     writtenNotesSection(written),
     stageBoundary(selfHosted),
@@ -614,10 +704,11 @@ export function fixPrompt(
   standingNotes?: number,
   answers: BranchAnswers = {},
   allowance: FixAllowance = BUDGET_SPENT,
+  recorder?: CheckRecorder,
 ): string {
   return sections([
     `Ticket: ${issueUrl}`,
-    fixInstructions(base, failure.kind, checks, allowance),
+    fixInstructions(base, failure.kind, checks, allowance, recorder),
     failureSection(failure, base),
     answersSection(answers),
     stageBoundary(selfHosted),
