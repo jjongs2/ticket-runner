@@ -4,6 +4,65 @@ One section per Version, newest first, written in the Version PR that cut it and
 published as the body of that Version's GitHub Release (ADR-0007). The shape is
 `docs/templates/version-notes.md`.
 
+## 0.6.8 (2026-11-30)
+
+A Run runs no Check on a Ticket's branch and leaves the merge to the pull request's CI, and in a terminal it shows what each Lane is doing.
+
+### Stages
+
+- A Stage has no turn limit, and the progress comment shows its context ([#359])
+- Code Stages run the Checks once through a recorder, and verify grades on its record when no workflow can run ([#369], [#384])
+- verify answers `ci` for a criterion that asks only for CI or some commands to pass ([#352])
+- A fix Stage mends the promise a failure breaks, wherever the branch's changes break it ([#361])
+- A fix for criteria added after a Hand-off spends no fix budget ([#355])
+- A `pr` Stage revises a handed-back Ticket's pull request prose ([#357])
+- A Stage's prompt goes in on stdin, so `pkill -f` on a Check's command ends no Stage ([#364])
+
+### Runs
+
+- No Check runs on a Ticket's branch; the pull request's CI gates the merge ([#352])
+- The branch is renamed `agent/<n>-<slug>` once the implement Stage has committed ([#349])
+- The wait for CI is skipped for a workflow GitHub has disabled ([#365])
+- A Hand-off with no commit beyond the base pushes nothing and opens no draft ([#364])
+- A Stage's output is written once, live, as its transcript ([#353])
+
+### Terminal
+
+- A Run in a terminal shows what each Lane is doing in a live status ([#373])
+- The live status sets apart what ticks, redraws once a resize settles, and counts down in whole minutes ([#376], [#380], [#383])
+- A Run's lines sit tighter under a full-width rule and survive a narrowed terminal ([#378])
+- A Run's lines are coloured by what they ask ([#349])
+- What the CLI prints says the glossary's terms in plain words ([#374])
+
+### Docs
+
+- The wiki is deployed from a version's tag when that version is cut ([#367])
+
+### After upgrading
+
+1. In each Target's `ticket-runner.json`, delete `maxTurns` from every Stage under `stages`: a Run refuses to start while it is there
+2. In each Target, make CI run the `checks` commands on a pull request: a Run no longer runs them on a branch, and a Target with no CI merges code nothing ran
+3. Run `ticket-runner init` in each Target, then commit and push what it writes: the conventions document and the Operator's skill now describe the renamed branch, the recorded Checks, no Check run on a branch and the `pr` Stage
+
+[#349]: https://github.com/jjongs2/ticket-runner/pull/349
+[#352]: https://github.com/jjongs2/ticket-runner/pull/352
+[#353]: https://github.com/jjongs2/ticket-runner/pull/353
+[#355]: https://github.com/jjongs2/ticket-runner/pull/355
+[#357]: https://github.com/jjongs2/ticket-runner/pull/357
+[#359]: https://github.com/jjongs2/ticket-runner/pull/359
+[#361]: https://github.com/jjongs2/ticket-runner/pull/361
+[#364]: https://github.com/jjongs2/ticket-runner/pull/364
+[#365]: https://github.com/jjongs2/ticket-runner/pull/365
+[#367]: https://github.com/jjongs2/ticket-runner/pull/367
+[#369]: https://github.com/jjongs2/ticket-runner/pull/369
+[#373]: https://github.com/jjongs2/ticket-runner/pull/373
+[#374]: https://github.com/jjongs2/ticket-runner/pull/374
+[#376]: https://github.com/jjongs2/ticket-runner/pull/376
+[#378]: https://github.com/jjongs2/ticket-runner/pull/378
+[#380]: https://github.com/jjongs2/ticket-runner/pull/380
+[#383]: https://github.com/jjongs2/ticket-runner/pull/383
+[#384]: https://github.com/jjongs2/ticket-runner/pull/384
+
 ## 0.6.7 (2026-11-22)
 
 A pull request with no checks merges instead of being handed off, and a Stage loads nothing from the Host user's scope but the plugin.
