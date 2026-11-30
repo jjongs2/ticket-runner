@@ -898,7 +898,7 @@ describe("the Check recorder and the Check record", () => {
 
   describe("verify's tests beside a valid record", () => {
     const VERIFY_LINE =
-      "- Every test the recorded Checks run passed on the tree you are grading, as the Check record below shows, so running such a test unchanged, for any criterion, shows nothing the record does not. Read what those tests assert, and run throwaway tests and probes instead. A test you cannot tell the recorded Checks run, such as one in a suite they leave out, you may run.";
+      "- Every test the recorded Checks run passed on the tree you are grading, as the Check record below shows, so running such a test unchanged, for any criterion, shows nothing the record does not. Read what those tests assert, and run throwaway tests and probes instead. A test you cannot tell the recorded Checks run, such as one in a suite they leave out, you may run. Nor does this stop you running a command the record does not hold, as below.";
     const recorded = () =>
       verifyPrompt(url, "", OTHER_TARGET, CHECKS, undefined, undefined, { ci: { workflowsCanRun: false, record: RECORD } });
 

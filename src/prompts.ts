@@ -354,7 +354,7 @@ const verifyInstructions = (checks: readonly string[], ci: CiJudgement) => `You 
 - The pipeline lists the Ticket's Acceptance Criteria below, numbered, each with the indented lines under its checkbox. Read the Ticket for their context, and grade the criteria as listed: answer each by its number, every listed number once and no other.
 - Work in the checked-out branch, which already contains the implementation.
 - Attempt to falsify every criterion: ${falsifyLine(ci)}${verifyChecksLine(checks, ci)}${recordedTestsLine(ci)}
-- ${ci.workflowsCanRun ? CI_CRITERION_LINE : noWorkflowLines(checks, ci.record !== undefined)}
+- ${ci.workflowsCanRun ? CI_CRITERION_LINE : noWorkflowLines(checks, recorded(ci))}
 - Judge the code as it is. Do not fix anything, and never commit, stage or push. Scratch files are fine; the pipeline discards them.
 - Mark a criterion \`unverifiable\` only when no evidence can be gathered, never as a substitute for looking.
 - When a criterion ${NEEDS_A_HUMAN}, mark it \`unmet\` and say in its evidence that a human decision is needed, naming what it collides with. A workaround that sidesteps the collision does not meet it.
@@ -402,7 +402,7 @@ function falsifyLine(ci: CiJudgement): string {
  */
 function recordedTestsLine(ci: CiJudgement): string {
   if (!recorded(ci)) return "";
-  return "\n- Every test the recorded Checks run passed on the tree you are grading, as the Check record below shows, so running such a test unchanged, for any criterion, shows nothing the record does not. Read what those tests assert, and run throwaway tests and probes instead. A test you cannot tell the recorded Checks run, such as one in a suite they leave out, you may run.";
+  return "\n- Every test the recorded Checks run passed on the tree you are grading, as the Check record below shows, so running such a test unchanged, for any criterion, shows nothing the record does not. Read what those tests assert, and run throwaway tests and probes instead. A test you cannot tell the recorded Checks run, such as one in a suite they leave out, you may run. Nor does this stop you running a command the record does not hold, as below.";
 }
 
 /**
@@ -428,7 +428,7 @@ const WORKFLOWS_CAN_RUN: CiJudgement = { workflowsCanRun: true };
  * criterion to the Checks it asks for, as it matches one to a workflow's
  * steps where a workflow can run.
  */
-function noWorkflowLines(checks: readonly string[], recorded: boolean): string {
+function noWorkflowLines(checks: readonly string[], hasRecord: boolean): string {
   const judged =
     "No workflow can run on this pull request: the pipeline judged its workflow files, the paths this branch changes, the workflows GitHub reports disabled and whether Actions is on, as the wait for CI judges them, and no CI will grade it. So nothing is left to CI, and your verdict has no `ci` status.";
   if (checks.length === 0) {
@@ -436,7 +436,7 @@ function noWorkflowLines(checks: readonly string[], recorded: boolean): string {
   }
   const meaning =
     'A criterion that names no command, such as "The existing tests pass." or "CI passes.", asks for the configured Checks you judge it to mean, and for every configured Check when in doubt.';
-  const evidence = recorded
+  const evidence = hasRecord
     ? "The Check record below is the pipeline's recorder's, written when the Stage before you ran the Checks on the tree you are grading. Answer such a criterion `met` on that record when every Check it asks for passed there, with evidence naming those Checks and their exit codes. Run yourself any command such a criterion names that the record does not hold."
     : "No valid Check record covers the tree you are grading, so run yourself the commands such a criterion names, or the configured Checks it asks for.";
   return `${judged} Grade a criterion that asks for nothing but the pull request's CI, or some commands, to pass yourself. ${meaning}\n- ${evidence}`;
