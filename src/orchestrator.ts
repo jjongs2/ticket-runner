@@ -1397,7 +1397,6 @@ async function runStage(
   return result;
 }
 
-
 /**
  * The recorder a code Stage's prompt names, by its absolute path, with the
  * Bash timeout to run it under; nothing where the config names no Check, and

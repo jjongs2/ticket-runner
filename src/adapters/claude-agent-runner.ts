@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkRecordPath, isCodeStage, recorderPath } from "../check-record.js";
+import type { RecorderSpec } from "./check-recorder.js";
 import { API_KEY_ENV_VAR, type Credential } from "../credential.js";
 import {
   type AgentPreflight,
@@ -235,11 +236,11 @@ export class ClaudeAgentRunner implements AgentRunner {
     // Started before the child, so a Run killed mid-Stage still leaves the
     // command line, its prompt and everything printed so far behind.
     const log = startStageLog(request, commandLine, promptPath, process.env[API_KEY_ENV_VAR]);
-    const recorder = writeRecorder(request);
+    const record = writeRecorder(request);
     const execution = await this.spawn(request, args, env, session, log);
 
     log.close(execution);
-    const checkRecord = recorder === undefined ? undefined : readCheckRecord(recorder.record);
+    const checkRecord = record === undefined ? undefined : readCheckRecord(record);
     const events = parseEvents(execution.stdout);
 
     const results = events.filter(isResultEvent);
@@ -322,12 +323,6 @@ function milliseconds(value: unknown): number | undefined {
   return Number.isSafeInteger(number) && number > 0 ? number : undefined;
 }
 
-/** Where a code Stage's recorder was written, and where it writes the record. */
-interface WrittenRecorder {
-  path: string;
-  record: string;
-}
-
 /**
  * Write the recorder a code Stage is given, where it is given one, and clear
  * any record a Stage of that name left in the same directory before, so the
@@ -336,14 +331,15 @@ interface WrittenRecorder {
  * The recorder is a shell script naming everything it needs by its absolute
  * path, this Node and this package's recorder program among them, so it runs
  * as it is from any directory, with nothing set in the Stage's environment.
+ * Answers where the recorder writes its record.
  */
-function writeRecorder(request: StageRequest): WrittenRecorder | undefined {
+function writeRecorder(request: StageRequest): string | undefined {
   const { recorder } = request;
   if (recorder === undefined || !isCodeStage(request.stage)) return undefined;
   const path = resolve(recorderPath(request.logDir, request.stage));
   const record = resolve(checkRecordPath(request.logDir, request.stage));
   rmSync(record, { force: true });
-  const spec = {
+  const spec: RecorderSpec = {
     cwd: resolve(request.cwd),
     record,
     commands: [...recorder.commands],
@@ -360,9 +356,8 @@ function writeRecorder(request: StageRequest): WrittenRecorder | undefined {
     ].join("\n"),
   );
   chmodSync(path, 0o755);
-  return { path, record };
+  return record;
 }
-
 
 /** The record at `path` as it was written, or nothing where there is none or it is not JSON. */
 function readCheckRecord(path: string): unknown {
