@@ -3,6 +3,10 @@ import { throwOnFailure } from "./adapters/exec.js";
 import { OutsideFault, faultSide, firstLine, isGitHubFault } from "./outside-fault.js";
 import { failedExecution } from "./testing/executions.js";
 
+/** What `gh` printed when GitHub refused a merge an earlier try had started. */
+const MERGE_IN_PROGRESS =
+  '{"message":"Merge already in progress","documentation_url":"https://docs.github.com/rest/pulls/pulls#merge-a-pull-request","status":"405"}gh: Merge already in progress (HTTP 405)';
+
 describe("whose fault a failed command is", () => {
   it.each([
     "gh: Bad Gateway (HTTP 502)",
@@ -10,7 +14,7 @@ describe("whose fault a failed command is", () => {
     "HTTP 503: Service Unavailable (https://api.github.com/repos/acme/repo)",
     "unexpected end of JSON input",
     "invalid character '<' looking for beginning of value",
-    '{"message":"Merge already in progress","documentation_url":"https://docs.github.com/rest/pulls/pulls#merge-a-pull-request","status":"405"}gh: Merge already in progress (HTTP 405)',
+    MERGE_IN_PROGRESS,
   ])("reads `gh` printing %s as GitHub's", (output) => {
     expect(faultSide("gh", output)).toBe("github");
   });
@@ -54,10 +58,7 @@ describe("whose fault a failed command is", () => {
   });
 
   it("reads a merge GitHub is still working through as GitHub's, and no other 405", () => {
-    const inProgress =
-      '{"message":"Merge already in progress","documentation_url":"https://docs.github.com/rest/pulls/pulls#merge-a-pull-request","status":"405"}gh: Merge already in progress (HTTP 405)';
-
-    expect(isGitHubFault(inProgress)).toBe(true);
+    expect(isGitHubFault(MERGE_IN_PROGRESS)).toBe(true);
     expect(isGitHubFault("gh: Pull Request is not mergeable (HTTP 405)")).toBe(false);
   });
 

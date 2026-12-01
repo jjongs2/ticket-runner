@@ -954,8 +954,9 @@ export class GhTracker implements Tracker {
    * One `gh` call, tried again while GitHub fails on its own side.
    *
    * A 5xx, a merge answered with `Merge already in progress`, or an answer
-   * that is not the complete JSON the caller reads, is GitHub's: the call waits and tries again, {@link GITHUB_RETRY_DELAYS_MS}
-   * apart, and one that still fails after the last is an {@link OutsideFault}
+   * that is not the complete JSON the caller reads, is GitHub's: the call
+   * waits and tries again, {@link GITHUB_RETRY_DELAYS_MS} apart, and one that
+   * still fails after the last is an {@link OutsideFault}
    * — or, for a caller that takes failures as answers, the failure it met.
    * Every other failure is the caller's at once, as it always was, unless the
    * call can tell it has landed: a refusal that follows a try GitHub failed may
