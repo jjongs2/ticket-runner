@@ -1906,6 +1906,52 @@ describe("GitHub failing on its own side", () => {
     expect(calls.filter((args) => args.includes("PUT"))).toHaveLength(1);
   });
 
+  describe("a merge GitHub is still working through", () => {
+    /** What `gh` printed when GitHub refused a merge an earlier try had started. */
+    const IN_PROGRESS = failedExecution("gh: Merge already in progress (HTTP 405)", {
+      stdout:
+        '{"message":"Merge already in progress","documentation_url":"https://docs.github.com/rest/pulls/pulls#merge-a-pull-request","status":"405"}',
+    });
+    const pullRequest = (merged: boolean) =>
+      ok(JSON.stringify({ number: 12, draft: false, merged, head: { sha: "abc" } }));
+    const merges = () => calls.filter((args) => args.includes("PUT"));
+    const merge = (gh: ReturnType<typeof timed>) =>
+      gh.squashMerge(12, { subject: "feat: x (#12)", body: "Closes #2" });
+
+    it("merges again after the schedule's first wait", async () => {
+      const gh = timed(IN_PROGRESS, pullRequest(false), ok("{}"));
+
+      await merge(gh);
+
+      expect(merges()).toHaveLength(2);
+      expect(waits).toEqual([GITHUB_RETRY_DELAYS_MS[0]]);
+    });
+
+    it("counts the merge done when the glance after the wait reads the pull request as merged", async () => {
+      const gh = timed(IN_PROGRESS, pullRequest(true));
+
+      await merge(gh);
+
+      expect(merges()).toHaveLength(1);
+    });
+
+    it.each([
+      ["every try answers it", () => IN_PROGRESS],
+      ["the tries answer it and a 5xx in turn", (n: number) => (n % 2 === 0 ? failedExecution(BAD_GATEWAY) : IN_PROGRESS)],
+    ])("throws GitHub's fault after every try when %s", async (_, answer) => {
+      const queued = Array.from({ length: TRIES }, (_, n) =>
+        n === 0 ? [answer(n)] : [pullRequest(false), answer(n)],
+      ).flat();
+      const gh = timed(...queued);
+
+      const merging = merge(gh);
+
+      await expect(merging).rejects.toBeInstanceOf(OutsideFault);
+      await expect(merging).rejects.toMatchObject({ side: "github" });
+      expect(merges()).toHaveLength(TRIES);
+    });
+  });
+
   it("merges again after a 5xx when the pull request has not merged", async () => {
     const gh = timed(
       failedExecution(BAD_GATEWAY),

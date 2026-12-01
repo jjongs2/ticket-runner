@@ -2,15 +2,16 @@
  * A fault of GitHub's or of the Host's, which says nothing about the Ticket.
  *
  * Read off what `gh` and git print, since that is all either says about why it
- * failed: GitHub answering with a 5xx status or with a response that is not
- * complete JSON, and git unable to connect to or authenticate with the remote.
+ * failed: GitHub answering with a 5xx status, with a response that is not
+ * complete JSON, or with `Merge already in progress`, and git unable to connect
+ * to or authenticate with the remote.
  * A Ticket that meets one is released rather than handed off, as over a
  * failing base branch: a human relabelling it would change nothing in its work,
  * and every Ticket behind it would meet the same fault.
  *
  * Everything else a command prints is the Ticket's to answer for, as before: a
- * GitHub 4xx, and a git failure that persists, such as a pull refused over a
- * base branch that has really diverged.
+ * GitHub 4xx other than that merge, and a git failure that persists, such as a
+ * pull refused over a base branch that has really diverged.
  */
 
 /** Whose side the fault is on: GitHub's, or the git remote's. */
@@ -32,14 +33,18 @@ export class OutsideFault extends Error {
 }
 
 /**
- * GitHub failing on its own side: a 5xx status as `gh` reports it, and a
- * response `gh` could not read as JSON, which is how a gateway that cut the
- * answer short shows.
+ * GitHub failing on its own side: a 5xx status as `gh` reports it, a response
+ * `gh` could not read as JSON, which is how a gateway that cut the answer short
+ * shows, and a merge GitHub answers with `Merge already in progress`, its 405
+ * while it still works through a merge an earlier try started as it failed.
+ * Every other 405, such as a pull request that is not mergeable, is the
+ * Ticket's.
  */
 const GITHUB_FAULTS = [
   /\bHTTP 5\d\d\b/,
   /unexpected end of JSON input/i,
   /invalid character .{1,12} looking for beginning of value/,
+  /Merge already in progress/,
 ];
 
 /**
