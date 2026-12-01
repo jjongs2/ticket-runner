@@ -1690,8 +1690,8 @@ describe("GitHub failing on its own side", () => {
     expect(total).toBeLessThanOrEqual(70_000);
   });
 
-  it("throws a read that fails every try as GitHub's fault, naming the command and the first line", async () => {
-    const gh = timed(...failing(`${BAD_GATEWAY}\nsecond line`));
+  it("throws a read that fails every try as GitHub's fault, naming the command and its one line", async () => {
+    const gh = timed(...failing(BAD_GATEWAY));
 
     const reading = gh.currentUser();
 
@@ -1703,6 +1703,15 @@ describe("GitHub failing on its own side", () => {
     });
     expect(calls).toHaveLength(TRIES);
     expect(waits).toEqual(GITHUB_RETRY_DELAYS_MS);
+  });
+
+  it("gives a fault whose standard error runs to several lines the command as its one line", async () => {
+    const gh = timed(...failing(`${BAD_GATEWAY}\nsecond line`));
+
+    await expect(gh.currentUser()).rejects.toMatchObject({
+      side: "github",
+      line: "`gh api user --jq .login` exited 1",
+    });
   });
 
   it("tries a read again whose answer is not complete JSON", async () => {
@@ -1717,10 +1726,18 @@ describe("GitHub failing on its own side", () => {
     expect(waits).toHaveLength(1);
   });
 
-  it("throws an answer that is never complete JSON as GitHub's fault", async () => {
+  it("throws an answer that is never complete JSON as GitHub's fault, the parse error its one line", async () => {
     const gh = timed(...Array.from({ length: TRIES }, () => ok('{"number": 2')));
 
-    await expect(gh.getIssue(2)).rejects.toMatchObject({ side: "github" });
+    const reading = gh.getIssue(2);
+
+    await expect(reading).rejects.toMatchObject({ side: "github" });
+    const fault = (await reading.catch((error: unknown) => error)) as OutsideFault;
+    expect(fault.message.split("\n")[0]).toBe(fault.line);
+    expect(fault.line).toMatch(/JSON/);
+    expect(fault.message.split("\n")[1]).toMatch(
+      /^`gh api .*` answered with a response that is not complete JSON$/,
+    );
     expect(calls).toHaveLength(TRIES);
   });
 

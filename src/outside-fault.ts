@@ -23,7 +23,10 @@ export class OutsideFault extends Error {
     readonly side: FaultSide,
     /** The command as a human would type it, on one line. */
     readonly command: string,
-    /** The first line of what it printed, which is what the Run's last line quotes. */
+    /**
+     * The failure's one line ({@link import("./failure-message.js").commandFailure}),
+     * which the Release's line and the Run's last line give.
+     */
     readonly line: string,
     message: string,
   ) {
@@ -95,14 +98,4 @@ export function faultSide(command: string, output: string): FaultSide | undefine
   if (command === "gh" && isGitHubFault(output)) return "github";
   if (command === "git" && isRemoteFault(output)) return "remote";
   return undefined;
-}
-
-/** The first line of `output` with anything on it, trimmed; empty when there is none. */
-export function firstLine(output: string): string {
-  return (
-    output
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .find((line) => line !== "") ?? ""
-  );
 }

@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 import { UNCHECKED_BOX } from "./acceptance-criteria.js";
 import { tickCriteria } from "./criteria.js";
 import { throwOnFailure } from "./adapters/exec.js";
+import { columns } from "./cut-to-width.js";
+import { codeSpan } from "./failure-message.js";
+import { execution } from "./testing/executions.js";
 import { MAX_TAIL_CHARS } from "./log-tail.js";
 import { type Billing, emptyBilling } from "./credential.js";
+import type { TicketOutcome } from "./orchestrator.js";
 import type { RunStop } from "./run.js";
 import { type Paint, terminalPaint, withoutColour } from "./terminal-colour.js";
 import { linkNumbers } from "./terminal-links.js";
@@ -27,7 +31,6 @@ import {
   mergeByHandComment,
   noteComment,
   notesIssue,
-  columns,
   pullRequestBody,
   runSummary,
   squashCommit,
@@ -78,8 +81,55 @@ const SSH_OUTPUT = [
 /** The message that reached the hand-off, whole. */
 const UNEXPECTED = `${PULL_FAILED}\n${SSH_OUTPUT}`;
 
-/** What `gh` printed when a call to open a pull request failed. */
-const GH_OUTPUT = "HTTP 502: Bad Gateway";
+/**
+ * What `gh` printed when a call to open a pull request failed: two lines of
+ * standard error, so its one line is the command and how it exited.
+ */
+const GH_OUTPUT = "HTTP 502: Bad Gateway\nretry later";
+
+/** A merge GitHub would not take, printed as `gh api` prints it: the body on stdout, its line on stderr. */
+const NOT_MERGEABLE_BODY =
+  '{"message":"Pull Request is not mergeable","documentation_url":"https://docs.github.com/rest/pulls/pulls#merge-a-pull-request","status":"405"}';
+const NOT_MERGEABLE_LINE = "gh: Pull Request is not mergeable (HTTP 405)";
+const MERGE_FAILED =
+  "`gh api --method PUT repos/{owner}/{repo}/pulls/9/merge -f merge_method=squash -f commit_title=feat: x (#9) -f commit_message=Closes #5 …` exited 1";
+
+/** The message `throwOnFailure` throws for `args` failing with `stdout` and one line of `stderr`. */
+function failedWith(command: string, args: string[], stdout: string, stderr: string): string {
+  try {
+    throwOnFailure(command, args, execution({ exitCode: 1, stdout, stderr }));
+  } catch (error) {
+    return (error as Error).message;
+  }
+  throw new Error("throwOnFailure did not throw");
+}
+
+/** The merge's failure as it reaches a hand-off: its one line, the command, then the output. */
+const NOT_MERGEABLE = failedWith(
+  "gh",
+  [
+    "api",
+    "--method",
+    "PUT",
+    "repos/{owner}/{repo}/pulls/9/merge",
+    "-f",
+    "merge_method=squash",
+    "-f",
+    "commit_title=feat: x (#9)",
+    "-f",
+    "commit_message=Closes #5\n\nWhat it does.",
+  ],
+  NOT_MERGEABLE_BODY,
+  `${NOT_MERGEABLE_LINE}\n`,
+);
+
+/** A pull that SSH refused with one line of standard error. */
+const PERMISSION_DENIED = failedWith(
+  "git",
+  ["pull", "--ff-only", "origin", "main"],
+  "",
+  "git@github.com: Permission denied (publickey).",
+);
 
 /**
  * The message `throwOnFailure` builds when the `gh api` call that opens a
@@ -113,10 +163,10 @@ function failedPullRequest(body: string): string {
 
 /** The one line such a failure is shown as, for a body whose first line is this. */
 function ghFailed(bodyLine: string): string {
-  return (
-    "`gh api --method POST repos/{owner}/{repo}/pulls -f base=main -f head=agent/5-x " +
-    `-f title=feat: x -f body=${bodyLine} … -F draft=false\` exited 1`
-  );
+  const command =
+    "gh api --method POST repos/{owner}/{repo}/pulls -f base=main -f head=agent/5-x " +
+    `-f title=feat: x -f body=${bodyLine} … -F draft=false`;
+  return `${codeSpan(command)} exited 1`;
 }
 
 /**
@@ -216,6 +266,15 @@ describe("draftPullRequestBody", () => {
     expect(body).toContain(`**Handed off at pr.** ${ghFailed(gh.first)}\n\n`);
     expect(body).toContain(GH_EVIDENCE);
     expect(body).not.toContain("What it does.");
+  });
+
+  it("opens a failure whose standard error held one line with that line as a code span, the command first in Evidence", () => {
+    const body = draftPullRequestBody({ ...base, stage: "merge", failure: NOT_MERGEABLE });
+
+    expect(body).toContain(`**Handed off at merge.** \`${NOT_MERGEABLE_LINE}\`\n\n`);
+    expect(body).toContain(
+      ["```", MERGE_FAILED, NOT_MERGEABLE_BODY, NOT_MERGEABLE_LINE, "```"].join("\n"),
+    );
   });
 
   it("shows no evidence for a failure the pipeline gave one line", () => {
@@ -392,14 +451,6 @@ describe("squashCommit", () => {
   });
 });
 
-describe("columns", () => {
-  it("counts ASCII as one column each and Hangul syllables as two", () => {
-    expect(columns("abc")).toBe(3);
-    expect(columns("한국어")).toBe(6);
-    expect(columns("a 한")).toBe(4);
-  });
-});
-
 describe("wrapLines", () => {
   it("leaves a line of exactly 72 columns as it is", () => {
     const line = "a".repeat(72);
@@ -523,6 +574,24 @@ describe("handoffComment", () => {
     expect(comment).toContain(GH_EVIDENCE);
     expect(comment).not.toContain("What it does.");
     expect(comment).not.toContain("playwright");
+  });
+
+  it("gives a failure whose standard error held one line that line as a code span, and the command and output as evidence", () => {
+    const comment = handoffComment({ ...base, stage: "merge", failure: NOT_MERGEABLE, evidence: "" });
+
+    expect(comment).toContain(`- Failure: \`${NOT_MERGEABLE_LINE}\`\n- Branch`);
+    expect(comment).toContain(
+      ["<details><summary>Evidence</summary>", "", "```", MERGE_FAILED, NOT_MERGEABLE_BODY, NOT_MERGEABLE_LINE, "```"].join("\n"),
+    );
+  });
+
+  it("quotes a line SSH printed as a code span, so it renders as written rather than as a mail link", () => {
+    const comment = handoffComment({ ...base, stage: "rebase", failure: PERMISSION_DENIED, evidence: "" });
+
+    expect(comment).toContain("- Failure: `git@github.com: Permission denied (publickey).`\n");
+    expect(comment).toContain(
+      ["```", PULL_FAILED, "git@github.com: Permission denied (publickey).", "```"].join("\n"),
+    );
   });
 
   it("says so when the Ticket had already spent its fix budget", () => {
@@ -874,6 +943,123 @@ describe("runSummary", () => {
     ]);
   });
 
+  describe("cut to the terminal's width", () => {
+    const longTitle =
+      "Import each file in a call of the importer, reporting each refusal by the name of the file it refused";
+    const longLine = `${NOT_MERGEABLE_LINE} while GitHub was still checking the branch it was asked to merge`;
+    const summaryAt = (width: number | undefined, outcomes: TicketOutcome[], stop: RunStop = FRONTIER_EMPTY) =>
+      runSummary({
+        credential: "subscription",
+        version: VERSION,
+        runId: "r1",
+        durationMs: 0,
+        outcomes,
+        stop,
+        ...(width === undefined ? {} : { width }),
+      });
+
+    it("cuts a handed row's title first and keeps what follows it whole, at a width of 80", () => {
+      const summary = summaryAt(80, [{ ...handed, title: longTitle, stage: "merge", failure: NOT_MERGEABLE }]);
+
+      const row = summary.split("\n").find((line) => line.includes("handed")) as string;
+      expect(row).toBe(`  handed   #5 Import eac\u2026 · merge · ${NOT_MERGEABLE_LINE}`);
+      expect(columns(row)).toBe(80);
+    });
+
+    it("cuts a handed row at its end once its title is down to the ellipsis, at a width of 80", () => {
+      const summary = summaryAt(80, [{ ...handed, title: longTitle, stage: "merge", failure: longLine }]);
+
+      const row = summary.split("\n").find((line) => line.includes("handed")) as string;
+      expect(row.startsWith("  handed   #5 \u2026 · merge · gh: Pull Request is not mergeable")).toBe(true);
+      expect(row.endsWith("\u2026")).toBe(true);
+      expect(columns(row)).toBe(80);
+    });
+
+    it("draws the example of a 4xx at a width of 100 as the Ticket gives it", () => {
+      const summary = summaryAt(
+        100,
+        [
+          {
+            ...merged,
+            ticket: 4,
+            pullRequest: 8,
+            title: "Show how far a long upload has come while it runs, and let the owner edit an upload's name",
+          },
+          {
+            ...handed,
+            title: "Import each file in a call of the importer, and report each refusal",
+            stage: "merge",
+            failure: NOT_MERGEABLE,
+          },
+        ],
+      );
+
+      expect(summary).toContain(
+        "  merged   #4 Show how far a long upload has come while it runs, and let the owner edit an \u2026 (PR #8)\n",
+      );
+      expect(summary).toContain(
+        "  handed   #5 Import each file in a call of \u2026 · merge · gh: Pull Request is not mergeable (HTTP 405)\n",
+      );
+    });
+
+    it("fits every line of the summary to the width, the last line included", () => {
+      const summary = summaryAt(
+        40,
+        [{ ...released, cause: "github", stage: "merge", fault: { command: "gh api", line: longLine } }],
+        { reason: "github", command: "gh api", line: longLine },
+      );
+
+      for (const line of summary.split("\n")) expect(columns(line)).toBeLessThanOrEqual(40);
+      expect(summary.trimEnd().split("\n").at(-1)).toBe("GitHub failure · gh: Pull Request is no\u2026");
+    });
+
+    it("cuts nothing where there is no width", () => {
+      const summary = summaryAt(undefined, [
+        { ...handed, title: longTitle, stage: "merge", failure: NOT_MERGEABLE },
+      ]);
+
+      expect(summary).toContain(`  handed   #5 ${longTitle} · merge · ${NOT_MERGEABLE_LINE}\n`);
+      expect(summary).not.toContain("\u2026");
+    });
+
+    /** `text` with each OSC 8 link written as the text it shows. */
+    const withoutLinks = (text: string) => text.replace(/\x1b\]8;;[^\x1b]*\x1b\\/g, "");
+
+    it("leaves a #N the title's cut shortens unlinked", () => {
+      const summary = runSummary({
+        credential: "subscription",
+        version: VERSION,
+        runId: "r1",
+        durationMs: 0,
+        outcomes: [{ ...merged, pullRequest: 99, title: `${"x".repeat(50)} after #12345 lands` }],
+        stop: FRONTIER_EMPTY,
+        width: 84,
+        paint: terminalPaint("acme/shop", false),
+      });
+
+      const row = summary.split("\n").find((line) => line.includes("merged")) as string;
+      expect(withoutLinks(row)).toBe(`  merged   #3 ${"x".repeat(50)} after #12\u2026 (PR #99)`);
+      expect(row).not.toContain("issues/12\x1b");
+      expect(row).toContain("issues/3\x1b");
+    });
+
+    it("links no #N inside a command quoted in backticks, on a row or the last line", () => {
+      const line = "`gh api -f commit_title=feat: x (#9) -f commit_message=Closes #5 …` exited 1";
+      const summary = runSummary({
+        credential: "subscription",
+        version: VERSION,
+        runId: "r1",
+        durationMs: 0,
+        outcomes: [{ ...handed, stage: "merge", failure: `${line}\nsome output` }],
+        stop: { reason: "github", command: "gh api", line },
+        paint: terminalPaint("acme/shop", false),
+      });
+
+      expect(summary).not.toContain("issues/9\x1b");
+      expect(summary.match(/issues\/5\x1b/g)).toHaveLength(1);
+    });
+  });
+
   describe("in colour", () => {
     const paint = terminalPaint("acme/shop", true);
     const blue = (number: number) =>
@@ -1088,9 +1274,7 @@ describe("runSummary", () => {
     expect(summary).toContain(
       "  handed   #5 Fix Stage with a single retry · verify · 1 unmet · hand-off cut short · GitHub failure\n",
     );
-    expect(summary).toContain(
-      "GitHub failure · `gh api --method POST repos/{owner}/{repo}/issues/5/labels` · gh: Bad Gateway (HTTP 502)",
-    );
+    expect(summary.trimEnd().split("\n").at(-1)).toBe("GitHub failure · gh: Bad Gateway (HTTP 502)");
   });
 
   it("gives an unexpected failure the command and how it exited, on one line", () => {
@@ -1198,16 +1382,16 @@ describe("runSummary", () => {
       "GitHub failure",
       "gh api --method POST repos/{owner}/{repo}/pulls",
       "gh: Bad Gateway (HTTP 502)",
-      "GitHub failure · `gh api --method POST repos/{owner}/{repo}/pulls` · gh: Bad Gateway (HTTP 502)",
+      "GitHub failure · gh: Bad Gateway (HTTP 502)",
     ],
     [
       "remote",
       "remote unreachable",
       "git pull --ff-only origin main",
-      "git@github.com: Permission denied (publickey).",
-      "Remote unreachable · `git pull --ff-only origin main` · git@github.com: Permission denied (publickey).",
+      "`git pull --ff-only origin main` exited 1",
+      "Remote unreachable · `git pull --ff-only origin main` exited 1",
     ],
-  ] as const)("says a %s fault released a Ticket, and names the command and what it printed last", (cause, words, command, line, last) => {
+  ] as const)("says a %s fault released a Ticket, and gives its one line after the cause's words last", (cause, words, command, line, last) => {
     const summary = runSummary({
       credential: "subscription",
       version: VERSION,
@@ -1867,7 +2051,7 @@ describe("Notes in a Run summary", () => {
     expect(summary).toContain("  noted    #31 new · from #3 implement · no cleanup");
   });
 
-  it("trims a long Note to one line", () => {
+  it("leaves a long Note whole where there is no width, and cuts it at no fixed number of characters", () => {
     const long = `worktrees ${"pile ".repeat(40)}up`;
     const summary = runSummary({
       credential: "subscription",
@@ -1878,9 +2062,38 @@ describe("Notes in a Run summary", () => {
       stop: FRONTIER_EMPTY,
     });
 
+    expect(summary).toContain(`  noted    #8 comment · from #3 implement · ${long}\n`);
+  });
+
+  it("gives a Note of several lines its first line alone", () => {
+    const summary = runSummary({
+      credential: "subscription",
+      version: VERSION,
+      runId: "r1",
+      durationMs: 0,
+      outcomes: [{ ...merged, notes: [{ ...note, summary: "first\nsecond" }] }],
+      stop: FRONTIER_EMPTY,
+    });
+
+    expect(summary).toContain("  noted    #8 comment · from #3 implement · first\n");
+    expect(summary).not.toContain("second");
+  });
+
+  it("cuts a noted row in Hangul at its end to the width in columns, a wide character counting two", () => {
+    const summary = runSummary({
+      credential: "subscription",
+      version: VERSION,
+      runId: "r1",
+      durationMs: 0,
+      outcomes: [{ ...merged, notes: [{ ...note, summary: "가져오기 호출에 거절을 다루는 테스트가 없고 오류 메시지가 사용자에게 보이지 않습니다" }] }],
+      stop: FRONTIER_EMPTY,
+      width: 80,
+    });
+
     const row = summary.split("\n").find((line) => line.includes("noted")) as string;
-    expect(row).not.toContain(long);
-    expect(row.length).toBeLessThan(90);
+    expect(columns(row)).toBeLessThanOrEqual(80);
+    expect(columns(row)).toBeGreaterThanOrEqual(79);
+    expect(row.startsWith("  noted    #8 comment · from #3 implement · 가져오기 호출에")).toBe(true);
     expect(row.endsWith("\u2026")).toBe(true);
   });
 
@@ -1890,10 +2103,13 @@ describe("Notes in a Run summary", () => {
       return `\x1b]8;;https://github.com/acme/shop/issues/${number}\x1b\\#${number}\x1b]8;;\x1b\\`;
     }
 
-    /** The `noted` row a Note with `summary` gets in a linked summary, and in a plain one. */
+    /**
+     * The `noted` row a Note with `summary` gets in a linked summary, and in a
+     * plain one, in a terminal that leaves the Note forty columns.
+     */
     function notedRow(summary: string): { linked: string; plain: string } {
-      const rows = [undefined, (line: string) => linkNumbers(line, "acme/shop")].map(
-        (linker) =>
+      const rows = [undefined, terminalPaint("acme/shop", false)].map(
+        (paint) =>
           runSummary({
             credential: "subscription",
             version: VERSION,
@@ -1901,7 +2117,8 @@ describe("Notes in a Run summary", () => {
             durationMs: 0,
             outcomes: [{ ...merged, notes: [{ ...note, summary }] }],
             stop: FRONTIER_EMPTY,
-            ...(linker === undefined ? {} : { paint: linker }),
+            width: 84,
+            ...(paint === undefined ? {} : { paint }),
           })
             .split("\n")
             .find((line) => line.includes("noted")) as string,
@@ -1911,12 +2128,11 @@ describe("Notes in a Run summary", () => {
 
     const prefix = `  noted    ${link(8)} comment · from ${link(3)} implement · `;
 
-    it("links a whole number the ellipsis follows", () => {
-      // Cut at the space after it, which the trim takes away.
+    it("links a whole number the ellipsis follows, keeping the space the cut lands after", () => {
       const { linked, plain } = notedRow("the help drifts from READMEs, see #128 and the rest of it");
 
-      expect(plain).toBe("  noted    #8 comment · from #3 implement · the help drifts from READMEs, see #128\u2026");
-      expect(linked).toBe(`${prefix}the help drifts from READMEs, see ${link(128)}\u2026`);
+      expect(plain).toBe("  noted    #8 comment · from #3 implement · the help drifts from READMEs, see #128 \u2026");
+      expect(linked).toBe(`${prefix}the help drifts from READMEs, see ${link(128)} \u2026`);
     });
 
     it("links a whole number the cut ends on", () => {

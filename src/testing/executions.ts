@@ -7,19 +7,20 @@
  * place instead of in every suite that records a run.
  */
 
-import type { Execution } from "../adapters/exec.js";
+import { type Execution, joinStreams } from "../adapters/exec.js";
 
 /**
  * A recorded run, successful unless the overrides say otherwise.
  *
  * `output` defaults to stdout followed by stderr rather than to nothing, so a
- * recording that sets one stream still carries what the child printed. A real
- * run interleaves the two and a recording cannot know that order, so a test
- * that needs both of them in `output` names it.
+ * recording that sets one stream still carries what the child printed, on a
+ * line of its own where stdout did not end with a newline, as a real run joins
+ * them. A real run interleaves the two and a recording cannot know that order,
+ * so a test that needs both of them in `output` names it.
  */
 export function execution(overrides: Partial<Execution> = {}): Execution {
   const run = { exitCode: 0, stdout: "", stderr: "", timedOut: false, ...overrides };
-  return { ...run, output: overrides.output ?? run.stdout + run.stderr };
+  return { ...run, output: overrides.output ?? joinStreams(run.stdout, run.stderr) };
 }
 
 /**

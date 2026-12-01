@@ -220,7 +220,7 @@ GitHub failing on its own side, or git unable to reach the remote, is no more th
 
 A GitHub read, a write that sets a state (a label, an edited comment), the merge and opening a pull request are first tried again, with backoff, for about a minute. Posting a comment or opening an issue is not, since a second try could post it twice. Only a failure that outlasts the tries releases the Ticket, as over a failing base branch:
 
-- the row is written at the step the Ticket was on, `setup`, `rebase` and `pr` included, and the Run's last line names the command and the first line it printed
+- the row is written at the step the Ticket was on, `setup`, `rebase` and `pr` included; the Run's log says `#<n> released at <point> · <cause words> · <one line> · <branch>`, with the command and its output under it, and the Run's last line gives the same [one line](./running.md#a-failures-one-line) after the cause's words, such as `GitHub failure · gh: Bad Gateway (HTTP 502)`
 - the state and the fix budget stay as they were, and the next Run resumes from there, with no rebase owed
 - a pull request the failed attempt opened all the same is found on the branch and used, not opened twice
 - if GitHub will not take the claim off either, the Ticket stays claimed, and the next Run resumes it as a [Stranded Ticket](#stranded-tickets-and-the-sweep). One whose assignee came off but whose `in-progress` would not is back on the Frontier, and resumes from there as any released Ticket

@@ -166,7 +166,17 @@ Frontier blocked.
 
 머리 줄은 Run이 얼마나 돌았는지를 반올림하지 않고 분 단위로 버려서 적습니다. 한 시간부터는 `1h 24m`, 그 아래로는 `24m`입니다. 머리 줄 끝은 Stage를 무엇으로 과금했는지입니다. `subscription`, 또는 `--api-key` Run이면 `API key`. `--api-key` Run은 그 뒤에 사용 금액을 붙입니다(`API key · $12.34`). 그 키로 실행한 Stage에 청구된 금액을 CLI가 직접 매긴 값이라 Console의 금액과 다를 수 있습니다. 금액을 다 알리기 전에 멈춘 Stage가 있으면 `$12.34+`처럼 `+`로 끝나며, 적어도 그만큼 썼다는 뜻입니다. subscription Run은 금액을 보여 주지 않고, Stage가 요금제의 extra usage를 썼으면 `extra usage`를 붙입니다. 아무것도 가져가지 않은 Run은 줄 대신 `  nothing to do`를 출력합니다.
 
-터미널에서는 가로줄이 Claude Code가 자기 가로줄을 그리듯 터미널 너비만큼 이어진 `─`이고, 로그 파일이나 파이프에서는 Operator의 지켜보기가 요약을 찾는 줄인 `---`입니다. 링크와 색 말고는 이것이 터미널에 보이는 것과 로그에 남는 것의 유일한 차이입니다.
+터미널에서는 가로줄이 Claude Code가 자기 가로줄을 그리듯 터미널 너비만큼 이어진 `─`이고, 로그 파일이나 파이프에서는 Operator의 지켜보기가 요약을 찾는 줄인 `---`입니다.
+
+너비를 알려 주는 터미널에서는 요약의 모든 줄을 그 너비에 맞춰 자릅니다. 규칙은 [실시간 상태](#the-live-status)가 자르는 것과 같습니다. 너비는 칸으로 재고 한글 같은 넓은 글자는 두 칸으로 치며, 자른 자리는 `…`로 끝내고 잘린 자리 앞의 공백은 남겨 둬서, 잘린 줄이 너비를 꽉 채웁니다. Ticket의 줄은 제목부터 자르고 그 뒤에 오는 Stage와 [한 줄](#a-failures-one-line), pull request, 원인은 그대로 둡니다. 제목이 `…`만 남은 뒤에도 넓으면 그때 줄 끝을 자릅니다. `noted` 줄과 그 밖의 줄은 끝을 자릅니다. 100칸에서는 이렇습니다.
+
+```text
+  merged   #4 Show how far a long upload has come while it runs, and let the owner edit an … (PR #8)
+  handed   #5 Import each file in a call of … · merge · gh: Pull Request is not mergeable (HTTP 405)
+  noted    #31 comment · from #5 implement · The import call has no test for a refusal that names t…
+```
+
+로그 파일, 파이프, 너비를 알려 주지 않거나 너비가 0인 터미널에서는 요약의 어느 것도 자르지 않습니다. 가로줄, 자르기, 링크, 색이 터미널에 보이는 것과 로그에 남는 것의 차이입니다.
 
 | 줄 | 뜻 |
 |---|---|
@@ -175,7 +185,7 @@ Frontier blocked.
 | `released` | 해당 Stage에서 `rate limit`(`--api-key` Run이면 `API rate limit`), `API failure`, `out of API budget`으로, `ci`에서 `failing base branch`로, 또는 어느 단계에서든 `GitHub failure`나 `remote unreachable`로 Release됨. 그 Ticket을 두고 사람이 할 일은 없음 |
 | `skipped` | 이유와 함께 넘어감([guard](./planning.md#guards), 또는 위의 표) |
 | `billed` | 위 Ticket의 Stage가 `apiKeySource`로 알린 과금처가 머리 줄과 다름. 예를 들어 Host 설정의 `apiKeyHelper`가 준 키인데, 이것은 환경 변수로 뺄 수 없음. 그 Stage가 금액을 알렸으면 `· $4.15`처럼 끝에 붙고, 머리 줄의 금액에는 들어가지 않음 |
-| `noted` | 바로 윗줄이 남긴 [Note](https://github.com/jjongs2/ticket-runner/blob/main/GLOSSARY.md)와 간 곳. base branch 실패에 대한 파이프라인 자신의 Note면 `from #<n> pipeline`. 이미 있는 이슈(열려 있던 Notes 이슈 포함)면 `comment`, Notes 이슈를 새로 연 Note 하나만 `new` |
+| `noted` | 바로 윗줄이 남긴 [Note](https://github.com/jjongs2/ticket-runner/blob/main/GLOSSARY.md)와 간 곳. base branch 실패에 대한 파이프라인 자신의 Note면 `from #<n> pipeline`. 이미 있는 이슈(열려 있던 Notes 이슈 포함)면 `comment`, Notes 이슈를 새로 연 Note 하나만 `new`. 그 뒤에 Note의 첫 줄이 오며, 터미널에서는 너비에 맞춰 잘리고 로그에서는 그대로 남음 |
 
 | 마지막 줄 | Run이 끝난 이유 |
 |---|---|
@@ -185,7 +195,7 @@ Frontier blocked.
 | `API failure.` | 일시적인 API 장애로 Release되어 멈췄고, 그 뒤 rate limit으로 Release된 Ticket이 없음. 마지막 줄에서는 rate limit이 API 장애보다 앞섬 |
 | `Out of API budget.` | 키의 크레딧이나 지출 한도로 Release되어 멈춤. 사람이 손써야 하는 것은 이것뿐이라 rate limit과 API 장애보다 앞섬. Console을 확인하세요. |
 | ``Base branch `main` fails `npm test` at 1a2b3c4.`` | base branch 실패로 Release되어 멈춤. 실패한 Check와 merge-base를 알려 줌. base branch에서 고치면 되고, 출력은 상설 Notes 이슈의 Note에 있음 |
-| ``Remote unreachable · `git pull --ff-only origin main` · git@github.com: Permission denied (publickey).`` | [GitHub나 remote 장애](./stopping-and-resuming.md#release-over-a-github-or-remote-failure)로 Release되거나, 같은 장애로 Hand-off가 중간에 끊겨 멈춤. 실패한 명령과 그 출력의 첫 줄을 알려 줌. GitHub라면 `GitHub failure · …`. 로그인이나 키 문제라면 먼저 손봐야 함 |
+| `GitHub failure · gh: Bad Gateway (HTTP 502)` | [GitHub나 remote 장애](./stopping-and-resuming.md#release-over-a-github-or-remote-failure)로 Release되거나, 같은 장애로 Hand-off가 중간에 끊겨 멈춤. 실패의 [한 줄](#a-failures-one-line)을 알려 줌. SSH가 네 줄을 출력했다면 ``Remote unreachable · `git pull --ff-only origin main` exited 1``이고, SSH가 거부한 키는 요약 위의 `released at` 줄에 있음. 로그인이나 키 문제라면 먼저 손봐야 함 |
 | `Stopped at 22:07 · finishing #4 #9.` | 그 시각(UTC)에 Stop이 왔고, 그때 그 Ticket들이 Lane에 있었음 |
 
 Stop이나 Release, 또는 장애로 끊긴 Hand-off로 끝난 Run은 Frontier 끝까지 가 보지 못했으니 `blocked` 줄을 출력하지 않습니다.
@@ -215,17 +225,6 @@ ticket-runner 0.5.2 run 2026-09-17T09-00-00-000 · 1 lane
 
 첫 줄은 요약의 머리처럼 버전을 적습니다. 그래서 요약을 내기 전에 kill된 Run의 로그도 어느 버전이 돌았는지 말해 줍니다. 새 버전이 나왔다는 알림처럼 첫 줄에 딸린 알림은 그 바로 뒤에 오고, 첫 Ticket 줄 앞에는 빈 줄이 하나 옵니다. Stage가 도는 동안이나 CI를 기다리는 동안, 이 시간은 한 시간이 될 수도 있는데, 터미널에서는 이 줄들 아래의 [실시간 상태](#the-live-status)가 Lane마다 무엇을 하고 있는지 보여 줍니다. Stage의 출력 전체는 아래의 `.transcript.jsonl` 파일에 세션이 출력하는 대로 덧붙습니다. 좁힌 Run이면 첫 줄에 지정한 Ticket이 덧붙습니다. Ticket은 `agent/<n>`에서 claim되므로 `claimed`는 branch를 적지 않고, implement Stage가 branch 이름을 지은 뒤 `implemented`가 그 이름을 적습니다([worktree와 branch](./ticket-to-merge.md#the-worktree-and-branch)). branch가 `agent/<n>`로 남는 Ticket은 그 앞에 이유를 적습니다. `#4 keeps agent/4 · …`. `verified`는 verify 줄과 같이 읽습니다. 충족된 기준 수, 그리고 있으면 `· <c> to CI`와 `· <u> unverifiable`입니다. 재개한 Ticket은 `claimed` 대신 `resumed from <state>`라고 출력하고, implement Stage 뒤에서 재개하면 그 뒤에 branch를 적습니다. Run과 다른 곳에 과금된 Stage는 끝나는 즉시 알려 줍니다. `#4 implement ran on apiKeySource apiKeyHelper, not the subscription (none)`. 경고와 거절은 stderr로 갑니다.
 
-터미널에서는 이 줄들과 요약의 `#4`, `PR #12`가 GitHub의 해당 이슈나 pull request로 가는 링크가 됩니다. 링크를 지원하는 터미널에서만 그렇습니다. 그리고 줄마다 읽는 사람에게 바라는 바에 따라 색이 붙습니다.
-
-| 색 | 줄이 바라는 것 | 줄 |
-|---|---|---|
-| 빨강 | 지금 이 Ticket을 처리할 것 | `handed off at`, `failed outside the hand-off path`, `has a state file this version cannot use`, 요약의 `handed` |
-| 초록 | 아무것도 없음, merge됨 | `merged ·`, 요약의 `merged` |
-| 기본색 | 읽을 것 | 그 밖의 모든 줄. `implemented ·`, `verified ·` 같은 Stage 줄, `released at`, `stopped the run`, `skipped`, 요약의 머리, 나머지 줄과 마지막 줄 |
-| 흐리게 | 건너뛰어도 됨, Run 자신의 기록 | 첫 줄, `claimed`, `resumed from`, `taken from the top`, `keeps agent/`, `noted on`, 요약의 가로줄과 `noted` 줄 |
-
-요약의 줄은 동사에만 색을 칠해 제목은 그대로 두고, 링크가 걸린 번호는 흐린 줄에서도 모두 밝은 파랑입니다. `NO_COLOR`를 아무 값으로나 설정하면 색은 꺼지고 링크는 남습니다. 로그 파일이나 파이프에는 링크도 색도 없이 같은 텍스트가 가고, stderr에는 색을 칠하지 않습니다.
-
 Stage가 한 일은 모두 Target의 gitignore된 `.ticket-runner/` 아래 디스크에 남습니다. run id는 `2026-09-17T09-00-00-000`처럼 UTC 시작 시각입니다.
 
 | `.ticket-runner/runs/<runId>/` 아래 경로 | 담는 것 |
@@ -241,6 +240,44 @@ Stage가 한 일은 모두 Target의 gitignore된 `.ticket-runner/` 아래 디�
 | `<n>/added-criteria/` | [Hand-off 뒤 더해진 기준](./ticket-to-merge.md#criteria-added-after-a-hand-off)을 위한, fix 기회를 쓰지 않는 fix Stage와 그 뒤의 시도 |
 
 명령줄과 prompt는 Stage가 시작되기 전에, 출력은 나오는 대로 쓰니, Stage 도중에 kill된 Run도 거기까지 한 것은 남깁니다. Stage가 셸이 export한 `ANTHROPIC_API_KEY`를 출력한 곳에서는 파일에 그 값 대신 `<ANTHROPIC_API_KEY>`가 적힙니다. Hand-off된 Ticket의 명령줄, prompt, transcript는 [`keepTranscripts`](./configuration.md#keeptranscripts)가 그러라고 할 때 Target의 remote에도 남고, 그 밖에는 이 파일이 유일한 사본입니다([무엇이 어디에 남나](./stopping-and-resuming.md#what-stays-where)).
+
+### 실패의 한 줄 {#a-failures-one-line}
+
+파이프라인이 예상하지 못한 곳에서 git이나 `gh` 명령이 실패하면, 그 실패를 한 줄로 적는 곳마다 같은 한 줄을 씁니다. 로그의 사건 줄, 요약의 `handed` 줄, Hand-off 코멘트의 `Failure:` 줄, draft pull request의 첫 줄, 그리고 Release 뒤의 `released at` 줄과 Run의 마지막 줄입니다. stderr에 비어 있지 않은 줄이 정확히 하나면 그 줄을 다듬은 것이 한 줄이고, 아니면 명령과 그 종료 방식이 한 줄입니다. 여러 줄 가운데 하나를 고르지 않고, stdout에서도 고르지 않습니다. 0으로 끝났지만 완전한 JSON이 아닌 답을 받은 `gh` 호출은 파싱 오류가 한 줄입니다.
+
+| 명령 | stderr | 한 줄 |
+|---|---|---|
+| `gh api --method PUT …/pulls/221/merge …` | `gh: Merge already in progress (HTTP 405)` | 그 줄 |
+| `gh api --method POST …/pulls …` | `unexpected end of JSON input` | 그 줄 |
+| SSH로 접속한 `git pull --ff-only origin main` | `git@github.com: Permission denied (publickey).`로 시작하는 네 줄 | `` `git pull --ff-only origin main` exited 1 `` |
+| `git fetch origin main:main` | `From https://github.com/<owner>/<repo>`와 `! [rejected] main -> main (non-fast-forward)` | `` `git fetch origin main:main` exited 1 `` |
+
+한 줄 뒤에 오는 것은 증거입니다. 한 줄이 stderr의 줄이면 명령과 그 종료 방식, 그다음 출력이고, 한 줄이 이미 명령이면 출력만입니다. stdout과 stderr는 각자의 줄에 남으므로 `gh api`의 응답 본문과 `gh` 자신의 메시지가 한 줄로 붙지 않습니다. 로그는 그 출력이 Run에서 처음 나올 때 사건의 줄 아래에 증거를 출력하고, Hand-off 코멘트와 draft pull request의 Evidence 블록에는 증거가 통째로 들어갑니다. 명령이 무엇이든 출력이 같은 나중 사건은 자기 줄과 `· the same output as above`만 적으므로, 그 사건의 명령은 로그 어디에도 남지 않습니다.
+
+```text
+#5 handed off at merge · gh: Pull Request is not mergeable (HTTP 405)
+`gh api --method PUT repos/{owner}/{repo}/pulls/9/merge -f merge_method=squash -f commit_title=feat: x (#9) -f commit_message=Closes #5 …` exited 1
+{"message":"Pull Request is not mergeable","documentation_url":"https://docs.github.com/rest/pulls/pulls#merge-a-pull-request","status":"405"}
+gh: Pull Request is not mergeable (HTTP 405)
+#6 released at rebase · remote unreachable · `git pull --ff-only origin main` exited 1 · agent/6-rebase-conflict-resolution
+git@github.com: Permission denied (publickey).
+fatal: Could not read from remote repository.
+```
+
+GitHub에서는 stderr의 한 줄을 코드 스팬으로 적으므로 `git@github.com: …`이 메일 링크가 되지 않고, 그 안의 `#N`도 링크가 되지 않습니다. 로그의 사건 줄과 그 증거는 어떤 너비로도 자르지 않습니다. Run의 기록이기 때문입니다. 감수하는 위험은 이것입니다. stderr의 한 줄이 경고이고 원인이 stdout에 있는 명령은 그 경고를 한 줄로 보여 주고, 원인은 증거에 있습니다.
+
+### 링크와 색 {#links-and-colour}
+
+터미널에서는 이 줄들과 요약의 `#4`, `PR #12`가 GitHub의 해당 이슈나 pull request로 가는 링크가 됩니다. 링크를 지원하는 터미널에서만 그렇습니다. 다만 commit 제목의 `(#9)`처럼 백틱으로 인용한 명령 안의 `#N`, 사건의 증거 안의 `#N`, 너비에 맞춰 자르다 짧아진 `#N`은 링크가 되지 않습니다. 그리고 줄마다 읽는 사람에게 바라는 바에 따라 색이 붙습니다.
+
+| 색 | 줄이 바라는 것 | 줄 |
+|---|---|---|
+| 빨강 | 지금 이 Ticket을 처리할 것 | `handed off at`, `failed outside the hand-off path`, `has a state file this version cannot use`, 요약의 `handed` |
+| 초록 | 아무것도 없음, merge됨 | `merged ·`, 요약의 `merged` |
+| 기본색 | 읽을 것 | 그 밖의 모든 줄. `implemented ·`, `verified ·` 같은 Stage 줄, `released at`, `stopped the run`, `skipped`, 요약의 머리, 나머지 줄과 마지막 줄 |
+| 흐리게 | 건너뛰어도 됨, Run 자신의 기록 | 첫 줄, `claimed`, `resumed from`, `taken from the top`, `keeps agent/`, `noted on`, 사건의 줄 아래에 붙는 증거, 요약의 가로줄과 `noted` 줄 |
+
+요약의 줄은 동사에만 색을 칠해 제목은 그대로 두고, 링크가 걸린 번호는 흐린 줄에서도 모두 밝은 파랑입니다. `NO_COLOR`를 아무 값으로나 설정하면 색은 꺼지고 링크는 남습니다. 로그 파일이나 파이프에는 링크도 색도 없고 요약도 자르지 않은 같은 텍스트가 가고, stderr에는 색을 칠하지 않습니다.
 
 ### 실시간 상태 {#the-live-status}
 
@@ -352,6 +389,6 @@ Target을 잡은 Run이 없을 때, 곧 lock이 비어 있거나 Operator 자신
 - [`src/cli.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/cli.ts), [`src/command-line.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/command-line.ts), [`src/start.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/start.ts), [`src/run.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/run.ts)
 - [`src/credential.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/credential.ts), [`src/adapters/claude-agent-runner.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/claude-agent-runner.ts), [`src/adapters/gh-tracker.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/gh-tracker.ts)
 - [`src/stop.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/stop.ts), [`src/lock.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/lock.ts), [`src/stage-guard.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/stage-guard.ts), [`src/host.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/host.ts)
-- [`src/templates.ts` · `runSummary`](https://github.com/jjongs2/ticket-runner/blob/main/src/templates.ts), [`src/run-log.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/run-log.ts), [`src/check-record.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/check-record.ts), [`src/adapters/version.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/version.ts), [`src/terminal-links.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/terminal-links.ts), [`src/terminal-colour.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/terminal-colour.ts), [`src/live-status.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/live-status.ts)
+- [`src/templates.ts` · `runSummary`](https://github.com/jjongs2/ticket-runner/blob/main/src/templates.ts), [`src/run-log.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/run-log.ts), [`src/check-record.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/check-record.ts), [`src/adapters/version.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/version.ts), [`src/failure-message.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/failure-message.ts), [`src/cut-to-width.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/cut-to-width.ts), [`src/terminal-links.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/terminal-links.ts), [`src/terminal-colour.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/terminal-colour.ts), [`src/live-status.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/live-status.ts)
 - [`docs/templates/run-summary.txt`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/run-summary.txt), [`docs/templates/live-status.txt`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/live-status.txt), [`docs/templates/stop-report.txt`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/stop-report.txt), [`docs/templates/operator-skill.md`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/operator-skill.md)
 - [ADR-0006](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0006-stop-is-a-signal-and-ctrl-c-is-a-kill.md), [ADR-0007](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0007-a-version-is-cut-by-a-human-and-installs-follow-tags.md), [ADR-0008](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0008-a-cloud-host-is-a-claude-code-cloud-session.md)

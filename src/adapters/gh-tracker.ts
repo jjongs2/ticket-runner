@@ -20,7 +20,8 @@ import { DEFAULT_CI_GRACE_MINUTES } from "../config.js";
 import { type HostKind, hostKind } from "../host.js";
 import { MAX_TAIL_LINES, logTail } from "../log-tail.js";
 import { highestVersion } from "../version-number.js";
-import { OutsideFault, firstLine, isGitHubFault } from "../outside-fault.js";
+import { OutsideFault, isGitHubFault } from "../outside-fault.js";
+import { unreadableAnswer } from "../failure-message.js";
 import type { WorkflowState } from "../workflows.js";
 import { type Execution, type RunProcess, exec, shownCommand, throwOnFailure } from "./exec.js";
 
@@ -982,24 +983,33 @@ export class GhTracker implements Tracker {
 }
 
 /**
- * The fault of GitHub's a call met, in the one line the Run's last line quotes,
- * or nothing where it met none: a 5xx, an unreadable answer or a merge still
- * in progress `gh` reported, or an answer that is not the JSON the caller
- * asked for. A failure the caller tolerates is its answer, whatever it says.
+ * A fault of GitHub's a call met: one `gh` reported as it failed, whose one
+ * line its error gives ({@link throwOnFailure}), or an answer that exited 0 but
+ * is not the JSON the caller reads, with the parse error that is its one line.
  */
-function githubFaultIn(result: Execution, options: GhOptions): string | undefined {
+type GitHubFault = { reported: true } | { unreadable: string };
+
+/**
+ * The fault of GitHub's a call met, or nothing where it met none: a 5xx, an
+ * unreadable answer or a merge still in progress `gh` reported, or an answer
+ * that is not the JSON the caller asked for. A failure the caller tolerates is
+ * its answer, whatever it says.
+ */
+function githubFaultIn(result: Execution, options: GhOptions): GitHubFault | undefined {
   if (result.exitCode !== 0) {
     if (options.tolerate?.test(result.output)) return undefined;
-    return isGitHubFault(result.output) ? firstLine(result.output) : undefined;
+    return isGitHubFault(result.output) ? { reported: true } : undefined;
   }
-  return options.json === undefined ? undefined : incompleteJson(result.stdout, options.json);
+  if (options.json === undefined) return undefined;
+  const unreadable = incompleteJson(result.stdout, options.json);
+  return unreadable === undefined ? undefined : { unreadable };
 }
 
 /**
  * Whether GitHub turned the call down, as a 4xx: a failure that is no fault of
  * GitHub's and that the caller does not take as an answer.
  */
-function refused(result: Execution, fault: string | undefined, options: GhOptions): boolean {
+function refused(result: Execution, fault: GitHubFault | undefined, options: GhOptions): boolean {
   if (result.exitCode === 0 || fault !== undefined || options.allowFailure) return false;
   return options.tolerate?.test(result.output) !== true;
 }
@@ -1019,21 +1029,17 @@ function incompleteJson(stdout: string, json: Json): string | undefined {
 function finalAnswer(
   args: string[],
   result: Execution,
-  fault: string | undefined,
+  fault: GitHubFault | undefined,
   options: GhOptions,
 ): Execution {
   if (result.exitCode !== 0) {
     if (options.allowFailure || options.tolerate?.test(result.output)) return result;
     return throwOnFailure("gh", args, result);
   }
-  if (fault !== undefined) {
+  if (fault !== undefined && "unreadable" in fault) {
     const shown = shownCommand("gh", args);
-    throw new OutsideFault(
-      "github",
-      shown,
-      fault,
-      `\`${shown}\` answered with a response that is not complete JSON\n${fault}`,
-    );
+    const { line, message } = unreadableAnswer(shown, fault.unreadable);
+    throw new OutsideFault("github", shown, line, message);
   }
   return result;
 }
