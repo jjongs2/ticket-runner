@@ -215,7 +215,7 @@ GitHub가 자기 쪽 문제로 실패하거나 git이 remote에 닿지 못하는
 
 | 장애 | 해당하는 것 | 진행 상황 줄 |
 |---|---|---|
-| GitHub | 5xx 상태, 또는 완전한 JSON이 아닌 응답 | `⏸ GitHub failure` |
+| GitHub | 5xx 상태, 완전한 JSON이 아닌 응답, 또는 `Merge already in progress`로 답한 merge | `⏸ GitHub failure` |
 | remote | git이 연결하거나 로그인하지 못함: `Permission denied (publickey)`, `Could not resolve host`, `Authentication failed`, 거부되거나 시간이 초과된 연결, remote의 5xx | `⏸ remote unreachable` |
 
 GitHub 읽기, 상태를 정하는 쓰기(라벨, 코멘트 수정), pull request 열기는 먼저 1분가량 간격을 늘려 가며 다시 시도합니다. 코멘트 달기나 이슈 열기는 다시 시도하지 않습니다. 두 번 올라갈 수 있기 때문입니다. 시도가 다 끝나도 실패할 때만 base branch 실패 때처럼 Ticket을 Release합니다.

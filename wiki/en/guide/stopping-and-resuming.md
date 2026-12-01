@@ -215,7 +215,7 @@ GitHub failing on its own side, or git unable to reach the remote, is no more th
 
 | Fault | What counts | Progress row |
 |---|---|---|
-| GitHub | a 5xx status, or an answer that is not complete JSON | `⏸ GitHub failure` |
+| GitHub | a 5xx status, an answer that is not complete JSON, or a merge answered with `Merge already in progress` | `⏸ GitHub failure` |
 | The remote | git unable to connect or log in: `Permission denied (publickey)`, `Could not resolve host`, `Authentication failed`, a refused or timed-out connection, a 5xx from the remote | `⏸ remote unreachable` |
 
 A GitHub read, a write that sets a state (a label, an edited comment) and opening a pull request are first tried again, with backoff, for about a minute. Posting a comment or opening an issue is not, since a second try could post it twice. Only a failure that outlasts the tries releases the Ticket, as over a failing base branch:

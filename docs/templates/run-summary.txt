@@ -225,12 +225,13 @@ Base branch `main` fails `npm test` at 1a2b3c4.
 
 A Ticket GitHub or the git remote failed on its own side is released the same
 way, its fix budget as it was, from wherever its work stopped. GitHub's fault
-is a 5xx status or an answer that is not complete JSON, from a read, a write
-that sets a state or the opening of a pull request after about a minute of
-tries with backoff, or from any other call at once; the remote's is git unable
-to connect to it or to authenticate with it. A GitHub 4xx and every other git
-failure, a pull of the base branch over local changes or a diverged branch
-included, hand the Ticket off as before. The row names which of the two it
+is a 5xx status, an answer that is not complete JSON or a merge answered with
+`Merge already in progress`, from a read, a write that sets a state or the
+opening of a pull request after about a minute of tries with backoff, or from
+any other call at once; the remote's is git unable to connect to it or to
+authenticate with it. Any other GitHub 4xx and every other git failure, a pull
+of the base branch over local changes or a diverged branch included, hand the
+Ticket off as before. The row names which of the two it
 was, and the last line names the command that failed and the first line it
 printed, since the fault may need a human, as an authentication failure does:
 

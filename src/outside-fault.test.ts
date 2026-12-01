@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { throwOnFailure } from "./adapters/exec.js";
-import { OutsideFault, faultSide, firstLine } from "./outside-fault.js";
+import { OutsideFault, faultSide, firstLine, isGitHubFault } from "./outside-fault.js";
 import { failedExecution } from "./testing/executions.js";
 
 describe("whose fault a failed command is", () => {
@@ -10,6 +10,7 @@ describe("whose fault a failed command is", () => {
     "HTTP 503: Service Unavailable (https://api.github.com/repos/acme/repo)",
     "unexpected end of JSON input",
     "invalid character '<' looking for beginning of value",
+    '{"message":"Merge already in progress","documentation_url":"https://docs.github.com/rest/pulls/pulls#merge-a-pull-request","status":"405"}gh: Merge already in progress (HTTP 405)',
   ])("reads `gh` printing %s as GitHub's", (output) => {
     expect(faultSide("gh", output)).toBe("github");
   });
@@ -19,6 +20,8 @@ describe("whose fault a failed command is", () => {
     "gh: Validation Failed (HTTP 422)",
     "gh: Bad credentials (HTTP 401)",
     "gh: Resource not accessible by integration (HTTP 403)",
+    "gh: Pull Request is not mergeable (HTTP 405)",
+    "gh: merge already in progress (HTTP 405)",
   ])("reads `gh` printing %s as no fault outside the Ticket", (output) => {
     expect(faultSide("gh", output)).toBeUndefined();
   });
@@ -48,6 +51,14 @@ describe("whose fault a failed command is", () => {
     "Error: connect ECONNREFUSED 127.0.0.1:5432 (Connection refused)\nerror: failed to push some refs to 'github.com:acme/repo.git'",
   ])("reads git printing %s as no fault outside the Ticket", (output) => {
     expect(faultSide("git", output)).toBeUndefined();
+  });
+
+  it("reads a merge GitHub is still working through as GitHub's, and no other 405", () => {
+    const inProgress =
+      '{"message":"Merge already in progress","documentation_url":"https://docs.github.com/rest/pulls/pulls#merge-a-pull-request","status":"405"}gh: Merge already in progress (HTTP 405)';
+
+    expect(isGitHubFault(inProgress)).toBe(true);
+    expect(isGitHubFault("gh: Pull Request is not mergeable (HTTP 405)")).toBe(false);
   });
 
   it("reads the words only from the command that speaks for that side", () => {

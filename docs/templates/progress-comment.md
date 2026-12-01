@@ -175,9 +175,10 @@ names the command rather than the limit, because what a human does about it is
 mend the base branch, which the Note on the standing Notes issue says.
 
 `⏸ GitHub failure` and `⏸ remote unreachable` are GitHub or the git remote
-failing on its own side wherever the Ticket was: a 5xx or an answer that is not
-complete JSON that about a minute of tries did not mend, or git unable to
-connect to or authenticate with the remote. Nothing about the Ticket is wrong,
+failing on its own side wherever the Ticket was: a 5xx, an answer that is not
+complete JSON, or a merge answered with `Merge already in progress`, that about
+a minute of tries did not mend, or git unable to connect to or authenticate
+with the remote. Nothing about the Ticket is wrong,
 so it is released with its fix budget as it was, and this is the last row of
 its Run's table. Its Stage is the step it was on, which is why `setup` and
 `rebase` have rows at all, and publishing a `pr` row: no other outcome is

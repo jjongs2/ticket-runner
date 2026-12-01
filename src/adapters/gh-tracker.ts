@@ -953,8 +953,8 @@ export class GhTracker implements Tracker {
   /**
    * One `gh` call, tried again while GitHub fails on its own side.
    *
-   * A 5xx, or an answer that is not the complete JSON the caller reads, is
-   * GitHub's: the call waits and tries again, {@link GITHUB_RETRY_DELAYS_MS}
+   * A 5xx, a merge answered with `Merge already in progress`, or an answer
+   * that is not the complete JSON the caller reads, is GitHub's: the call waits and tries again, {@link GITHUB_RETRY_DELAYS_MS}
    * apart, and one that still fails after the last is an {@link OutsideFault}
    * — or, for a caller that takes failures as answers, the failure it met.
    * Every other failure is the caller's at once, as it always was, unless the
@@ -982,9 +982,9 @@ export class GhTracker implements Tracker {
 
 /**
  * The fault of GitHub's a call met, in the one line the Run's last line quotes,
- * or nothing where it met none: a 5xx or an unreadable answer `gh` reported,
- * or an answer that is not the JSON the caller asked for. A failure the caller
- * tolerates is its answer, whatever it says.
+ * or nothing where it met none: a 5xx, an unreadable answer or a merge still
+ * in progress `gh` reported, or an answer that is not the JSON the caller
+ * asked for. A failure the caller tolerates is its answer, whatever it says.
  */
 function githubFaultIn(result: Execution, options: GhOptions): string | undefined {
   if (result.exitCode !== 0) {
