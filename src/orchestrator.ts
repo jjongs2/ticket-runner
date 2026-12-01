@@ -62,6 +62,7 @@ import {
   verifyPrompt,
 } from "./prompts.js";
 import { addedCriteriaLogDir, retryLogDir, stageLogDir } from "./run-log.js";
+import { splitMessage } from "./failure-message.js";
 import { type FaultSide, OutsideFault } from "./outside-fault.js";
 import { holdsClaim } from "./stranded.js";
 import {
@@ -134,7 +135,7 @@ export type TicketOutcome =
       /**
        * The fault outside the Ticket that cut the hand-off short, where one
        * did and left the Ticket no longer claimed: whose side it was on, the
-       * command, and the first line it printed. The Run claims no more after
+       * command, and the failure's one line. The Run claims no more after
        * it, as after a Release over the same fault.
        */
       fault?: OutsideFaultSeen & { side: FaultSide };
@@ -157,8 +158,8 @@ export type TicketOutcome =
       /** The Check the base branch fails, and where, for a Release over it. */
       failingBase?: { commit: string; command: string };
       /**
-       * The command GitHub or the remote failed, and the first line it
-       * printed, for a Release over a fault outside the Ticket.
+       * The command GitHub or the remote failed, and the failure's one line,
+       * for a Release over a fault outside the Ticket.
        */
       fault?: OutsideFaultSeen;
       notes: RoutedNote[];
@@ -337,7 +338,7 @@ class LeftToHuman extends TicketFailure {
  */
 export type ReleaseCause = StageReleaseCause | "failing-base" | FaultSide;
 
-/** A fault outside the Ticket as a Release reports it: the command, and the first line it printed. */
+/** A fault outside the Ticket as a Release reports it: the command, and the failure's one line. */
 export interface OutsideFaultSeen {
   command: string;
   line: string;
@@ -372,8 +373,11 @@ class Releasing extends Error {
     readonly limitResetsAt?: string,
     /** The Check the base branch fails too, for a Release over it. */
     readonly failingBase?: InheritedFailure,
-    /** What GitHub or the remote failed, for a Release over a fault outside the Ticket. */
-    readonly fault?: OutsideFaultSeen,
+    /**
+     * What GitHub or the remote failed, for a Release over a fault outside the
+     * Ticket, with the evidence its event line prints under it.
+     */
+    readonly fault?: OutsideFaultSeen & { evidence: string },
   ) {
     super(`the ${point} stage was stopped · ${RELEASE_WORDS[reason]}`);
   }
@@ -394,6 +398,7 @@ async function faultRelease(
   return new Releasing(point, record.state, fault.side, undefined, undefined, {
     command: fault.command,
     line: fault.line,
+    evidence: splitMessage(fault.message).evidence,
   });
 }
 
@@ -2766,8 +2771,15 @@ async function release(
   // The assignee — which is what another Run reads to tell a taken Ticket from
   // a free one — comes off last.
   await undoClaim(pipeline, ticket, user);
+  // A fault outside the Ticket names its one line, and its evidence goes under
+  // the line, since a Ticket released partway says it nowhere else.
+  const fault = stopped.fault;
   pipeline.log?.(
-    `#${ticket} released at ${stopped.point} · ${releaseWords(stopped.reason, pipeline.credential)} · ${branch}`,
+    [
+      `#${ticket} released at ${stopped.point} · ${releaseWords(stopped.reason, pipeline.credential)}`,
+      ...(fault === undefined ? [] : [fault.line]),
+      branch,
+    ].join(" · ") + (fault === undefined || fault.evidence === "" ? "" : `\n${fault.evidence}`),
   );
 
   return {
@@ -2783,7 +2795,7 @@ async function release(
       : {
           failingBase: { commit: stopped.failingBase.commit, command: stopped.failingBase.command },
         }),
-    ...(stopped.fault === undefined ? {} : { fault: stopped.fault }),
+    ...(fault === undefined ? {} : { fault: { command: fault.command, line: fault.line } }),
     notes,
   };
 }

@@ -274,11 +274,14 @@ async function execute(
   let setApart = false;
   // Every event of the Run goes through this, and one cause tends to fail
   // several of them with the same output, so each output is printed once. The
-  // summary is printed as it is: it is one block, written once.
-  const log = printEachOutputOnce((line) => {
+  // summary is printed as it is: it is one block, written once. An event's
+  // evidence is dim and links no number, as GitHub links none in the fenced
+  // Evidence block it is copied into; neither is cut at any width.
+  const log = printEachOutputOnce((line, evidence) => {
     if (!setApart) out("");
     setApart = true;
-    print(line);
+    const painted = paint(line, lineColour(line));
+    out(evidence === "" ? painted : `${painted}\n${paint(evidence, "dim", false)}`);
   });
 
   // Asked once, and said twice: at the top of the log a human watches, and

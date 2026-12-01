@@ -12,7 +12,8 @@ import {
   emptyBilling,
 } from "./credential.js";
 import type { GuardReason } from "./guards.js";
-import { splitMessage } from "./failure-message.js";
+import { type Stretch, columns, fitted, fittedCutting } from "./cut-to-width.js";
+import { codeSpan, splitMessage } from "./failure-message.js";
 import type { FailurePoint } from "./lifecycle.js";
 import { logTail } from "./log-tail.js";
 import type { NoteText, NotingStage, RoutedNote } from "./notes.js";
@@ -195,15 +196,17 @@ export function draftPullRequestBody({
  * A hand-off's failure as one line, and the evidence that goes with it.
  *
  * The failures the pipeline expects already come as one line and their output
- * as evidence. An unexpected error comes as its message whole — the command,
- * how it exited, and everything it printed — so its first line is the failure
- * and the rest is evidence, ahead of any the hand-off carried already.
+ * as evidence. An unexpected error comes as its message whole — its one line,
+ * then the command, how it exited, and everything it printed — so its first
+ * line is the failure and the rest is evidence, ahead of any the hand-off
+ * carried already. A line the command said is a code span, so that it renders
+ * as written and a `#N` in it links nothing.
  */
 function failureShown(failure: string, evidence: string): { line: string; evidence: string } {
-  const { line, output } = splitMessage(failure);
+  const split = splitMessage(failure);
   return {
-    line,
-    evidence: [output, evidence.trim()].filter((part) => part !== "").join("\n\n"),
+    line: split.said ? codeSpan(split.line) : split.line,
+    evidence: [split.evidence, evidence.trim()].filter((part) => part !== "").join("\n\n"),
   };
 }
 
@@ -353,42 +356,6 @@ function wrapLine(line: string): string[] {
   }
   lines.push(current);
   return lines;
-}
-
-/** How many columns a terminal gives `text`: two for a wide character such as Hangul, one for any other. */
-export function columns(text: string): number {
-  let width = 0;
-  for (const character of text) width += characterColumns(character);
-  return width;
-}
-
-/** How many columns a terminal gives one character: two where it is wide, one otherwise. */
-export function characterColumns(character: string): number {
-  return isWide(character.codePointAt(0) ?? 0) ? 2 : 1;
-}
-
-/** East Asian Wide and Fullwidth code points, the ones a terminal draws two columns wide. */
-const WIDE_RANGES: readonly (readonly [number, number])[] = [
-  [0x1100, 0x115f], // Hangul Jamo initial consonants
-  [0x2e80, 0x303e], // CJK radicals, Kangxi, CJK symbols and punctuation
-  [0x3041, 0x33ff], // Hiragana, Katakana, Bopomofo, Hangul compatibility Jamo, CJK compatibility
-  [0x3400, 0x4dbf], // CJK unified ideographs extension A
-  [0x4e00, 0x9fff], // CJK unified ideographs
-  [0xa000, 0xa4cf], // Yi
-  [0xa960, 0xa97f], // Hangul Jamo extended A
-  [0xac00, 0xd7a3], // Hangul syllables
-  [0xf900, 0xfaff], // CJK compatibility ideographs
-  [0xfe30, 0xfe4f], // CJK compatibility forms
-  [0xff00, 0xff60], // Fullwidth forms
-  [0xffe0, 0xffe6], // Fullwidth signs
-  [0x1f300, 0x1f64f], // Pictographs and emoticons
-  [0x1f680, 0x1f6ff], // Transport and map symbols
-  [0x1f900, 0x1f9ff], // Supplemental pictographs
-  [0x20000, 0x3fffd], // CJK unified ideographs extensions B onwards
-];
-
-function isWide(codePoint: number): boolean {
-  return WIDE_RANGES.some(([low, high]) => codePoint >= low && codePoint <= high);
 }
 
 export interface HandoffComment {
@@ -867,31 +834,33 @@ export function runSummary({
   paint = PLAIN,
   width,
 }: RunSummary): string {
+  // Every row and line is cut to the terminal's width, where it gives one, so
+  // the verbs and numbers stay in their columns. The log is cut nowhere.
+  const usable = terminalWidth(width);
+  const line = (text: string) => fitted([{ text }], usable, paint);
   const rows = [
     ...outcomes.flatMap((outcome) => [
-      ...ticketRows(outcome, credential, paint),
-      ...billing.strays
-        .filter((stray) => stray.ticket === outcome.ticket)
-        .map((stray) => printedRow(billedRow(stray), paint)),
+      ...ticketRows(outcome, credential),
+      ...billing.strays.filter((stray) => stray.ticket === outcome.ticket).map(billedRow),
     ]),
     // Only a Run that reached the end of the Frontier can name what was held
     // back all Run, so only that stop carries candidates to skip.
     ...(stop.reason === "frontier"
-      ? stop.blocked.map((ticket) => printedRow(row("skipped", ticket, "blocked"), paint))
+      ? stop.blocked.map((ticket) => row("skipped", ticket, "blocked"))
       : []),
-  ];
+  ].map((shown) => printedRow(shown, usable, paint));
 
   // The rule, the header and the rows are one section: a blank line goes only
   // between sections, before the last line.
   return [
     paint(rule(width), "dim"),
-    ...(newer === undefined ? [] : [paint(newer)]),
-    paint(
+    ...(newer === undefined ? [] : [line(newer)]),
+    line(
       `ticket-runner ${version} run ${runId} · ${runDuration(durationMs)} · ${billedTo(credential, billing)}`,
     ),
-    ...(rows.length === 0 ? ["  nothing to do"] : rows),
+    ...(rows.length === 0 ? [line("  nothing to do")] : rows),
     "",
-    paint(lastLine(stop, credential)),
+    line(lastLine(stop, credential)),
     "",
   ].join("\n");
 }
@@ -955,11 +924,11 @@ function lastLine(stop: RunStop, credential: Credential): string {
       return "Out of API budget.";
     case "failing-base":
       return `Base branch \`${stop.baseBranch}\` fails \`${stop.command}\` at ${stop.commit.slice(0, 7)}.`;
-    // What failed and what it said, because the human may have to act: an
+    // The failure's one line, because the human may have to act: an
     // authentication failure mends only with a key or a login.
     case "github":
     case "remote":
-      return `${capitalised(RELEASE_WORDS[stop.reason])} · \`${stop.command}\` · ${stop.line}`;
+      return `${capitalised(RELEASE_WORDS[stop.reason])} · ${stop.line}`;
     case "stopped":
       return `Stopped at ${clockTime(stop.at)} · ${holding(stop.busy)}.`;
     case "frontier":
@@ -1000,50 +969,20 @@ function holding(busy: number[]): string {
  * The Notes follow their own Ticket rather than being gathered at the end, so a
  * Run that took six Tickets still says which one noticed what.
  */
-function ticketRows(outcome: TicketOutcome, credential: Credential, paint: Paint): string[] {
+function ticketRows(outcome: TicketOutcome, credential: Credential): Row[] {
   return [
-    printedRow(ticketRow(outcome, credential), paint),
-    ...(outcome.outcome === "skipped" ? [] : outcome.notes.map((note) => noteRow(note, paint))),
+    ticketRow(outcome, credential),
+    ...(outcome.outcome === "skipped" ? [] : outcome.notes.map(noteRow)),
   ];
 }
 
-/** `text`, or as much of it as fits with an ellipsis standing in for the rest. */
-function truncate(text: string, limit: number): string {
-  return text.length <= limit ? text : `${text.slice(0, limit - 1).trimEnd()}\u2026`;
-}
-
 /**
- * How much of a Note a summary line shows before pointing at GitHub for the
- * rest. Chosen so a `noted` row is no longer than the Ticket rows it sits
- * among, which is what makes the column of numbers worth lining up.
+ * One Note's line: where it went, where it came from, and the first line of
+ * it, cut at its end like any line but a Ticket's.
  */
-const NOTE_WIDTH = 40;
-
-/**
- * The `#N` the ellipsis of `kept`, as `truncate` cut it from `text`, cuts
- * short, or nothing where it cuts no number: `#1283…` may have been `#12834`,
- * and linking it would open another issue.
- */
-function cutNumber(text: string, kept: string): string {
-  if (kept === text) return "";
-  const before = kept.slice(0, -1);
-  const number = /#\d*$/.exec(before);
-  return number !== null && /\d/.test(text.charAt(before.length)) ? number[0] : "";
-}
-
-/**
- * One Note's line: where it went, where it came from, and the gist of it,
- * handed through `paint` but for a number its ellipsis cuts short.
- */
-function noteRow({ origin, stage, issue, opened, summary }: RoutedNote, paint: Paint): string {
+function noteRow({ origin, stage, issue, opened, summary }: RoutedNote): Row {
   const destination = opened ? "new" : "comment";
-  const text = splitMessage(summary).line;
-  const kept = truncate(text, NOTE_WIDTH);
-  const noted = row("noted", issue, `${destination} · from #${origin} ${stage} · ${kept}`);
-  const cut = cutNumber(text, kept);
-  if (cut === "") return printedRow(noted, paint);
-  const shown = { ...noted, rest: noted.rest.slice(0, noted.rest.length - cut.length - 1) };
-  return `${printedRow(shown, paint)}${cut}\u2026`;
+  return row("noted", issue, `${destination} · from #${origin} ${stage} · ${splitMessage(summary).line}`);
 }
 
 /** What a `handed` row says of a hand-off a fault outside the Ticket cut short. */
@@ -1053,13 +992,14 @@ const CUT_SHORT = "hand-off cut short";
 function ticketRow(outcome: TicketOutcome, credential: Credential): Row {
   switch (outcome.outcome) {
     case "merged":
-      return row("merged", outcome.ticket, `${outcome.title} (PR #${outcome.pullRequest})`);
+      return titledRow("merged", outcome.ticket, outcome.title, ` (PR #${outcome.pullRequest})`);
     case "handed-off":
-      return row(
+      return titledRow(
         "handed",
         outcome.ticket,
-        // The one line of an unexpected error; its output is the hand-off's.
-        `${outcome.title} · ${outcome.stage} · ${splitMessage(outcome.failure).line}` +
+        outcome.title,
+        // The one line of an unexpected error; its evidence is the hand-off's.
+        ` · ${outcome.stage} · ${splitMessage(outcome.failure).line}` +
           // A hand-off the fault cut short says so, since a human finishes it.
           (outcome.fault === undefined
             ? ""
@@ -1068,10 +1008,11 @@ function ticketRow(outcome: TicketOutcome, credential: Credential): Row {
     case "released":
       // Nothing for a human to do, so the row says only what stopped the Stage
       // and where, and leaves the rest to the Run that resumes the Ticket.
-      return row(
+      return titledRow(
         "released",
         outcome.ticket,
-        `${outcome.title} · ${releaseWords(outcome.cause, credential)} at ${outcome.stage}`,
+        outcome.title,
+        ` · ${releaseWords(outcome.cause, credential)} at ${outcome.stage}`,
       );
     case "skipped":
       // The reason is the guard's own word for it, which is also the marker on
@@ -1082,19 +1023,38 @@ function ticketRow(outcome: TicketOutcome, credential: Credential): Row {
 
 /**
  * One summary row, its verb kept apart from the rest so a terminal colours the
- * verb alone and leaves the title plain.
+ * verb alone and leaves the title plain, and a Ticket's title apart from what
+ * follows it, so a cut to the terminal's width shortens the title first.
  */
 interface Row {
   verb: string;
-  /** `#<n> <detail>`, everything after the verb's column. */
-  rest: string;
+  ticket: number;
+  /** The Ticket's title, on a row about a Ticket that has one. */
+  title?: string;
+  /** Everything after the title, or after the number where there is none. */
+  detail: string;
 }
 
 function row(verb: string, ticket: number, detail: string): Row {
-  return { verb, rest: `#${ticket} ${detail}` };
+  return { verb, ticket, detail };
 }
 
-/** `  <verb>` padded to its column, then the rest, each through `paint`. */
-function printedRow({ verb, rest }: Row, paint: Paint): string {
-  return `  ${paint(verb, VERB_COLOURS[verb])}${" ".repeat(VERB_WIDTH - verb.length)}${paint(rest)}`;
+function titledRow(verb: string, ticket: number, title: string, detail: string): Row {
+  return { verb, ticket, title, detail };
+}
+
+/**
+ * `  <verb>` padded to its column, then the rest, each through `paint`, cut to
+ * `width` where it gives one: a titled row's title first, and any other row at
+ * its end.
+ */
+function printedRow({ verb, ticket, title, detail }: Row, width: number | undefined, paint: Paint): string {
+  const lead: Stretch[] = [
+    { text: "  " },
+    { text: verb, colour: VERB_COLOURS[verb] },
+    { text: `${" ".repeat(VERB_WIDTH - verb.length)}#${ticket} ` },
+  ];
+  if (title === undefined) return fitted([...lead, { text: detail }], width, paint);
+  // The title is the stretch after the lead, and the one cut first.
+  return fittedCutting([...lead, { text: title }, { text: detail }], lead.length, width, paint);
 }

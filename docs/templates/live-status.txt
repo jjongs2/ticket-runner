@@ -120,10 +120,11 @@ The columns hold their width for the whole Run, so nothing shifts as a time
 gains a digit or a Lane empties: the point column is as wide as `implement`,
 the time column seven, right-aligned, and the Ticket column as wide as the
 largest number the Run has shown, never narrowing. A line wider than the
-terminal at that redraw is cut at its end with `…`, so what a Stage is doing
-goes first, and a call cut inside its parentheses ends with `…` and no `)`;
-its width is measured as the summary measures a row's, a wide character such
-as Hangul counting two and an escape code none.
+terminal at that redraw is cut at its end with `…`, keeping a space the cut
+lands after, so what a Stage is doing goes first, and a call cut inside its
+parentheses ends with `…` and no `)`; its width is measured in columns, a wide
+character such as Hangul counting two and an escape code none. The summary cuts
+its rows and lines by the same rule (`run-summary.txt`).
 
 Where colour is on, dim (SGR 2, the dim of the Run's lines and the summary,
 which follows the terminal's theme) covers what changes every second and what
@@ -137,8 +138,8 @@ The rule is dim, as the summary's is.
 
 Every `#<n>` is a link where the Run's lines are, bright blue at full
 intensity inside a dim stretch too, except one a cut shortens, which stays
-unlinked as one a `noted` row cuts short does and takes the colour of the text
-around it. A Ticket that is not linked stays the terminal's default. A `…`
+unlinked as one a summary row's cut shortens does and takes the colour of the
+text around it. A Ticket that is not linked stays the terminal's default. A `…`
 takes the colour of the text it stands in for. Nothing else in the live status
 is coloured.
 

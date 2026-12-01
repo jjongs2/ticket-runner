@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { alive, goneSoon } from "../testing/liveness.js";
-import { type Execution, exec, throwOnFailure } from "./exec.js";
+import { execution } from "../testing/executions.js";
+import { type Execution, exec, joinStreams, throwOnFailure } from "./exec.js";
 
 /** Printing one variable is enough to see what the child actually inherited. */
 function printEnv(name: string): [string, string[]] {
@@ -120,6 +121,39 @@ describe("streaming the child's output", () => {
 
     expect(seen.join("")).toBe("onetwo");
     expect(result.stdout).toBe("onetwo");
+  });
+});
+
+/** The body `gh api` printed for a pull request GitHub would not merge, with no newline at its end. */
+const NOT_MERGEABLE_BODY =
+  '{"message":"Pull Request is not mergeable","documentation_url":"https://docs.github.com/rest/pulls/pulls#merge-a-pull-request","status":"405"}';
+const NOT_MERGEABLE_LINE = "gh: Pull Request is not mergeable (HTTP 405)";
+
+describe("the combined output", () => {
+  it("puts a newline between a chunk with none at its end and a chunk of the other stream", async () => {
+    const script = `
+      process.stdout.write(${JSON.stringify(NOT_MERGEABLE_BODY)});
+      setTimeout(() => process.stderr.write(${JSON.stringify(`${NOT_MERGEABLE_LINE}
+`)}), 100);
+    `;
+
+    const result = await exec("node", ["-e", script]);
+
+    expect(result.output).toBe(`${NOT_MERGEABLE_BODY}\n${NOT_MERGEABLE_LINE}\n`);
+    expect(result.stdout).toBe(NOT_MERGEABLE_BODY);
+  });
+
+  it("adds nothing between chunks of one stream, nor after a chunk that ended a line", () => {
+    expect(joinStreams("a\n", "b")).toBe("a\nb");
+    expect(joinStreams("", "b")).toBe("b");
+    expect(joinStreams("a", "")).toBe("a");
+    expect(joinStreams("a", "b")).toBe("a\nb");
+  });
+
+  it("is built the same way by the helper that records a run", () => {
+    const recorded = execution({ stdout: NOT_MERGEABLE_BODY, stderr: NOT_MERGEABLE_LINE });
+
+    expect(recorded.output).toBe(`${NOT_MERGEABLE_BODY}\n${NOT_MERGEABLE_LINE}`);
   });
 });
 
@@ -432,9 +466,18 @@ describe("throwOnFailure", () => {
     throw new Error("throwOnFailure did not throw");
   }
 
-  it("names the command and how it exited on the first line, and its output after", () => {
+  it("gives the one line standard error holds first, then the command and how it exited, then the output", () => {
     expect(messageFor("git", ["pull", "--ff-only", "origin", "main"])).toBe(
-      "`git pull --ff-only origin main` exited 1\nHTTP 502: Bad Gateway",
+      "HTTP 502: Bad Gateway\n`git pull --ff-only origin main` exited 1\nHTTP 502: Bad Gateway",
+    );
+  });
+
+  it("names the command and how it exited first where standard error holds no one line", () => {
+    const twoLines = "warning: one\nerror: two";
+    const result = { ...failed, stderr: twoLines, output: twoLines };
+
+    expect(() => throwOnFailure("git", ["fetch"], result)).toThrow(
+      new Error(`\`git fetch\` exited 1\n${twoLines}`),
     );
   });
 
@@ -443,9 +486,8 @@ describe("throwOnFailure", () => {
 
     const message = messageFor("gh", ["api", "-f", `body=${body}`, "-F", "draft=false"]);
 
-    expect(message).toBe(
-      "`gh api -f body=Closes `#5 … -F draft=false` exited 1\nHTTP 502: Bad Gateway",
-    );
+    // Fenced by two backticks, since the argument holds one.
+    expect(message.split("\n")[1]).toBe("``gh api -f body=Closes `#5 … -F draft=false`` exited 1");
   });
 
   it("returns a run that succeeded as it is", () => {

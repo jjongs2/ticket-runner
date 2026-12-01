@@ -220,7 +220,7 @@ GitHub가 자기 쪽 문제로 실패하거나 git이 remote에 닿지 못하는
 
 GitHub 읽기, 상태를 정하는 쓰기(라벨, 코멘트 수정), merge, pull request 열기는 먼저 1분가량 간격을 늘려 가며 다시 시도합니다. 코멘트 달기나 이슈 열기는 다시 시도하지 않습니다. 두 번 올라갈 수 있기 때문입니다. 시도가 다 끝나도 실패할 때만 base branch 실패 때처럼 Ticket을 Release합니다.
 
-- 줄은 Ticket이 있던 단계에 남깁니다. `setup`, `rebase`, `pr`도 포함합니다. Run의 마지막 줄은 그 명령과 출력의 첫 줄을 밝힙니다.
+- 줄은 Ticket이 있던 단계에 남깁니다. `setup`, `rebase`, `pr`도 포함합니다. Run의 로그는 `#<n> released at <point> · <cause words> · <one line> · <branch>`라고 적고 그 아래에 명령과 출력을 붙이며, Run의 마지막 줄은 원인을 밝히는 말 뒤에 같은 [한 줄](./running.md#a-failures-one-line)을 적습니다. 예를 들어 `GitHub failure · gh: Bad Gateway (HTTP 502)`입니다.
 - state와 fix 기회는 그대로이고, 다음 Run은 거기서 이어 갑니다. 먼저 rebase할 필요는 없습니다.
 - 실패한 시도가 실제로는 열어 둔 pull request는 branch에서 찾아 그대로 쓰고, 두 번 열지 않습니다.
 - GitHub가 claim을 떼는 쓰기마저 받아 주지 않으면 Ticket은 claim된 채로 남고, 다음 Run이 [Stranded Ticket](#stranded-tickets-and-the-sweep)으로 이어 갑니다. 담당자는 떼었는데 `in-progress`가 남았다면 Frontier로 돌아가, 여느 Release된 Ticket처럼 거기서 이어 갑니다.

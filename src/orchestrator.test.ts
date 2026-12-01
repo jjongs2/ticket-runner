@@ -1306,7 +1306,7 @@ describe("rebase", () => {
     expect(draft.body).toContain(evidence);
   });
 
-  it("gives a GitHub call with an argument of several lines one line, and only its output as evidence", async () => {
+  it("gives a GitHub call with an argument of several lines its one line of standard error, then the command and its output as evidence", async () => {
     // The `gh api` call a squash merge makes, failing: the commit message is an
     // argument with newlines in it, one of them ending as a failed command's
     // line does.
@@ -1334,9 +1334,9 @@ describe("rebase", () => {
     const line =
       "`gh api --method PUT repos/{owner}/{repo}/pulls/100/merge -f merge_method=squash " +
       "-f commit_title=feat: x (#100) -f commit_message=Closes #1 …` exited 1";
-    expect(handoffBody()).toContain(`- Failure: ${line}\n- Branch`);
+    expect(handoffBody()).toContain(`- Failure: \`${output}\`\n- Branch`);
     expect(handoffBody()).toContain(
-      ["<details><summary>Evidence</summary>", "", "```", output, "```"].join("\n"),
+      ["<details><summary>Evidence</summary>", "", "```", line, output, "```"].join("\n"),
     );
     expect(handoffBody()).not.toContain("What it does.");
     expect(handoffBody()).not.toContain("exited 128");
@@ -4577,7 +4577,7 @@ const PULL = ["pull", "--ff-only", "origin", "main"];
 const unreachable = () => failure("git", PULL, PUBLICKEY);
 /** GitHub failing on its own side, as a call that kept failing after every try throws it. */
 const badGateway = (args = ["api", "--method", "POST", "repos/{owner}/{repo}/pulls"]) =>
-  failure("gh", args, "gh: Bad Gateway (HTTP 502)\n{}");
+  failure("gh", args, "gh: Bad Gateway (HTTP 502)");
 
 describe("releasing a Ticket GitHub or the remote failed on its own side", () => {
   const state = () => workspace.state(TICKET);
@@ -4596,7 +4596,7 @@ describe("releasing a Ticket GitHub or the remote failed on its own side", () =>
       cause: "remote",
       fault: {
         command: "git pull --ff-only origin main",
-        line: "git@github.com: Permission denied (publickey).",
+        line: "`git pull --ff-only origin main` exited 1",
       },
       notes: [],
     });
@@ -4627,6 +4627,32 @@ describe("releasing a Ticket GitHub or the remote failed on its own side", () =>
     });
     expect(notices()).toEqual([]);
     expect(progressTable()).toContain("| pr | ⏸ GitHub failure | – |");
+  });
+
+  it("gives the fault's one line on the released line, and its command and output under it", async () => {
+    tracker.createPullRequest = async () => {
+      throw badGateway();
+    };
+
+    await run();
+
+    expect(logged).toContain(
+      [
+        `#${TICKET} released at pr · GitHub failure · gh: Bad Gateway (HTTP 502) · ${BRANCH}`,
+        "`gh api --method POST repos/{owner}/{repo}/pulls` exited 1",
+        "gh: Bad Gateway (HTTP 502)",
+      ].join("\n"),
+    );
+  });
+
+  it("gives the command as the released line's one line where SSH printed several, and the output under it", async () => {
+    workspace.pullBaseFailure = unreachable();
+
+    await run();
+
+    expect(logged).toContain(
+      `#${TICKET} released at rebase · remote unreachable · \`git pull --ff-only origin main\` exited 1 · ${BRANCH}\n${PUBLICKEY}`,
+    );
   });
 
   it("releases a Ticket whose answer from GitHub was not complete JSON", async () => {

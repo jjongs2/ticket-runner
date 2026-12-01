@@ -70,7 +70,7 @@ export type RunStop =
       reason: FaultSide;
       /** The command that failed, on one line. */
       command: string;
-      /** The first line it printed. */
+      /** The failure's one line, which the last line gives after the cause's words. */
       line: string;
     }
   | {

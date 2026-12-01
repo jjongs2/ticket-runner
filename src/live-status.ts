@@ -16,8 +16,9 @@
 import { isAbsolute, relative } from "node:path";
 import type { ToolCall } from "./ports/agent-runner.js";
 import type { ProgressPoint } from "./progress.js";
-import { characterColumns, columns, rule, runDuration, terminalWidth } from "./templates.js";
-import { type Colour, PLAIN, type Paint, withoutColour } from "./terminal-colour.js";
+import { type Stretch, characterColumns, fitted } from "./cut-to-width.js";
+import { rule, runDuration, terminalWidth } from "./templates.js";
+import { PLAIN, type Paint, withoutColour } from "./terminal-colour.js";
 
 /**
  * The point a Lane is at: the progress comment's, or `waiting` while its
@@ -78,21 +79,12 @@ const POINT_WIDTH = "implement".length;
 /** How wide the time column is, which a time is right-aligned in. */
 const TIME_WIDTH = 7;
 
-/** What a line cut at the terminal's edge ends with. */
-const ELLIPSIS = "…";
-
 /** A minute in milliseconds, the unit the countdown rounds up to. */
 const MINUTE_MS = 60_000;
 
-/**
- * A stretch of a line in one colour, the terminal's default where it has none.
- * What changes every second and what a Stage is doing are dim: a clock draws
- * the eye by changing, and what a Stage is doing is there to skim.
- */
-interface Stretch {
-  text: string;
-  colour?: Colour | undefined;
-}
+// A line here is a list of stretches ({@link Stretch}), each in one colour.
+// What changes every second and what a Stage is doing are dim: a clock draws
+// the eye by changing, and what a Stage is doing is there to skim.
 
 /**
  * What the live status knows of a Run: each Lane's Ticket, the point it is at
@@ -255,72 +247,6 @@ export function laneTime(ms: number): string {
 
 function twoDigits(count: number): string {
   return String(count).padStart(2, "0");
-}
-
-/**
- * `line`, each stretch handed through `paint` in its colour, cut at its end
- * with `…` where it is wider than `width`, as the summary measures a row's
- * width: a wide character such as Hangul counting two. The `…` takes the colour
- * of the text it stands in for. A `#N` the cut shortens is left unlinked, in
- * the colour of the text around it, since `#1283…` may have been `#12834` and a
- * link would open another issue.
- */
-function fitted(line: Stretch[], width: number | undefined, paint: Paint): string {
-  const text = line.map((stretch) => stretch.text).join("");
-  if (width === undefined || columns(text) <= width) return painted(line, paint);
-  let kept = "";
-  for (const character of text) {
-    if (columns(kept + character) + columns(ELLIPSIS) > width) break;
-    kept += character;
-  }
-  const ellipsis: Stretch = { text: ELLIPSIS, colour: colourAt(line, kept.length) };
-  const cut = /#\d*$/.exec(kept);
-  if (cut === null || !/\d/.test(text.charAt(kept.length))) {
-    return painted(joined([...slice(line, 0, kept.length), ellipsis]), paint);
-  }
-  return [
-    painted(slice(line, 0, cut.index), paint),
-    painted(joined([...slice(line, cut.index, kept.length), ellipsis]), paint, false),
-  ].join("");
-}
-
-/** `line`'s stretches each handed through `paint`, its numbers linked unless `linked` is false. */
-function painted(line: Stretch[], paint: Paint, linked = true): string {
-  return line.map(({ text, colour }) => paint(text, colour, linked)).join("");
-}
-
-/** `line` with each run of stretches in one colour made one stretch. */
-function joined(line: Stretch[]): Stretch[] {
-  const runs: Stretch[] = [];
-  for (const stretch of line) {
-    const last = runs.at(-1);
-    if (last !== undefined && last.colour === stretch.colour) last.text += stretch.text;
-    else runs.push({ ...stretch });
-  }
-  return runs;
-}
-
-/** The part of `line` from index `start` of its text up to `end`, each stretch keeping its colour. */
-function slice(line: Stretch[], start: number, end: number): Stretch[] {
-  const sliced: Stretch[] = [];
-  let at = 0;
-  for (const stretch of line) {
-    const from = Math.max(start - at, 0);
-    const to = Math.min(end - at, stretch.text.length);
-    if (from < to) sliced.push({ ...stretch, text: stretch.text.slice(from, to) });
-    at += stretch.text.length;
-  }
-  return sliced;
-}
-
-/** The colour of the stretch holding index `at` of `line`'s text. */
-function colourAt(line: Stretch[], at: number): Colour | undefined {
-  let end = 0;
-  for (const stretch of line) {
-    end += stretch.text.length;
-    if (at < end) return stretch.colour;
-  }
-  return line.at(-1)?.colour;
 }
 
 /**

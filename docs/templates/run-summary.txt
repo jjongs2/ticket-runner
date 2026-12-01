@@ -33,6 +33,38 @@ column or more, the rule is `─` (U+2500) repeated across the terminal's width,
 as Claude Code draws its own. The examples below start at the header and leave
 the rule out.
 
+In a terminal that gives a width, every row and line of the summary is cut to
+fit it, by the rule the live status (`live-status.txt`) cuts its lines by:
+measured in columns, a wide character such as Hangul counting two, ending the
+cut with `…`, keeping a space the cut lands after (`edit an …` rather than
+`edit an…`) so a cut line fills the width, and leaving a `#<n>` the cut
+shortens unlinked. A Ticket's row cuts its title first and keeps whole what
+follows it: ` · <stage> · <one line>`, ` (PR #<n>)`, the cut-short words, a
+`released` row's cause. A row still too wide once its title is down to `…`
+alone is cut at its end. A `noted` row, and every other line, the header and
+the last line included, is cut at its end. At a width of 100 columns, a Run
+that hands a Ticket off over a 4xx ends:
+
+#5 handed off at merge · gh: Pull Request is not mergeable (HTTP 405)
+`gh api --method PUT repos/{owner}/{repo}/pulls/9/merge -f merge_method=squash -f commit_title=feat: x (#9) -f commit_message=Closes #5 …` exited 1
+{"message":"Pull Request is not mergeable","documentation_url":"https://docs.github.com/rest/pulls/pulls#merge-a-pull-request","status":"405"}
+gh: Pull Request is not mergeable (HTTP 405)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ticket-runner <version> run <runId> · 48m · subscription
+  merged   #4 Show how far a long upload has come while it runs, and let the owner edit an … (PR #8)
+  handed   #5 Import each file in a call of … · merge · gh: Pull Request is not mergeable (HTTP 405)
+  noted    #31 comment · from #5 implement · The import call has no test for a refusal that names t…
+  skipped  #7 blocked
+
+Frontier blocked.
+
+The three lines under the event's line are its evidence, which no width cuts.
+Where there is no width to cut to, the log file an Operator's watch reads, a
+pipe, or a terminal that gives no width or a width of zero, nothing in the
+summary is cut, a `noted` row's first line included. So a terminal differs from
+the log in the summary's cuts as well as in its links and colours.
+
 The Run's first line looks like the header, with the Lane count where the header
 has the duration and the credential, and the Tickets a narrowed Run was given
 after it:
@@ -68,10 +100,14 @@ Where standard output is a terminal, every `#<n>` the Run prints there, in
 these rows, the header, the last line and every line before the summary, is a
 link: an OSC 8 hyperlink to `https://github.com/<owner>/<name>/issues/<n>`,
 which GitHub redirects to the pull request when `<n>` is one, with `#<n>` as
-its visible text. A number quoted from a title, a Note or a command's output is
-linked too, except one straight after a letter, a digit or a `/`
-(`owner/repo#12`), and one a trimmed `noted` row cuts mid-number, as `#1283…`
-from `#12834`; a whole number before the ellipsis is still linked. The
+its visible text. A number quoted from a title or a Note is linked too, except
+one straight after a letter, a digit or a `/` (`owner/repo#12`), one a cut to
+the terminal's width shortens, as `#1283…` from `#12834`, and one inside
+backticks, such as the `(#221)` of a commit title or the `Closes #215` of a
+commit message in a command the Run quotes, on an event line, a summary row or
+the last line; a whole number before the ellipsis is still linked. An event's
+evidence, the lines printed under its line, links no number, as GitHub links
+none inside the fenced Evidence block it is copied into. The
 Run reads `<owner>/<name>` from GitHub once at its start; where GitHub could
 not name the Target, the numbers stay plain. A terminal that ignores OSC 8
 shows the text above as it is, and with standard output anything else, such as
@@ -97,7 +133,8 @@ plain:
                   shallow-clone notice, `claimed`, `resumed from`, `taken from
                   the top`, `keeps agent/`, `noted on`, `opened … to gather
                   notes`, `was resumable, but`, the rule, the summary's
-                  `noted` rows
+                  `noted` rows, and an event's evidence, the lines under
+                  its line, whatever colour its line takes
 
 Every `#<n>` the link rule links is bright blue (SGR 94) at full intensity, in a
 dim line too, as Claude Code colours a link. The Run links the plain line first
@@ -232,16 +269,29 @@ or from any other call at once; the remote's is git unable to connect to it or
 to authenticate with it. Any other GitHub 4xx and every other git failure, a
 pull of the base branch over local changes or a diverged branch included, hand
 the Ticket off as before. The row names which of the two it was, and the last
-line names the command that failed and the first line it printed, since the
-fault may need a human, as an authentication failure does:
-
-  released #6 Rebase conflict resolution · remote unreachable at rebase
-
-Remote unreachable · `git pull --ff-only origin main` · git@github.com: Permission denied (publickey).
+line gives the failure's one line after the cause's words, since the fault may
+need a human, as an authentication failure does:
 
   released #6 Rebase conflict resolution · GitHub failure at pr
 
-GitHub failure · `gh api --method POST repos/{owner}/{repo}/pulls -f base=main …` · gh: Bad Gateway (HTTP 502)
+GitHub failure · gh: Bad Gateway (HTTP 502)
+
+  released #6 Rebase conflict resolution · remote unreachable at rebase
+
+Remote unreachable · `git pull --ff-only origin main` exited 1
+
+The one line is the one a `handed` row gives, below: SSH's four lines of
+standard error leave the command and how it exited, so the last line no longer
+names the key SSH refused. The Release's event line above the summary does,
+`#<n> released at <point> · <cause words> · <one line> · <branch>`, with the
+evidence under it as any event's is:
+
+#6 released at rebase · remote unreachable · `git pull --ff-only origin main` exited 1 · agent/6-rebase-conflict-resolution
+git@github.com: Permission denied (publickey).
+fatal: Could not read from remote repository.
+
+Please make sure you have the correct access rights
+and the repository exists.
 
 One met before the claim, or while the claim was being made, reads `at setup`
 and leaves the Ticket as the claim left it: free for the next Run, or claimed,
@@ -265,23 +315,61 @@ Release over the same fault would, with the same last line:
 
   handed   #5 Fix Stage with a single retry · verify · 1 unmet · hand-off cut short · GitHub failure
 
-GitHub failure · `gh api --method POST repos/{owner}/{repo}/issues/5/labels -f labels[]=ready-for-human` · gh: Bad Gateway (HTTP 502)
+GitHub failure · gh: Bad Gateway (HTTP 502)
 
 A Ticket a Run resumed has no row of its own, released or stranded: it merges,
 is handed off, or is released again like any other, and the header already names
 the Run that took it.
 
 A `handed` row gives its failure on one line. One the pipeline did not expect,
-a git or GitHub command that failed, is the command and how it exited:
+a git or GitHub command that failed, says why where the command said it in one
+line: where its standard error holds exactly one line that is not blank, the
+one line is that line, trimmed. Otherwise it is the command and how it exited.
+No line is picked from several, and none from standard output. The rule is the
+same for git and `gh`, for a hand-off and a Release, on the event line, the
+row and the last line. Against the outputs of past hand-offs:
+
+- `gh api --method PUT …/pulls/221/merge …`, whose standard error is
+  `gh: Merge already in progress (HTTP 405)`, gives that line.
+- `gh api --method POST …/pulls …`, whose standard error is
+  `unexpected end of JSON input`, gives that line.
+- `git pull --ff-only origin main` over SSH, whose standard error is four lines
+  from `git@github.com: Permission denied (publickey).`, gives
+  `` `git pull --ff-only origin main` exited 1 ``.
+- `git fetch origin main:main`, whose standard error is
+  `From https://github.com/<owner>/<repo>` and
+  `! [rejected] main -> main (non-fast-forward)`, gives
+  `` `git fetch origin main:main` exited 1 ``.
+
+A `gh` call that exits 0 with a response that is not complete JSON gives the
+parse error as its one line. A command whose one line of standard error is a
+warning, with its cause on standard output, shows the warning; the command and
+the whole output are still in the evidence.
 
   handed   #5 Fix Stage with a single retry · rebase · `git pull --ff-only origin main` exited 1
 
-What the command printed is in the hand-off comment's Evidence block, and in
-the Run's log above the summary. The log prints an output in full the first
-time it appears in the Run; a later event whose output is the same text gives
-its one line and says so, since one cause tends to fail several steps in turn:
+The evidence is what follows the line: where the one line is the line of
+standard error, the command and how it exited, then the output; where the one
+line is already the command, the output alone. Standard output and standard
+error are joined as they came, with a newline between a chunk that did not end
+in one and a chunk of the other stream, so `gh api`'s response body and its own
+message are each on a line of their own. The evidence is in the hand-off
+comment's Evidence block, and under the event's line in the Run's log above the
+summary, printed the first time that output appears in the Run. A later event
+whose output is the same text, whatever its command, gives its one line and
+`· the same output as above` and nothing under it, since one cause tends to
+fail several steps in turn; the output it is compared by is the command's
+output, not its command. Such an event's command is then named nowhere in the
+log, its line being the shared one:
 
+#5 handed off at merge · gh: Pull Request is not mergeable (HTTP 405)
+`gh api --method PUT repos/{owner}/{repo}/pulls/9/merge -f merge_method=squash -f commit_title=feat: x (#9) -f commit_message=Closes #5 …` exited 1
+{"message":"Pull Request is not mergeable","documentation_url":"https://docs.github.com/rest/pulls/pulls#merge-a-pull-request","status":"405"}
+gh: Pull Request is not mergeable (HTTP 405)
 #5 could not push agent/5-fix-stage: `git push -u origin agent/5-fix-stage` exited 128 · the same output as above
+
+The Run's event lines and their evidence are never cut at any width: they are
+the Run's record, and some outputs are printed nowhere else.
 
 A Ticket whose CI is green on a Target whose config sets `merge` to `false`
 is handed off rather than merged, with nothing failed, and its row says so:
@@ -323,15 +411,17 @@ for a Note that reached an issue already there — the Ticket it named, or a
 standing Notes issue already open — and `new` for the one Note of a Run that
 found no standing Notes issue and opened it. Most of a Run's Notes land on the
 same number as `comment`, which is what gathering them on one issue means. The
-row shows the Note's summary trimmed to one line; the whole Note is on GitHub.
+row shows the first line of the Note's summary, cut at its end as any line but
+a Ticket's is in a terminal that gives a width, and whole anywhere else; the
+whole Note is on GitHub.
 
 The last line says why the Run stopped: `Frontier empty.` when nothing is left,
 `Frontier blocked.` when every remaining candidate has an open blocker,
 `Rate limited.` or `API rate limited.`, with the reset time where the CLI gave
 one, `API failure.`, `Out of API budget.`,
 ``Base branch `<base>` fails `<command>` at <commit>.``, or
-``GitHub failure · `<command>` · <first line>`` or
-``Remote unreachable · `<command>` · <first line>`` when a Release, or a
+`GitHub failure · <one line>` or `Remote unreachable · <one line>`, the
+failure's one line as a `handed` row gives it, when a Release, or a
 hand-off the same fault cut short, ended the Run, and `Stopped at <hh:mm> · ...`
 when a human stopped it. Where Releases differ, the first one's last line
 stands, except that out of API budget outranks the rate limit and an API

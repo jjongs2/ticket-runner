@@ -86,12 +86,44 @@ over it is the choice the human is handed. The failure says the two have
 parted, names both, and says how to keep either side.
 
 A failure the pipeline did not expect — a git or GitHub command that failed —
-reaches the hand-off as an error message whose first line is the command and
-how it exited, such as `` `git pull --ff-only origin main` exited 1 ``, and the
-rest everything the command printed. The `Failure:` line gives the first line
-only, and the output goes in the Evidence block, whole: no line of it is picked
-as the reason, since a rule that picks one would name the wrong cause on an
-output nobody has seen yet.
+reaches the hand-off as an error message whose first line is its one line and
+the rest its evidence. The one line says why where the command said it in one
+line: where its standard error holds exactly one line that is not blank, the
+one line is that line, trimmed, and the evidence is the command and how it
+exited, then everything the command printed. Otherwise the one line is the
+command and how it exited, and the evidence is the output alone: over SSH's
+four lines of standard error, the one line is
+`` `git pull --ff-only origin main` exited 1 ``. No line is picked from
+several, since a rule that picks one would name the wrong cause on an output
+nobody has seen yet, and none from standard output. A `gh` call that exits 0
+with a response that is not complete JSON gives the parse error as its one
+line. The command is a code span fenced by one backtick more than any run of
+them it holds, so a commit title with a backtick in it ends no quote early,
+and a terminal links no `#<n>` inside it.
+
+The `Failure:` line gives the one line, and the evidence goes in the Evidence
+block, whole. A line of standard error is a code span, fenced by one backtick
+more than any run of backticks it holds, so a line such as
+`git@github.com: Permission denied (publickey).` renders as written rather than
+as a mail link, and a `#<n>` in it links nothing:
+
+```
+- Failure: `gh: Pull Request is not mergeable (HTTP 405)`
+```
+
+with this Evidence block:
+
+````
+```
+`gh api --method PUT repos/{owner}/{repo}/pulls/9/merge -f merge_method=squash -f commit_title=feat: x (#9) -f commit_message=Closes #5 …` exited 1
+{"message":"Pull Request is not mergeable","documentation_url":"https://docs.github.com/rest/pulls/pulls#merge-a-pull-request","status":"405"}
+gh: Pull Request is not mergeable (HTTP 405)
+```
+````
+
+`gh api` prints the response body on standard output with no newline at its
+end and its own message on standard error; the two are joined as they came,
+with a newline between them, so each is on a line of its own.
 
 A verdict's evidence gives each unmet criterion as `- <number>. <criterion> —
 <evidence>`, the criterion as its checkbox line on the Ticket reads after the

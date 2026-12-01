@@ -29,6 +29,8 @@ import {
   stageResult,
 } from "./testing/fakes.js";
 import { settle } from "./testing/settle.js";
+import { execution } from "./testing/executions.js";
+import { throwOnFailure } from "./adapters/exec.js";
 
 /** The six triage labels, under the names a Target keeps by default. */
 const ALL_LABELS = [
@@ -1101,8 +1103,7 @@ describe("the numbers a Run prints", () => {
 
   /**
    * A narrowed Run, from fresh fakes each time: #4 merges with a title quoting
-   * other numbers and two Notes cut to their width, one mid-number and one
-   * just after a whole number, #5 is handed off
+   * other numbers and two Notes, which no width cuts here, #5 is handed off
    * when its fix commits nothing, and #57 has no issue.
    */
   async function narrowedRun(
@@ -1159,17 +1160,17 @@ describe("the numbers a Run prints", () => {
       `  merged   ${link(4)} Follow up on ${link(2)} after acme/other#12 (PR ${link(100)})\n`,
     );
     expect(out).toContain(
-      `  noted    ${link(9)} comment · from ${link(4)} implement · the help drifts from READMEs, see #1283\u2026\n`,
+      `  noted    ${link(9)} comment · from ${link(4)} implement · the help drifts from READMEs, see ${link(12834)} too\n`,
     );
     expect(out).toContain(
-      `  noted    ${link(9)} comment · from ${link(4)} implement · the help drifts from READMEs, see ${link(128)}\u2026\n`,
+      `  noted    ${link(9)} comment · from ${link(4)} implement · the help drifts from READMEs, see ${link(128)} and the rest of it\n`,
     );
     expect(out).toContain(`  handed   ${link(5)} Ticket 5 · `);
     expect(out).toContain(`  skipped  ${link(57)} no-issue`);
     // Every number left plain is one the Run must not link: another
-    // repository's, and the one the `noted` row's ellipsis cut short.
+    // repository's.
     const plain = out.replace(/\x1b\]8;;[^\x1b]*\x1b\\#\d+\x1b\]8;;\x1b\\/g, "").match(/.#\d+./g);
-    expect(plain).toEqual(["r#12 ", " #1283\u2026"]);
+    expect(plain).toEqual(["r#12 "]);
   });
 
   it("prints plain numbers when standard output is not a terminal", async () => {
@@ -1179,10 +1180,10 @@ describe("the numbers a Run prints", () => {
     expect(lines[0]).toBe(`ticket-runner ${VERSION} run run-1 · 1 lane · #4 #5 #57`);
     expect(out).toContain("  merged   #4 Follow up on #2 after acme/other#12 (PR #100)\n");
     expect(out).toContain(
-      "  noted    #9 comment · from #4 implement · the help drifts from READMEs, see #1283\u2026\n",
+      "  noted    #9 comment · from #4 implement · the help drifts from READMEs, see #12834 too\n",
     );
     expect(out).toContain(
-      "  noted    #9 comment · from #4 implement · the help drifts from READMEs, see #128\u2026\n",
+      "  noted    #9 comment · from #4 implement · the help drifts from READMEs, see #128 and the rest of it\n",
     );
     expect(out).toBe((await narrowedRun(undefined)).out);
   });
@@ -1216,9 +1217,74 @@ describe("the numbers a Run prints", () => {
     );
     expect(out).toContain(`  \x1b[31mhanded\x1b[0m   ${blue(5)} Ticket 5 · `);
     expect(out).toContain(
-      `  \x1b[2mnoted\x1b[0m    ${blue(9)} comment · from ${blue(4)} implement · the help drifts from READMEs, see #1283\u2026\n`,
+      `  \x1b[2mnoted\x1b[0m    ${blue(9)} comment · from ${blue(4)} implement · the help drifts from READMEs, see ${blue(12834)} too\n`,
     );
     expect(out).toContain(`  skipped  ${blue(57)} no-issue`);
+  });
+
+  describe("a 4xx whose command's arguments hold #N", () => {
+    const BODY = '{"message":"Pull Request is not mergeable","status":"405"}';
+    const SAID = "gh: Pull Request is not mergeable (HTTP 405)";
+    const COMMAND =
+      "`gh api --method PUT repos/{owner}/{repo}/pulls/100/merge -f commit_title=feat: x (#100) -f commit_message=Closes #5 …` exited 1";
+
+    /** A Run in a terminal, colour on, whose one Ticket's merge GitHub refuses, printing `stderr`. */
+    async function refusedMerge(stderr: string) {
+      tracker = new FakeTracker();
+      for (const name of ALL_LABELS) tracker.labels.add(name);
+      tracker.deleteBranchOnMergeEnabled = true;
+      tracker.repositoryName = "acme/shop";
+      runner = new FakeAgentRunner({ verify: stageResult({ result: PASSING_VERDICT }) });
+      workspace = new FakeWorkspace();
+      pushInitFiles("main");
+      tracker.addIssue({ number: 5 });
+      tracker.squashMerge = async () => {
+        throwOnFailure(
+          "gh",
+          [
+            "api",
+            "--method",
+            "PUT",
+            "repos/{owner}/{repo}/pulls/100/merge",
+            "-f",
+            "commit_title=feat: x (#100)",
+            "-f",
+            "commit_message=Closes #5\n\nWhat it does.",
+          ],
+          execution({ exitCode: 1, stdout: BODY, stderr }),
+        );
+      };
+      return start({ command: "run", tickets: [5] }, undefined, undefined, {}, true);
+    }
+
+    const blue = (number: number) => `\x1b[94m${link(number)}\x1b[0m`;
+    const dim = (line: string) => `\x1b[2m${line}\x1b[0m`;
+    const red = (line: string) => `\x1b[31m${line}\x1b[0m`;
+
+    it("gives standard error's one line on the event line, and the command and output under it, dim and unlinked", async () => {
+      const { lines, out } = await refusedMerge(`${SAID}\n`);
+
+      expect(lines).toContain(
+        [
+          `${blue(5)}${red(` handed off at merge · ${SAID}`)}`,
+          dim(COMMAND),
+          dim(BODY),
+          dim(SAID),
+        ].join("\n"),
+      );
+      expect(out).toContain(`  \x1b[31mhanded\x1b[0m   ${blue(5)} Ticket 5 · merge · ${SAID}\n`);
+    });
+
+    it("links no #N in the quoted command where it is the one line, on the event line or the summary row", async () => {
+      const { lines, out } = await refusedMerge(`${SAID}\nanother line`);
+
+      expect(lines).toContain(
+        [`${blue(5)}${red(` handed off at merge · ${COMMAND}`)}`, dim(BODY), dim(SAID), dim("another line")].join(
+          "\n",
+        ),
+      );
+      expect(out).toContain(`  \x1b[31mhanded\x1b[0m   ${blue(5)} Ticket 5 · merge · ${COMMAND}\n`);
+    });
   });
 
   it("prints in colour, colour codes taken out, byte for byte what it prints with NO_COLOR set", async () => {

@@ -1,13 +1,18 @@
 import { type ChildProcessByStdio, spawn } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
-import { OutsideFault, faultSide, firstLine } from "../outside-fault.js";
+import { commandFailure } from "../failure-message.js";
+import { OutsideFault, faultSide } from "../outside-fault.js";
 import { type Mark, killTree } from "./process-tree.js";
 
 export interface Execution {
   exitCode: number;
   stdout: string;
   stderr: string;
-  /** stdout and stderr interleaved, as a human would see them in a terminal. */
+  /**
+   * stdout and stderr interleaved, as a human would see them in a terminal,
+   * but for a newline between a chunk that did not end in one and a chunk of
+   * the other stream ({@link joinStreams}).
+   */
   output: string;
   /**
    * Whether `timeoutMs` killed the child, which the exit code alone cannot
@@ -115,6 +120,8 @@ export function exec(
     let stdout = "";
     let stderr = "";
     let output = "";
+    /** The stream the last chunk came on, which a chunk of the other is set apart from. */
+    let last: "stdout" | "stderr" | undefined;
     let killed = false;
     let settled = false;
     let limit: NodeJS.Timeout | undefined;
@@ -173,12 +180,14 @@ export function exec(
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
       stdout += chunk;
-      output += chunk;
+      output = last === "stderr" ? joinStreams(output, chunk) : output + chunk;
+      last = "stdout";
       options.onStdout?.(chunk);
     });
     child.stderr.on("data", (chunk: string) => {
       stderr += chunk;
-      output += chunk;
+      output = last === "stdout" ? joinStreams(output, chunk) : output + chunk;
+      last = "stderr";
       options.onStderr?.(chunk);
     });
 
@@ -195,6 +204,17 @@ export function exec(
   });
 }
 
+/**
+ * What one stream printed followed by what the other printed after it, on a
+ * line of its own: `gh api` ends the response body it prints on stdout with no
+ * newline, and its own message on stderr would otherwise run on from the body.
+ */
+export function joinStreams(before: string, after: string): string {
+  return before === "" || after === "" || before.endsWith("\n")
+    ? before + after
+    : `${before}\n${after}`;
+}
+
 /** Run a child process and throw when it fails. */
 export async function execOrThrow(
   command: string,
@@ -205,15 +225,13 @@ export async function execOrThrow(
 }
 
 /**
- * Turn a non-zero exit into an error naming the command and its output.
+ * Turn a non-zero exit into an error giving the failure's one line, then the
+ * command, how it exited and its output ({@link commandFailure}).
  *
- * The message's first line is the whole command and how it exited, and every
- * line after it is what the command printed, so whatever shows the message on
- * one line takes its first. An argument with a newline in it — a pull
- * request's body, a commit message — is shown by its first line and ` …`:
- * the rest is what the pipeline wrote, not what the command printed, and
- * given whole it would carry the command onto lines a reader takes for its
- * output.
+ * An argument with a newline in it — a pull request's body, a commit message —
+ * is shown by its first line and ` …`: the rest is what the pipeline wrote, not
+ * what the command printed, and given whole it would carry the command onto
+ * lines a reader takes for its output.
  */
 export function throwOnFailure(
   command: string,
@@ -222,13 +240,10 @@ export function throwOnFailure(
 ): Execution {
   if (result.exitCode !== 0) {
     const shown = shownCommand(command, args);
-    const message = `\`${shown}\` exited ${result.exitCode}\n${result.output.trim()}`;
+    const { line, message } = commandFailure(shown, result.exitCode, result);
     // The same message either way: what differs is whether the caller can
     // tell GitHub or the remote failed, rather than the Ticket's own work.
     const side = faultSide(command, result.output);
-    // stderr first, where both commands say why they failed: `gh api` prints
-    // the body of a 5xx, often a page of HTML, on stdout before it.
-    const line = firstLine(result.stderr) || firstLine(result.output);
     throw side === undefined ? new Error(message) : new OutsideFault(side, shown, line, message);
   }
   return result;

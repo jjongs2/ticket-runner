@@ -34,11 +34,12 @@ body publishing gave it, which is what the human merging it reads.
 ````
 Closes #<n>
 
-**Handed off at <stage>.** `<command>` exited <code>
+**Handed off at <stage>.** `<the one line of standard error>`
 
 <details><summary>Evidence</summary>
 
 ```
+`<command>` exited <code>
 <what the command printed>
 ```
 
@@ -49,10 +50,13 @@ See the hand-off comment on #<n> for the branch, worktree and evidence.
 ````
 
 A failure the pipeline did not expect gives its opening line as the hand-off
-comment's `Failure:` line does: the command and how it exited, on one line. What
-the command printed follows in the same fenced Evidence block the comment
-carries, whole. A failure the pipeline expected has its evidence in the comment
-only, and the body has no such block.
+comment's `Failure:` line does: the one line its standard error held, as a code
+span, where it held exactly one that is not blank, and otherwise the command and
+how it exited, `` `<command>` exited <code> ``. Its evidence follows in the same
+fenced Evidence block the comment carries, whole: the command and how it
+exited, then what the command printed, or, where the opening line is already
+the command, what it printed alone. A failure the pipeline expected has its
+evidence in the comment only, and the body has no such block.
 
 ## When nothing was kept
 

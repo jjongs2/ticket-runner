@@ -166,7 +166,17 @@ Frontier blocked.
 
 The header says how long the Run ran, in whole minutes cut down rather than rounded: `1h 24m` from an hour, `24m` below it. It ends with what the Stages were billed to: `subscription`, or `API key` on an `--api-key` Run. An `--api-key` Run follows it with its spend, `API key · $12.34`: what that key was billed for the Stages that ran on it, as the CLI prices them, which can differ from the Console's. It ends `+`, `$12.34+`, when a Stage stopped before reporting all of its figure, so the Run spent at least that much. A subscription Run shows no amount, and adds `extra usage` when a Stage ran on the plan's extra usage. A Run that took nothing prints `  nothing to do` in place of the rows.
 
-In a terminal the rule is `─` drawn across the terminal's width, as Claude Code draws its own, where a log file or a pipe has `---`, the line an Operator's watch finds the summary by. That and the links and colour are the only differences between what a terminal shows and what a log holds.
+In a terminal the rule is `─` drawn across the terminal's width, as Claude Code draws its own, where a log file or a pipe has `---`, the line an Operator's watch finds the summary by.
+
+In a terminal that gives a width, every row and line of the summary is cut to fit it, by the rule the [live status](#the-live-status) cuts by: measured in columns, a wide character such as Hangul counting two, ending with `…` and keeping a space the cut lands after, so a cut line fills the width. A Ticket's row cuts its title first and keeps whole what follows it, its Stage and [one line](#a-failures-one-line), its pull request or its cause, and is cut at its end only once its title is down to `…`. A `noted` row and every other line are cut at their end. At 100 columns:
+
+```text
+  merged   #4 Show how far a long upload has come while it runs, and let the owner edit an … (PR #8)
+  handed   #5 Import each file in a call of … · merge · gh: Pull Request is not mergeable (HTTP 405)
+  noted    #31 comment · from #5 implement · The import call has no test for a refusal that names t…
+```
+
+A log file, a pipe, and a terminal that gives no width or a width of zero cut nothing in the summary. The rule, the cuts, the links and the colour are the differences between what a terminal shows and what a log holds.
 
 | Row | Meaning |
 |---|---|
@@ -175,7 +185,7 @@ In a terminal the rule is `─` drawn across the terminal's width, as Claude Cod
 | `released` | Released at the named Stage by the `rate limit` (`API rate limit` on an `--api-key` Run), an `API failure`, or `out of API budget`, at `ci` by a `failing base branch`, or at any step by a `GitHub failure` or the `remote unreachable`. Nobody has to do anything about the Ticket |
 | `skipped` | Passed over, with the reason ([guards](./planning.md#guards), or the table above) |
 | `billed` | A Stage of the Ticket above that said, in its `apiKeySource`, it was billed to something other than what the header names: an `apiKeyHelper` in the Host's settings, say, which no environment variable removes. It ends with that Stage's own amount, `· $4.15`, where it gave one, which the header's leaves out |
-| `noted` | A [Note](https://github.com/jjongs2/ticket-runner/blob/main/GLOSSARY.md) the row above made, `from #<n> pipeline` when it is the pipeline's own about a failing base branch, and where it went: `comment` on an issue already there, the Notes issue included, or `new` for the one Note that opened the Notes issue |
+| `noted` | A [Note](https://github.com/jjongs2/ticket-runner/blob/main/GLOSSARY.md) the row above made, `from #<n> pipeline` when it is the pipeline's own about a failing base branch, and where it went: `comment` on an issue already there, the Notes issue included, or `new` for the one Note that opened the Notes issue. Then the first line of the Note, cut at the terminal's width in a terminal and whole in a log |
 
 | Last line | Why the Run ended |
 |---|---|
@@ -185,7 +195,7 @@ In a terminal the rule is `─` drawn across the terminal's width, as Claude Cod
 | `API failure.` | A Release by a transient API failure stopped it, and the rate limit released no Ticket after it: the rate limit outranks an API failure on the last line |
 | `Out of API budget.` | A Release by the key's credit or spend limit stopped it. It outranks the rate limit and an API failure, since only it needs you: look at the Console |
 | ``Base branch `main` fails `npm test` at 1a2b3c4.`` | A Release over a failing base branch stopped it: the Check, and the merge-base it failed at. Mend it on the base branch; the Note on the standing Notes issue has its output |
-| ``Remote unreachable · `git pull --ff-only origin main` · git@github.com: Permission denied (publickey).`` | A Release over [GitHub or the remote failing](./stopping-and-resuming.md#release-over-a-github-or-remote-failure), or a Hand-off the same fault cut short, stopped it: the command, and the first line it printed. `GitHub failure · …` for GitHub. A login or key it names needs you first |
+| `GitHub failure · gh: Bad Gateway (HTTP 502)` | A Release over [GitHub or the remote failing](./stopping-and-resuming.md#release-over-a-github-or-remote-failure), or a Hand-off the same fault cut short, stopped it: the failure's [one line](#a-failures-one-line). Over SSH's four lines it is ``Remote unreachable · `git pull --ff-only origin main` exited 1``, and the `released at` line above the summary has the key SSH refused. A login or key it names needs you first |
 | `Stopped at 22:07 · finishing #4 #9.` | A Stop arrived at that time (UTC), while those Tickets were in its Lanes |
 
 A Run a Stop, a Release or a Hand-off a fault cut short ended prints no `blocked` rows, since it never reached the end of the Frontier.
@@ -215,17 +225,6 @@ ticket-runner 0.5.2 run 2026-09-17T09-00-00-000 · 1 lane
 
 The first line names the version as the summary's header does, so the log of a Run killed before its summary still says which version ran. The notices that go with it follow it, such as a newer version being out, and a blank line comes before the first Ticket line. While a Stage runs or CI is awaited, which can take an hour, the [live status](#the-live-status) below these lines shows what each Lane is doing in a terminal; a Stage's whole output is in its `.transcript.jsonl` file below, appended as the session prints it. A narrowed Run's first line adds the Tickets named. A Ticket is claimed on `agent/<n>`, so `claimed` names no branch, and `implemented` names it once the implement Stage has named it ([The worktree and branch](./ticket-to-merge.md#the-worktree-and-branch)); a Ticket whose branch keeps `agent/<n>` says why first, `#4 keeps agent/4 · …`. `verified` reads as the verify row does: the met criteria, then `· <c> to CI` and `· <u> unverifiable` when there are any. A resumed Ticket says `resumed from <state>` in place of `claimed`, with its branch after it when it resumes past the implement Stage. A Stage billed to something other than what the Run bills its Stages to is named as it comes back: `#4 implement ran on apiKeySource apiKeyHelper, not the subscription (none)`. Warnings and refusals go to stderr.
 
-In a terminal, each `#4` and `PR #12` on these lines and in the summary is a link to it on GitHub, where your terminal supports links, and each line takes the colour of what it asks of you:
-
-| Colour | What the line asks | Lines |
-|---|---|---|
-| red | act on this Ticket now | `handed off at`, `failed outside the hand-off path`, `has a state file this version cannot use`, the summary's `handed` |
-| green | nothing: it merged | `merged ·`, the summary's `merged` |
-| default | read it | every other line: the Stage lines such as `implemented ·` and `verified ·`, `released at`, `stopped the run`, `skipped`, the summary's header, its other rows and its last line |
-| dim | skip it: the Run's own bookkeeping | the first line, `claimed`, `resumed from`, `taken from the top`, `keeps agent/`, `noted on`, the summary's rule and its `noted` rows |
-
-A summary row colours its verb alone, so the titles stay plain, and every linked number is bright blue, in a dim line too. Set `NO_COLOR` to anything to turn colour off and keep the links. A log file or a pipe gets the same text with no links and no colour, and standard error is never coloured.
-
 Everything a Stage did goes to disk, under the Target's gitignored `.ticket-runner/`. The run id is the start time in UTC, such as `2026-09-17T09-00-00-000`.
 
 | Path under `.ticket-runner/runs/<runId>/` | Holds |
@@ -241,6 +240,44 @@ Everything a Stage did goes to disk, under the Target's gitignored `.ticket-runn
 | `<n>/added-criteria/` | The fix Stage for [criteria added after a Hand-off](./ticket-to-merge.md#criteria-added-after-a-hand-off), which spends no fix budget, and the pass behind it |
 
 The command line and the prompt are written before the Stage starts and output as it arrives, so a Run killed mid-Stage still leaves what it had reached. Wherever a Stage printed the `ANTHROPIC_API_KEY` your shell exports, its files say `<ANTHROPIC_API_KEY>` instead. A handed-off Ticket's command lines, prompts and transcripts are also kept on the Target's remote where [`keepTranscripts`](./configuration.md#keeptranscripts) says so; elsewhere these files are the only copy ([What stays where](./stopping-and-resuming.md#what-stays-where)).
+
+### A failure's one line {#a-failures-one-line}
+
+A git or `gh` command that fails where the pipeline did not expect it has one line wherever its failure is given on one line: the event's line in the log, the summary's `handed` row, the hand-off comment's `Failure:` line, the draft pull request's opening, and after a Release the `released at` line and the Run's last line. Where its standard error holds exactly one line that is not blank, the one line is that line, trimmed. Otherwise it is the command and how it exited. No line is picked from several, and none from standard output; a `gh` call that exits 0 with an answer that is not complete JSON gives the parse error.
+
+| Command | Standard error | One line |
+|---|---|---|
+| `gh api --method PUT …/pulls/221/merge …` | `gh: Merge already in progress (HTTP 405)` | that line |
+| `gh api --method POST …/pulls …` | `unexpected end of JSON input` | that line |
+| `git pull --ff-only origin main` over SSH | four lines, from `git@github.com: Permission denied (publickey).` | `` `git pull --ff-only origin main` exited 1 `` |
+| `git fetch origin main:main` | `From https://github.com/<owner>/<repo>` and `! [rejected] main -> main (non-fast-forward)` | `` `git fetch origin main:main` exited 1 `` |
+
+What follows the line is its evidence: the command and how it exited, then the output, where the one line is the line of standard error; the output alone where the one line is already the command. Standard output and standard error are kept on lines of their own, so `gh api`'s response body and its own message do not run together. The log prints the evidence under the event's line the first time that output appears in the Run, and the hand-off comment's Evidence block and its draft pull request's carry it whole. A later event whose output is the same, whatever its command, gives its line and `· the same output as above` alone, so its command is then named nowhere in the log:
+
+```text
+#5 handed off at merge · gh: Pull Request is not mergeable (HTTP 405)
+`gh api --method PUT repos/{owner}/{repo}/pulls/9/merge -f merge_method=squash -f commit_title=feat: x (#9) -f commit_message=Closes #5 …` exited 1
+{"message":"Pull Request is not mergeable","documentation_url":"https://docs.github.com/rest/pulls/pulls#merge-a-pull-request","status":"405"}
+gh: Pull Request is not mergeable (HTTP 405)
+#6 released at rebase · remote unreachable · `git pull --ff-only origin main` exited 1 · agent/6-rebase-conflict-resolution
+git@github.com: Permission denied (publickey).
+fatal: Could not read from remote repository.
+```
+
+On GitHub the one line of standard error is a code span, so `git@github.com: …` is not made a mail link and a `#N` in it links nothing. The log's event lines and their evidence are never cut at any width: they are the Run's record. The risk this takes: a command whose one line of standard error is a warning, with its cause on standard output, shows the warning as its line, with the cause in the evidence.
+
+### Links and colour {#links-and-colour}
+
+In a terminal, each `#4` and `PR #12` on these lines and in the summary is a link to it on GitHub, where your terminal supports links, except a `#N` inside a command quoted in backticks, such as the `(#9)` of a commit title, one in an event's evidence, and one a cut to the width shortens. Each line takes the colour of what it asks of you:
+
+| Colour | What the line asks | Lines |
+|---|---|---|
+| red | act on this Ticket now | `handed off at`, `failed outside the hand-off path`, `has a state file this version cannot use`, the summary's `handed` |
+| green | nothing: it merged | `merged ·`, the summary's `merged` |
+| default | read it | every other line: the Stage lines such as `implemented ·` and `verified ·`, `released at`, `stopped the run`, `skipped`, the summary's header, its other rows and its last line |
+| dim | skip it: the Run's own bookkeeping | the first line, `claimed`, `resumed from`, `taken from the top`, `keeps agent/`, `noted on`, an event's evidence under its line, the summary's rule and its `noted` rows |
+
+A summary row colours its verb alone, so the titles stay plain, and every linked number is bright blue, in a dim line too. Set `NO_COLOR` to anything to turn colour off and keep the links. A log file or a pipe gets the same text with no links, no colour and no cut in the summary, and standard error is never coloured.
 
 ### The live status
 
@@ -352,6 +389,6 @@ In everything else a cloud Host runs the same Run against the same Target as a w
 - [`src/cli.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/cli.ts), [`src/command-line.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/command-line.ts), [`src/start.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/start.ts), [`src/run.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/run.ts)
 - [`src/credential.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/credential.ts), [`src/adapters/claude-agent-runner.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/claude-agent-runner.ts), [`src/adapters/gh-tracker.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/gh-tracker.ts)
 - [`src/stop.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/stop.ts), [`src/lock.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/lock.ts), [`src/stage-guard.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/stage-guard.ts), [`src/host.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/host.ts)
-- [`src/templates.ts` · `runSummary`](https://github.com/jjongs2/ticket-runner/blob/main/src/templates.ts), [`src/run-log.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/run-log.ts), [`src/check-record.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/check-record.ts), [`src/adapters/version.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/version.ts), [`src/terminal-links.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/terminal-links.ts), [`src/terminal-colour.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/terminal-colour.ts), [`src/live-status.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/live-status.ts)
+- [`src/templates.ts` · `runSummary`](https://github.com/jjongs2/ticket-runner/blob/main/src/templates.ts), [`src/run-log.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/run-log.ts), [`src/check-record.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/check-record.ts), [`src/adapters/version.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/version.ts), [`src/failure-message.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/failure-message.ts), [`src/cut-to-width.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/cut-to-width.ts), [`src/terminal-links.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/terminal-links.ts), [`src/terminal-colour.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/terminal-colour.ts), [`src/live-status.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/live-status.ts)
 - [`docs/templates/run-summary.txt`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/run-summary.txt), [`docs/templates/live-status.txt`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/live-status.txt), [`docs/templates/stop-report.txt`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/stop-report.txt), [`docs/templates/operator-skill.md`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/operator-skill.md)
 - [ADR-0006](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0006-stop-is-a-signal-and-ctrl-c-is-a-kill.md), [ADR-0007](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0007-a-version-is-cut-by-a-human-and-installs-follow-tags.md), [ADR-0008](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0008-a-cloud-host-is-a-claude-code-cloud-session.md)

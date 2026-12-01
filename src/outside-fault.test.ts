@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { throwOnFailure } from "./adapters/exec.js";
-import { OutsideFault, faultSide, firstLine, isGitHubFault } from "./outside-fault.js";
+import { OutsideFault, faultSide, isGitHubFault } from "./outside-fault.js";
 import { failedExecution } from "./testing/executions.js";
 
 /** What `gh` printed when GitHub refused a merge an earlier try had started. */
@@ -70,7 +70,7 @@ describe("whose fault a failed command is", () => {
 });
 
 describe("a failed command's error", () => {
-  it("is an OutsideFault naming the command and the first line it printed", () => {
+  it("is an OutsideFault naming the command, and the command as its one line where SSH printed several", () => {
     const failing = () =>
       throwOnFailure(
         "git",
@@ -85,13 +85,13 @@ describe("a failed command's error", () => {
       expect(error).toMatchObject({
         side: "remote",
         command: "git pull --ff-only origin main",
-        line: "git@github.com: Permission denied (publickey).",
+        line: "`git pull --ff-only origin main` exited 1",
       });
       expect((error as Error).message).toMatch(/^`git pull --ff-only origin main` exited 1\n/);
     }
   });
 
-  it("quotes the first line gh printed on stderr, not the body of the 5xx before it", () => {
+  it("quotes the one line gh printed on stderr, not the body of the 5xx before it", () => {
     try {
       throwOnFailure("gh", ["api", "user"], {
         exitCode: 1,
@@ -113,12 +113,5 @@ describe("a failed command's error", () => {
 
     expect(failing).toThrow(/exited 1/);
     expect(failing).not.toThrow(OutsideFault);
-  });
-});
-
-describe("firstLine", () => {
-  it("skips blank lines and trims", () => {
-    expect(firstLine("\n\n  first  \nsecond")).toBe("first");
-    expect(firstLine("")).toBe("");
   });
 });

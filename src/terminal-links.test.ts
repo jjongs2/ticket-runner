@@ -39,6 +39,28 @@ describe("linkNumbers", () => {
     );
   });
 
+  it("leaves a number inside a command quoted in backticks plain, and links the rest of the line", () => {
+    const line = "#5 handed off at merge · `gh api -f commit_title=feat: x (#221) -f commit_message=Closes #215 …` exited 1 · see #7";
+
+    expect(linkNumbers(line, REPOSITORY)).toBe(
+      `${link(5)} handed off at merge · \`gh api -f commit_title=feat: x (#221) -f commit_message=Closes #215 …\` exited 1 · see ${link(7)}`,
+    );
+  });
+
+  it("ends a quote fenced by two backticks only at two, so a backtick in a commit title ends nothing", () => {
+    const line = "#5 · ``gh api -f commit_title=fix: `x (#9) -f commit_message=Closes #5`` exited 1 · #7";
+
+    expect(linkNumbers(line, REPOSITORY)).toBe(
+      `${link(5)} · \`\`gh api -f commit_title=fix: \`x (#9) -f commit_message=Closes #5\`\` exited 1 · ${link(7)}`,
+    );
+  });
+
+  it("takes a backtick with none after it on its line as quoting the rest of that line alone", () => {
+    expect(linkNumbers("#5 at `gh api x (#22…\n#6 next", REPOSITORY)).toBe(
+      `${link(5)} at \`gh api x (#22…\n${link(6)} next`,
+    );
+  });
+
   it("leaves a # with no number after it alone", () => {
     expect(linkNumbers("# heading and #x", REPOSITORY)).toBe("# heading and #x");
   });
