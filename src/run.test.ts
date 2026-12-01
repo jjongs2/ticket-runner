@@ -4,6 +4,7 @@ import type { Config } from "./config.js";
 import { type Credential, emptyBilling } from "./credential.js";
 import { BaseBranchChecks } from "./failing-base.js";
 import { Landing } from "./landing.js";
+import { LiveStatus } from "./live-status.js";
 import { StandingNotes } from "./notes.js";
 import type { Pipeline } from "./orchestrator.js";
 import { OutsideFault } from "./outside-fault.js";
@@ -1632,6 +1633,238 @@ describe("a free Lane while another is busy", () => {
 
     expect(processed()).toEqual([4, 5]);
     for (const line of logged.slice(before)) expect(line).toMatch(/^#5 /);
+
+    verifying.release();
+    await run;
+  });
+});
+
+/**
+ * A narrowed Run each of whose Tickets has been in a Lane, whatever it ended as
+ * there. Nothing can join such a Run, so it looks at the Frontier no more, and
+ * its header says there is nothing to take without counting down to a look
+ * that is not coming. While one of them has not been in a Lane, it looks and
+ * counts down as any Run does: a human can mend what keeps that one out.
+ */
+describe("a narrowed Run each of whose Tickets has been in a Lane", () => {
+  const MINUTE = 60_000;
+  const BAD_GATEWAY = "gh: Bad Gateway (HTTP 502)";
+  let clock: FakeClock;
+  let status: LiveStatus;
+
+  beforeEach(() => {
+    clock = new FakeClock();
+  });
+
+  /** A Run with `lanes` Lanes on a clock the test moves, drawing its live status there. */
+  function onFakeClock(lanes: number): Pipeline {
+    status = new LiveStatus(lanes, () => clock.now);
+    return { ...pipeline(lanes), startTimer: clock.start, status };
+  }
+
+  /** The live status's header as it would be drawn now. */
+  function header(): string | undefined {
+    return status.lines(undefined)[2];
+  }
+
+  /** How many times the Run listed the Frontier. */
+  function listings(): number {
+    return tracker.calls.filter((call) => call === "listCandidates:ready-for-agent").length;
+  }
+
+  it("never lists the Frontier when every one of them was resumed from the Stranded Tickets", async () => {
+    for (const ticket of [3, 4]) stranded(ticket);
+    tracker.addIssue({ number: 5 });
+    const verifying = runner.holds("verify");
+
+    const run = processRun(onFakeClock(3), undefined, [3, 4]);
+    await verifying.started();
+    await settle();
+
+    expect(header()).toBe("Running · 2/3 lanes · 0m · nothing to take");
+
+    await clock.advance(10 * MINUTE);
+
+    expect(header()).toBe("Running · 2/3 lanes · 10m · nothing to take");
+    expect(clock.started).toBe(0);
+
+    verifying.release();
+    const result = await run;
+
+    expect(listings()).toBe(0);
+    expect(result.outcomes.map((outcome) => outcome.ticket).sort()).toEqual([3, 4]);
+    expect(result.stop).toEqual({ reason: "frontier", blocked: [] });
+    expect(processed()).not.toContain(5);
+  });
+
+  it("lists the Frontier no more after the pass that took the last of them: neither on the look nor when a Lane ends", async () => {
+    stranded(9);
+    tracker.addIssue({ number: 4 });
+    const verifying = runner.holds("verify");
+
+    const run = processRun(onFakeClock(3), undefined, [4, 9]);
+    await verifying.started();
+    await settle();
+
+    expect(listings()).toBe(1);
+    expect(header()).toBe("Running · 2/3 lanes · 0m · nothing to take");
+
+    tracker.addIssue({ number: 5 });
+    await clock.advance(10 * MINUTE);
+
+    expect(listings()).toBe(1);
+    expect(clock.started).toBe(0);
+
+    verifying.release();
+    const result = await run;
+
+    expect(listings()).toBe(1);
+    expect(result.outcomes.map((outcome) => outcome.outcome)).toEqual(["merged", "merged"]);
+    expect(processed()).not.toContain(5);
+  });
+
+  it("counts one a guard skipped as having been in a Lane", async () => {
+    tracker.addIssue({ number: 4, body: "no criteria here" });
+    tracker.addIssue({ number: 5 });
+
+    const result = await processRun(onFakeClock(1), undefined, [4]);
+
+    expect(result.outcomes).toEqual([
+      { outcome: "skipped", ticket: 4, title: "Ticket 4", reason: "no-criteria" },
+    ]);
+    // The pass that took #4, and none when its Lane ended.
+    expect(listings()).toBe(1);
+  });
+
+  it("reads as it always did with every Lane busy", async () => {
+    for (const number of [4, 5]) tracker.addIssue({ number });
+    const verifying = runner.holds("verify");
+
+    const run = processRun(onFakeClock(2), undefined, [4, 5]);
+    await verifying.started();
+    await settle();
+    await clock.advance(14 * MINUTE);
+
+    expect(header()).toBe("Running · 2/2 lanes · 14m");
+
+    verifying.release();
+    await run;
+  });
+
+  it("still reads taking no more after a Release", async () => {
+    for (const number of [4, 5]) tracker.addIssue({ number });
+    runner.queue("implement", { ok: false, failure: "rate-limited" });
+    const verifying = runner.holds("verify");
+
+    const run = processRun(onFakeClock(3), undefined, [4, 5]);
+    await verifying.started();
+    await settle();
+
+    expect(processed()).toEqual([4, 5]);
+    expect(header()).toBe("Running · 1/3 lanes · 0m · taking no more");
+
+    verifying.release();
+    expect((await run).stop).toEqual({ reason: "rate-limited" });
+  });
+
+  it("still reads taking no more after a Hand-off a fault cut short", async () => {
+    for (const number of [4, 5]) tracker.addIssue({ number });
+    // A branch a human holds, so #4 is handed off at setup, and its comment fails.
+    workspace.branches.add("agent/4");
+    const comment = tracker.comment.bind(tracker);
+    tracker.comment = async (number, body) => {
+      if (number === 4) {
+        throw new OutsideFault("github", "gh api --method POST comments", BAD_GATEWAY, BAD_GATEWAY);
+      }
+      return await comment(number, body);
+    };
+    const verifying = runner.holds("verify");
+
+    const run = processRun(onFakeClock(3), undefined, [4, 5]);
+    await verifying.started();
+    await settle();
+
+    expect(header()).toBe("Running · 1/3 lanes · 0m · taking no more");
+
+    verifying.release();
+    expect((await run).stop).toMatchObject({ reason: "github" });
+  });
+
+  it("still reads stop asked, taking no more after a Stop", async () => {
+    tracker.addIssue({ number: 4 });
+    const verifying = runner.holds("verify");
+    const stopping = new StopSignal();
+
+    const run = processRun(onFakeClock(2), stopping, [4]);
+    await verifying.started();
+    await settle();
+
+    expect(header()).toBe("Running · 1/2 lanes · 0m · nothing to take");
+
+    stopping.request(new Date("2026-09-20T22:07:13.000Z"));
+
+    expect(header()).toBe("Running · 1/2 lanes · 0m · stop asked, taking no more");
+
+    verifying.release();
+    expect((await run).stop.reason).toBe("stopped");
+  });
+
+  /** What keeps #5 out of the Run, each of which a human can mend but the last two. */
+  const keptOut: [string, () => void][] = [
+    ["an open blocker", () => {
+      tracker.addIssue({ number: 5 });
+      tracker.openBlockers.set(5, 1);
+    }],
+    ["another assignee", () => tracker.addIssue({ number: 5, assignees: ["octocat"] })],
+    ["a missing ready-for-agent label", () => tracker.addIssue({ number: 5, labels: [] })],
+    ["a closed issue", () => tracker.addIssue({ number: 5, closed: true })],
+    ["a pull request's number", () =>
+      tracker.pullRequests.push({
+        number: 5,
+        base: "main",
+        head: "feature",
+        title: "A pull request",
+        body: "",
+        draft: false,
+        merged: false,
+      })],
+    ["no issue at all", () => undefined],
+  ];
+
+  it.each(keptOut)("looks and counts down as it always did while one of them is kept out by %s", async (_, keep) => {
+    tracker.addIssue({ number: 4 });
+    keep();
+    const verifying = runner.holds("verify");
+
+    const run = processRun(onFakeClock(2), undefined, [4, 5]);
+    await verifying.started();
+    await settle();
+
+    expect(listings()).toBe(1);
+    expect(header()).toBe("Running · 1/2 lanes · 0m · nothing to take, next look in 5m");
+
+    await clock.advance(5 * MINUTE);
+
+    expect(listings()).toBe(2);
+    expect(header()).toBe("Running · 1/2 lanes · 5m · nothing to take, next look in 5m");
+
+    verifying.release();
+    await run;
+  });
+
+  it("looks and counts down as it always did when not narrowed", async () => {
+    tracker.addIssue({ number: 4 });
+    const verifying = runner.holds("verify");
+
+    const run = processRun(onFakeClock(2));
+    await verifying.started();
+    await settle();
+
+    expect(header()).toBe("Running · 1/2 lanes · 0m · nothing to take, next look in 5m");
+
+    await clock.advance(5 * MINUTE);
+
+    expect(listings()).toBe(2);
 
     verifying.release();
     await run;

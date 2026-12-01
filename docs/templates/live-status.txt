@@ -55,9 +55,23 @@ Running · 1/2 lanes · 14m · nothing to take, next look in 4m
 Running · 1/2 lanes · 1h 3m · nothing to take, next look in 1h 5m
 Running · 1/2 lanes · 18m · nothing to take, next look in 1m
 
+A narrowed Run each of whose named Tickets has been in a Lane, whatever it
+ended as there, looks at the Frontier no more, since nothing else can join it.
+While a Lane is free its header says there is nothing to take, with no
+countdown, since no look is coming; with every Lane busy it reads as above,
+with nothing after the duration:
+
+Running · 1/2 lanes · 14m · nothing to take
+
+While any named Ticket has not been in a Lane, a narrowed Run looks and counts
+down as any Run does, whatever keeps that Ticket out: a blocker outside the
+Run, or a missing `ready-for-agent` label, a human can mend mid-Run.
+
 Once the Run takes no more Tickets, after a Release, a Hand-off a fault cut
-short, or a Frontier it could not list, it says so instead, since such a Run
-looks at the Frontier no more; when a Stop is why, it says that:
+short, or a Frontier it could not list, it says so instead, since that is what
+stopped the Run; when a Stop is why, it says that. Either outranks `nothing to
+take`, even in a narrowed Run each of whose named Tickets has been in a Lane,
+since it tells the human what stopped the Run:
 
 Running · 1/2 lanes · 1h 3m · taking no more
 Running · 1/2 lanes · 1h 3m · stop asked, taking no more

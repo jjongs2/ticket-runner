@@ -131,6 +131,8 @@ export type RunStop =
  * one, stranded or on the Frontier, is left as it was for the next Run. One of
  * them the Run never met — nobody's to take, or no issue at all — is reported
  * as skipped once the Lanes are back, so none of them drops out of the summary.
+ * Once each of them has been in a Lane, nothing else can join the Run, so it
+ * lists the Frontier no more, neither at a refill nor on the look.
  */
 export async function processRun(
   pipeline: Pipeline,
@@ -215,6 +217,7 @@ export async function processRun(
   function fillLane(ticket: Taken): void {
     taken.add(ticket.number);
     status?.took(ticket.number);
+    if (allNamedTaken()) status?.lookingNoMore();
     busy.set(
       ticket.number,
       take(pipeline, ticket).then((outcome) => {
@@ -248,6 +251,17 @@ export async function processRun(
     );
   }
 
+  /**
+   * Whether this is a narrowed Run each of whose named Tickets has been in a
+   * Lane, whatever it ended as there. Nothing else can join it, so it lists the
+   * Frontier no more: every listing would filter everything out. While one has
+   * not, whatever keeps it out may be mended by a human mid-Run, so the Run
+   * looks as any Run does.
+   */
+  function allNamedTaken(): boolean {
+    return named !== undefined && [...named].every((ticket) => taken.has(ticket));
+  }
+
   /** Fill every free Lane: the stranded Tickets first, the Frontier second. */
   async function fillLanes(): Promise<void> {
     while (laneFree()) {
@@ -256,8 +270,9 @@ export async function processRun(
       fillLane(resumable);
     }
     // Asked for only when a Lane is still free, so a Run whose Lanes are full of
-    // stranded Tickets spends no call on a Frontier it could not take from.
-    if (!laneFree()) return;
+    // stranded Tickets spends no call on a Frontier it could not take from, and
+    // only while the Run has something left to take from it.
+    if (!laneFree() || allNamedTaken()) return;
 
     const candidates = await tracker.listCandidates(config.labels.readyForAgent);
     const selection = selectFrontier(
@@ -285,10 +300,16 @@ export async function processRun(
    * Whether a free Lane should look at the Frontier again before a busy one
    * ends. Only after a pass that listed it, which every pass that leaves a Lane
    * free while the Run is still taking Tickets did: so the wait counts from
-   * that listing.
+   * that listing. Never once a narrowed Run has taken each of its Tickets.
    */
   function polling(): boolean {
-    return runStop === undefined && listing === undefined && busy.size > 0 && laneFree();
+    return (
+      runStop === undefined &&
+      listing === undefined &&
+      busy.size > 0 &&
+      laneFree() &&
+      !allNamedTaken()
+    );
   }
 
   /** Wait for a Lane to end, or for the time to look at the Frontier again. */
