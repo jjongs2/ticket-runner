@@ -150,6 +150,11 @@ function processed(): number[] {
     .map((call) => Number.parseInt(call.split(":")[1] as string, 10));
 }
 
+/** How many times the Run listed the Frontier. */
+function listings(): number {
+  return tracker.calls.filter((call) => call === "listCandidates:ready-for-agent").length;
+}
+
 /** Where this Ticket's worktree is, under the repo root the Run was given. */
 function worktreeOf(ticket: number): string {
   return join(repoRoot, ".worktrees", `ticket-${ticket}`);
@@ -1343,11 +1348,6 @@ describe("a free Lane while another is busy", () => {
     return () => attempts;
   }
 
-  /** How many times the Run listed the Frontier. */
-  function listings(): number {
-    return tracker.calls.filter((call) => call === "listCandidates:ready-for-agent").length;
-  }
-
   it("takes a Ticket that joined the Frontier five minutes after the last listing, while the busy Lane is still busy", async () => {
     tracker.addIssue({ number: 4 });
     const verifying = runner.holds("verify");
@@ -1667,11 +1667,6 @@ describe("a narrowed Run each of whose Tickets has been in a Lane", () => {
     return status.lines(undefined)[2];
   }
 
-  /** How many times the Run listed the Frontier. */
-  function listings(): number {
-    return tracker.calls.filter((call) => call === "listCandidates:ready-for-agent").length;
-  }
-
   it("never lists the Frontier when every one of them was resumed from the Stranded Tickets", async () => {
     for (const ticket of [3, 4]) stranded(ticket);
     tracker.addIssue({ number: 5 });
@@ -1788,6 +1783,75 @@ describe("a narrowed Run each of whose Tickets has been in a Lane", () => {
 
     verifying.release();
     expect((await run).stop).toMatchObject({ reason: "github" });
+  });
+
+  /** An unnarrowed Run, and a narrowed one with #6 still out. */
+  const notAllTaken: [string, number[] | undefined][] = [
+    ["not narrowed", undefined],
+    ["narrowed with one of them still out", [4, 5, 6]],
+  ];
+
+  it.each(notAllTaken)("still reads taking no more after a Release, %s", async (_, named) => {
+    for (const number of [4, 5]) tracker.addIssue({ number });
+    runner.queue("implement", { ok: false, failure: "rate-limited" });
+    const verifying = runner.holds("verify");
+
+    const run = processRun(onFakeClock(3), undefined, named);
+    await verifying.started();
+    await settle();
+
+    expect(header()).toBe("Running · 1/3 lanes · 0m · taking no more");
+
+    verifying.release();
+    await run;
+  });
+
+  it.each(notAllTaken)("still reads taking no more after a Frontier it could not list, %s", async (_, named) => {
+    for (const number of [4, 5]) tracker.addIssue({ number });
+    // #4 is handed off at its implement Stage while #5 is parked in verify,
+    // and the refill that follows cannot list.
+    runner.queue("implement", { ok: false, failure: "nonzero-exit" });
+    const listed = tracker.listCandidates.bind(tracker);
+    let attempts = 0;
+    tracker.listCandidates = async (label) => {
+      // The standing Notes issue is looked up off the same call, by another label.
+      if (label !== "ready-for-agent") return await listed(label);
+      attempts += 1;
+      if (attempts > 1) throw new Error("gh: connection reset");
+      return await listed(label);
+    };
+    const verifying = runner.holds("verify");
+
+    const run = processRun(onFakeClock(3), undefined, named);
+    // Caught now, so the rejection is not unhandled while the test looks.
+    const thrown = run.catch((error: unknown) => error);
+    await verifying.started();
+    await settle();
+
+    expect(attempts).toBe(2);
+    expect(header()).toBe("Running · 1/3 lanes · 0m · taking no more");
+
+    verifying.release();
+    expect(await thrown).toEqual(new Error("gh: connection reset"));
+  });
+
+  it("still reads stop asked, taking no more after a Stop with one of them still out", async () => {
+    tracker.addIssue({ number: 4 });
+    const verifying = runner.holds("verify");
+    const stopping = new StopSignal();
+
+    const run = processRun(onFakeClock(2), stopping, [4, 5]);
+    await verifying.started();
+    await settle();
+
+    expect(header()).toBe("Running · 1/2 lanes · 0m · nothing to take, next look in 5m");
+
+    stopping.request(new Date("2026-09-20T22:07:13.000Z"));
+
+    expect(header()).toBe("Running · 1/2 lanes · 0m · stop asked, taking no more");
+
+    verifying.release();
+    expect((await run).stop.reason).toBe("stopped");
   });
 
   it("still reads stop asked, taking no more after a Stop", async () => {

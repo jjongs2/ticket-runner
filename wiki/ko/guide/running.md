@@ -50,7 +50,7 @@ flowchart TD
   N -- 아니오 --> F["Frontier를 다시 조회,<br>낮은 번호부터"]
   N -- 예 --> H
   F --> G["다음 Ticket을<br>빈 Lane에 claim"] --> C
-  C -- "없음, 또는 가져갈 게 없음" --> H["Lane 하나가 끝날 때까지 대기,<br>빈 Lane이 있으면 5분까지만,<br>단 지정한 Ticket이 모두 Lane에<br>들어간 좁힌 Run은 끝날 때까지"]
+  C -- "없음, 또는 가져갈 게 없음" --> H["Lane 하나가 끝날 때까지 대기,<br>빈 Lane이 있으면 5분까지만,<br>단 지정한 Ticket이 모두 한 번씩<br>Lane에 들어간 좁힌 Run은 제외"]
   H --> I{"Release됐거나 Stop이 왔나?"}
   I -- 예 --> J["더는 Lane을 채우지 않음,<br>바쁜 Lane은 마저 끝냄"]
   I -- 아니오 --> K{"아직 바쁜 Lane이 있나?"}
