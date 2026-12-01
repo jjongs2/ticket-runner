@@ -190,6 +190,41 @@ describe("the header", () => {
     expect(shown(stopped)[2]).toBe("Running · 0/2 lanes · 0m · stop asked, taking no more");
   });
 
+  it("says there is nothing to take, with no countdown, while a Lane is free once the Run looks no more", () => {
+    const { time, now } = clock();
+    const status = new LiveStatus(2, now);
+    status.took(4);
+    status.lookingNoMore();
+    time.now = 14 * MINUTE;
+
+    expect(shown(status)[2]).toBe("Running · 1/2 lanes · 14m · nothing to take");
+
+    status.took(5);
+
+    expect(shown(status)[2]).toBe("Running · 2/2 lanes · 14m");
+
+    status.ended(4);
+    status.ended(5);
+
+    expect(shown(status)[2]).toBe("Running · 0/2 lanes · 14m · nothing to take");
+  });
+
+  it("says the Run takes no more over there being nothing to take, whichever came first", () => {
+    const looked = new LiveStatus(2, () => 0);
+    looked.took(4);
+    looked.lookingNoMore();
+    looked.takingNoMore(false);
+
+    expect(shown(looked)[2]).toBe("Running · 1/2 lanes · 0m · taking no more");
+
+    const stopped = new LiveStatus(2, () => 0);
+    stopped.took(4);
+    stopped.takingNoMore(true);
+    stopped.lookingNoMore();
+
+    expect(shown(stopped)[2]).toBe("Running · 1/2 lanes · 0m · stop asked, taking no more");
+  });
+
   it("writes how long the Run has run in whole minutes cut down, hours from an hour", () => {
     const { time, now } = clock();
     const status = new LiveStatus(1, now);

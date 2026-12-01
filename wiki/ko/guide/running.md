@@ -46,9 +46,11 @@ flowchart TD
   B --> C{"빈 Lane이 있나?"}
   C -- 예 --> D{"남은 Stranded Ticket이 있나?"}
   D -- 예 --> E["빈 Lane에서 재개"] --> C
-  D -- 아니오 --> F["Frontier를 다시 조회,<br>낮은 번호부터"]
+  D -- 아니오 --> N{"지정한 Ticket이 모두 한 번씩<br>Lane에 들어간 좁힌 Run인가?"}
+  N -- 아니오 --> F["Frontier를 다시 조회,<br>낮은 번호부터"]
+  N -- 예 --> H
   F --> G["다음 Ticket을<br>빈 Lane에 claim"] --> C
-  C -- "없음, 또는 가져갈 게 없음" --> H["Lane 하나가 끝날 때까지 대기,<br>빈 Lane이 있으면 5분까지만"]
+  C -- "없음, 또는 가져갈 게 없음" --> H["Lane 하나가 끝날 때까지 대기,<br>빈 Lane이 있으면 5분까지만,<br>단 지정한 Ticket이 모두 한 번씩<br>Lane에 들어간 좁힌 Run은 제외"]
   H --> I{"Release됐거나 Stop이 왔나?"}
   I -- 예 --> J["더는 Lane을 채우지 않음,<br>바쁜 Lane은 마저 끝냄"]
   I -- 아니오 --> K{"아직 바쁜 Lane이 있나?"}
@@ -60,7 +62,7 @@ flowchart TD
 
 - **shallow clone은 먼저 온전하게 만듭니다.** Target의 clone이 shallow인 Run은 무엇이든 claim하기 전에 전체 history를 fetch하고, 그렇게 했다고 한 줄 남깁니다. shallow clone은 base branch를 앞으로 옮길 수 없어서 rebase마다 거부되기 때문입니다.
 - **실패한 Ticket은 Hand-off되고** 그 Lane은 다음 Ticket을 가져갑니다. 나쁜 Ticket 하나 때문에 밤 전체를 잃지는 않습니다.
-- **다른 Lane이 바쁜 동안 빈 Lane은 Frontier를 다시 봅니다.** Run이 마지막으로 조회한 지 5분이 지나면 봅니다. Run 도중 `ready-for-agent`를 붙이거나 마지막 blocker를 닫은 Ticket은 바쁜 Lane이 끝나기를 기다리지 않고 들어갑니다. Lane이 하나인 Run은 이렇게 하지 않습니다.
+- **다른 Lane이 바쁜 동안 빈 Lane은 Frontier를 다시 봅니다.** Run이 마지막으로 조회한 지 5분이 지나면 봅니다. Run 도중 `ready-for-agent`를 붙이거나 마지막 blocker를 닫은 Ticket은 바쁜 Lane이 끝나기를 기다리지 않고 들어갑니다. Lane이 하나인 Run은 이렇게 하지 않고, 지정한 Ticket이 모두 한 번씩 Lane에 들어간 [좁힌 Run](#a-narrowed-run)도 더는 들어올 Ticket이 없으니 하지 않습니다.
 - **[Release](./stopping-and-resuming.md#release-on-a-rate-limit)가 일어나면 채우기를 멈춥니다.** 바쁜 Lane은 마저 끝내고, 다음 Run은 사람이나 Operator가 시작합니다.
 - **Run이 끝나는 때**는 바쁜 Lane이 없고 가져갈 것도 남지 않았을 때입니다. Frontier가 비었거나, 남은 것이 모두 막혀 있을 때죠.
 - **main checkout은 Run에게 맡겨 두세요.** Run은 rebase하기 전과 merge한 뒤마다 거기로 base branch를 pull합니다. commit하지 않은 변경을 pull이 덮어쓰게 되면 Ticket이 Hand-off되고, checkout된 base branch에 remote에 없는 commit이 있으면 다음 pull request에 rebase되어 들어갑니다. 그동안 작업은 따로 만든 worktree에서 하세요.
@@ -90,6 +92,7 @@ Stage는 모두 `claude -p` 세션입니다. `-p`에서는 `ANTHROPIC_API_KEY`�
 
 - 번호는 어떤 Ticket인지를 말할 뿐 순서를 정하지 않습니다. Stranded Ticket이 먼저, 나머지는 낮은 번호부터입니다.
 - blocker는 그대로 유효합니다. 지정한 Ticket이 지정한 다른 Ticket에 막혀 있으면, 그 Ticket이 같은 Run에서 merge된 뒤에 가져갑니다.
+- 지정한 Ticket이 재개로든 claim으로든 모두 한 번씩 Lane에 들어가고 나면, 거기서 어떻게 끝났든 Run은 Frontier를 더 보지 않습니다. Lane이 끝날 때도, 5분이 지나도 보지 않습니다. 그동안 빈 Lane이 있으면 [실시간 상태](#the-live-status)는 남은 시간 없이 `· nothing to take`라고만 적습니다. 지정한 Ticket 중 하나라도 아직 Lane에 들어가지 않았으면, 무엇이 막고 있든 Run은 여느 Run처럼 5분마다 봅니다. Run 밖의 blocker를 닫거나 빠진 `ready-for-agent`를 붙이는 일은 Run 도중에도 할 수 있기 때문입니다.
 
 지정했는데 Run이 가져가지 않은 Ticket에는 이유를 적은 `skipped` 줄이 붙습니다. 이슈에 코멘트까지 다는 것은 guard의 이유뿐입니다.
 
@@ -252,7 +255,7 @@ Running · 4/5 lanes · 1h 12m · nothing to take, next look in 4m
   verify     #376      12s · TodoWrite
 ```
 
-머리 줄은 일하는 Lane의 수와 Run이 얼마나 돌았는지를 요약의 머리 줄과 같은 꼴로 적습니다. 빈 Lane이 있고 Run이 Frontier를 다시 볼 예정이면 `· nothing to take, next look in 4m`을 붙입니다. 꼴은 머리 줄의 Run 시간과 같아 `4m`이나 `1h 5m`이지만, 분 단위로 올려서 적습니다. Run 시간은 이미 지난 시간이고 이것은 앞으로 남은 시간이라서, `in 2m`은 2분 안에 본다는 뜻이고, 1분 아래로는 Run이 볼 때까지 `1m`으로 적습니다. Run이 더는 Ticket을 가져가지 않게 되면 그 대신 `· taking no more`를, Stop 때문이면 `· stop asked, taking no more`를 붙입니다. 줄마다 Ticket을 쥔 Lane 하나이고, 빈 Lane에는 줄이 없습니다. 진행 상황 코멘트가 부르는 이름으로 그 Lane이 있는 단계, 또는 다른 Lane의 Ticket이 [Landing](./ticket-to-merge.md#the-landing)을 떠나기를 기다리는 동안이면 `waiting`, 그다음 Ticket, 그 단계에 머문 시간, 그리고 ` · ` 뒤에 하고 있는 일이 옵니다.
+머리 줄은 일하는 Lane의 수와 Run이 얼마나 돌았는지를 요약의 머리 줄과 같은 꼴로 적습니다. 빈 Lane이 있고 Run이 Frontier를 다시 볼 예정이면 `· nothing to take, next look in 4m`을 붙입니다. 꼴은 머리 줄의 Run 시간과 같아 `4m`이나 `1h 5m`이지만, 분 단위로 올려서 적습니다. Run 시간은 이미 지난 시간이고 이것은 앞으로 남은 시간이라서, `in 2m`은 2분 안에 본다는 뜻이고, 1분 아래로는 Run이 볼 때까지 `1m`으로 적습니다. 지정한 Ticket이 모두 한 번씩 Lane에 들어간 [좁힌 Run](#a-narrowed-run)은 더 보지 않으므로, 빈 Lane이 있는 동안 `Running · 1/2 lanes · 14m · nothing to take`처럼 `· nothing to take`만 붙입니다. Release, 장애로 중간에 끊긴 Hand-off, 조회하지 못한 Frontier 때문에 Run이 더는 Ticket을 가져가지 않게 되면 그 대신 `· taking no more`를, Stop 때문이면 `· stop asked, taking no more`를 붙입니다. 지정한 Ticket이 모두 Lane에 들어간 좁힌 Run에서도 이쪽이 앞섭니다. 무엇이 Run을 멈췄는지 알려 주기 때문입니다. 줄마다 Ticket을 쥔 Lane 하나이고, 빈 Lane에는 줄이 없습니다. 진행 상황 코멘트가 부르는 이름으로 그 Lane이 있는 단계, 또는 다른 Lane의 Ticket이 [Landing](./ticket-to-merge.md#the-landing)을 떠나기를 기다리는 동안이면 `waiting`, 그다음 Ticket, 그 단계에 머문 시간, 그리고 ` · ` 뒤에 하고 있는 일이 옵니다.
 
 | 단계 | 줄 끝에 오는 것 |
 |---|---|

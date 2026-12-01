@@ -52,6 +52,11 @@ export interface LiveReport {
    * is coming.
    */
   nextLook(inMs: number | undefined): void;
+  /**
+   * The Run looks at the Frontier no more: a narrowed Run each of whose named
+   * Tickets has been in a Lane, which nothing else can join.
+   */
+  lookingNoMore(): void;
   /** The Run takes no more Tickets, a Stop being why where `stopAsked`. */
   takingNoMore(stopAsked: boolean): void;
 }
@@ -99,6 +104,8 @@ export class LiveStatus implements LiveReport {
   private readonly lanes: (Lane | undefined)[];
   /** When the Run looks at the Frontier next, where it will. */
   private nextLookAt: number | undefined;
+  /** Whether the Run looks at the Frontier no more, having nothing left that could join it. */
+  private looksNoMore = false;
   /** Why the Run takes no more Tickets, where it takes no more. */
   private noMore: { stopAsked: boolean } | undefined;
   /** How wide the Ticket column has been at its widest, which it never narrows from. */
@@ -145,6 +152,10 @@ export class LiveStatus implements LiveReport {
     this.nextLookAt = inMs === undefined ? undefined : this.now() + inMs;
   }
 
+  lookingNoMore(): void {
+    this.looksNoMore = true;
+  }
+
   takingNoMore(stopAsked: boolean): void {
     this.noMore ??= { stopAsked };
   }
@@ -172,7 +183,9 @@ export class LiveStatus implements LiveReport {
 
   /**
    * The header, with the countdown's time dim: the Run's duration changes once
-   * a minute, and stays the default as the summary's header does.
+   * a minute, and stays the default as the summary's header does. That the Run
+   * takes no more outranks the rest, since it says what stopped the Run; a Run
+   * that looks no more says there is nothing to take, with no countdown.
    */
   private header(busy: number, now: number): Stretch[] {
     const lanes = this.lanes.length;
@@ -186,6 +199,7 @@ export class LiveStatus implements LiveReport {
         { text: countdown(this.nextLookAt - now), colour: "dim" },
       ];
     }
+    if (this.looksNoMore && busy < lanes) return [{ text: `${head} · nothing to take` }];
     return [{ text: head }];
   }
 

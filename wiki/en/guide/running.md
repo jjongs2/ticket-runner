@@ -46,9 +46,11 @@ flowchart TD
   B --> C{"A Lane free?"}
   C -- yes --> D{"A Stranded Ticket left?"}
   D -- yes --> E["Resume it in the free Lane"] --> C
-  D -- no --> F["List the Frontier again,<br>lowest number first"]
+  D -- no --> N{"A narrowed Run each of whose<br>named Tickets has been in a Lane?"}
+  N -- no --> F["List the Frontier again,<br>lowest number first"]
+  N -- yes --> H
   F --> G["Claim the next Ticket<br>into the free Lane"] --> C
-  C -- "no, or nothing to take" --> H["Wait for any Lane to end,<br>or 5 minutes while one is free"]
+  C -- "no, or nothing to take" --> H["Wait for any Lane to end,<br>or 5 minutes while one is free,<br>unless a narrowed Run's named Tickets<br>have each been in a Lane"]
   H --> I{"Released, or a Stop arrived?"}
   I -- yes --> J["Fill no more Lanes;<br>the busy ones finish"]
   I -- no --> K{"Any Lane still busy?"}
@@ -60,7 +62,7 @@ flowchart TD
 
 - **A shallow clone is made whole first.** Before it claims anything, a Run whose clone of the Target is shallow fetches its full history and logs one line saying so. A shallow clone cannot move its base branch forward, so every rebase would be refused.
 - **A Ticket that fails is handed off** and its Lane takes the next one; one bad Ticket does not cost the rest of the night.
-- **A free Lane looks at the Frontier again while another Lane is busy**, five minutes after the Run last listed it. A Ticket you label `ready-for-agent`, or whose last blocker you close, mid-Run is taken without waiting for a busy Lane to end. A Run with one Lane never does this.
+- **A free Lane looks at the Frontier again while another Lane is busy**, five minutes after the Run last listed it. A Ticket you label `ready-for-agent`, or whose last blocker you close, mid-Run is taken without waiting for a busy Lane to end. A Run with one Lane never does this, and nor does a [narrowed Run](#a-narrowed-run) each of whose named Tickets has been in a Lane, since nothing else can join it.
 - **A [Release](./stopping-and-resuming.md#release-on-a-rate-limit) stops the filling**: the busy Lanes finish, and the next Run is yours or an Operator's to start.
 - **The Run ends** when no Lane is busy and nothing is left to take: the Frontier is empty, or everything on it is blocked.
 - **Leave the main checkout to the Run.** It pulls the base branch there before each rebase and after each merge. Uncommitted changes the pull would overwrite hand the Ticket off, and commits on a checked-out base branch that the remote lacks are rebased into the next pull request. Work in a worktree of your own meanwhile.
@@ -90,6 +92,7 @@ The pipeline keeps no budget of its own. Give the key a workspace of its own in 
 
 - The numbers say which Tickets, not the order: stranded ones first, then the rest lowest number first.
 - Blockers still hold. A named Ticket blocked by another named Ticket is taken once that one merges in the same Run.
+- Once each named Ticket has been in a Lane, resumed or claimed, whatever it ended as there, the Run looks at the Frontier no more: not when a Lane ends, and not five minutes on. While a Lane is free, the [live status](#the-live-status) then says `· nothing to take` with no countdown. While any named Ticket has not been in a Lane, the Run looks every five minutes as any Run does, whatever keeps it out, since you can close a blocker outside the Run or add a missing `ready-for-agent` label mid-Run.
 
 Every named Ticket the Run did not take gets a `skipped` row saying why. Only a guard's reason is also commented on the issue.
 
@@ -252,7 +255,7 @@ Running · 4/5 lanes · 1h 12m · nothing to take, next look in 4m
   verify     #376      12s · TodoWrite
 ```
 
-The header counts the busy Lanes and says how long the Run has run, written as the summary's header writes it. While a Lane is free and the Run will look at the Frontier again, it adds `· nothing to take, next look in 4m`, in the form the header's duration is written, such as `4m` or `1h 5m`, but in whole minutes rounded up: the duration is time gone, and the countdown time still to come, so `in 2m` means within two minutes, and below a minute it reads `1m` until the Run looks. Once the Run takes no more Tickets it adds `· taking no more` instead, or `· stop asked, taking no more` after a Stop. Each row is a Lane holding a Ticket, and a free Lane has none: the point it is at, as the progress comment names it, or `waiting` while it waits for another Lane's Ticket to leave the [Landing](./ticket-to-merge.md#the-landing), then the Ticket, how long it has been at that point, and, after a ` · `, what it is doing:
+The header counts the busy Lanes and says how long the Run has run, written as the summary's header writes it. While a Lane is free and the Run will look at the Frontier again, it adds `· nothing to take, next look in 4m`, in the form the header's duration is written, such as `4m` or `1h 5m`, but in whole minutes rounded up: the duration is time gone, and the countdown time still to come, so `in 2m` means within two minutes, and below a minute it reads `1m` until the Run looks. A [narrowed Run](#a-narrowed-run) each of whose named Tickets has been in a Lane looks no more, and adds `· nothing to take` alone while a Lane is free, as in `Running · 1/2 lanes · 14m · nothing to take`. Once the Run takes no more Tickets, after a Release, a Hand-off a fault cut short, or a Frontier it could not list, it adds `· taking no more` instead, or `· stop asked, taking no more` after a Stop, even in a narrowed Run whose named Tickets have all been in a Lane, since that says what stopped the Run. Each row is a Lane holding a Ticket, and a free Lane has none: the point it is at, as the progress comment names it, or `waiting` while it waits for another Lane's Ticket to leave the [Landing](./ticket-to-merge.md#the-landing), then the Ticket, how long it has been at that point, and, after a ` · `, what it is doing:
 
 | Point | What the row ends with |
 |---|---|
