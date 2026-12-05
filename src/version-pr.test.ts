@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { versionNotes, versionPrRefusals } from "./version-pr.js";
+import { headBranch, versionNotes, versionPrRefusals } from "./version-pr.js";
 
 /** One version's notes, in the shape `docs/templates/version-notes.md` asks for. */
 const NOTES = `### Lanes
@@ -210,5 +210,74 @@ describe("judging a pull request that changes the number", () => {
   it("lets a section written in the template's shape through", () => {
     const template = versionPr({ changelog: `# Changelog\n\n${templateSection("0.4.0")}\n` });
     expect(versionPrRefusals(template)).toEqual([]);
+  });
+});
+
+describe("judging the branch a changed number comes from", () => {
+  it("refuses a changed number on a branch other than a release PR's, before any other reason", () => {
+    expect(
+      versionPrRefusals(versionPr({ headBranch: "agent/1-x", changelog: changelog("0.3.1") })),
+    ).toEqual([
+      "`agent/1-x` changes the number to `0.4.0`, which may change only on `version/<number>`, here `version/0.4.0`.",
+      "`CHANGELOG.md` has no `## 0.4.0` section.",
+    ]);
+  });
+
+  it("refuses a release PR's branch named for another number, naming both", () => {
+    expect(versionPrRefusals(versionPr({ headBranch: "version/0.3.9" }))).toEqual([
+      "`version/0.3.9` changes the number to `0.4.0`, which may change only on `version/<number>`, here `version/0.4.0`.",
+    ]);
+  });
+
+  it("refuses a release PR's branch that names no number", () => {
+    expect(versionPrRefusals(versionPr({ headBranch: "version/foo" }))).toEqual([
+      "`version/foo` changes the number to `0.4.0`, which may change only on `version/<number>`, here `version/0.4.0`.",
+    ]);
+  });
+
+  it("judges a release PR on the branch named for its number as it judges one with no branch", () => {
+    expect(versionPrRefusals(versionPr({ headBranch: "version/0.4.0" }))).toEqual([]);
+    const broken = { lockNumber: "0.3.1", changelog: "" };
+    expect(versionPrRefusals(versionPr({ ...broken, headBranch: "version/0.4.0" }))).toEqual(
+      versionPrRefusals(versionPr(broken)),
+    );
+  });
+
+  it("lets a number equal to the base branch's through on any branch", () => {
+    for (const branch of ["agent/1-x", "version/foo", "version/0.4.0", "main"]) {
+      expect(
+        versionPrRefusals(versionPr({ number: "0.3.1", lockNumber: "0.3.1", headBranch: branch })),
+      ).toEqual([]);
+    }
+  });
+});
+
+describe("reading the head branch a check runs on", () => {
+  it("reads the branch GitHub Actions names for a pull request", () => {
+    expect(headBranch({ GITHUB_ACTIONS: "true", GITHUB_HEAD_REF: "version/0.4.0" })).toEqual({
+      branch: "version/0.4.0",
+    });
+  });
+
+  it("reads a branch given outside GitHub Actions", () => {
+    expect(headBranch({ GITHUB_HEAD_REF: "agent/1-x" })).toEqual({ branch: "agent/1-x" });
+  });
+
+  it("judges as before where run locally with no branch, unset or empty", () => {
+    for (const env of [{}, { GITHUB_HEAD_REF: "" }, { GITHUB_ACTIONS: "false", GITHUB_HEAD_REF: "" }]) {
+      const read = headBranch(env);
+      expect(read).toEqual({ branch: undefined });
+      expect(versionPrRefusals(versionPr({ ...read, changelog: "" }))).toEqual(
+        versionPrRefusals(versionPr({ changelog: "" })),
+      );
+    }
+  });
+
+  it("stops in GitHub Actions when it cannot tell the head branch", () => {
+    for (const env of [{ GITHUB_ACTIONS: "true" }, { GITHUB_ACTIONS: "true", GITHUB_HEAD_REF: "" }]) {
+      expect(headBranch(env)).toEqual({
+        unknown: "The check could not tell the head branch: GitHub Actions set no `GITHUB_HEAD_REF`.",
+      });
+    }
   });
 });

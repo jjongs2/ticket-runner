@@ -9,9 +9,9 @@
  * the extraction then missed would tag a version and publish nothing, which is
  * the one failure neither half can see on its own.
  *
- * Both functions are pure. Everything they judge — the two numbers, the tags,
- * the changelog — is read by the workflow that calls them, because a check that
- * ran git itself could not be tested without one.
+ * Every function here is pure. Everything they judge — the two numbers, the
+ * head branch, the tags, the changelog — is read by the workflow that calls
+ * them, because a check that ran git itself could not be tested without one.
  */
 
 import { highestVersion, isHigher } from "./version-number.js";
@@ -23,8 +23,14 @@ import { highestVersion, isHigher } from "./version-number.js";
  */
 const AFTER_UPGRADING = "### After upgrading";
 
-/** A pull request, in the five things a release PR is judged by. */
+/** A pull request, in the six things a release PR is judged by. */
 export interface VersionPr {
+  /**
+   * The branch the pull request comes from, undefined where the check cannot
+   * tell: run locally, as the version-cutting skill runs it before it creates
+   * the branch, it judges the rest alone.
+   */
+  headBranch?: string | undefined;
   /** The number in `package.json` on the head. */
   number: string;
   /** The number in `package.json` on the base branch. */
@@ -48,11 +54,22 @@ export interface VersionPr {
  * A number equal to the base branch's is not a release PR at all, so nothing
  * else is looked at. That is every Ticket's pull request, which passes this
  * check without being written for it.
+ *
+ * A changed number is refused first on any branch but `version/<number>`,
+ * because the push that merges it publishes whatever number `main` then
+ * carries: a pull request that is not a release PR would cut a version nobody
+ * cut.
  */
 export function versionPrRefusals(pr: VersionPr): string[] {
   if (pr.number === pr.baseNumber) return [];
 
   const refusals: string[] = [];
+  const releaseBranch = `version/${pr.number}`;
+  if (pr.headBranch !== undefined && pr.headBranch !== releaseBranch) {
+    refusals.push(
+      `\`${pr.headBranch}\` changes the number to \`${pr.number}\`, which may change only on \`version/<number>\`, here \`${releaseBranch}\`.`,
+    );
+  }
   const highest = highestVersion(pr.tags);
   if (highest !== undefined && !isHigher(pr.number, highest.number)) {
     refusals.push(
@@ -72,6 +89,28 @@ export function versionPrRefusals(pr: VersionPr): string[] {
     );
   }
   return refusals;
+}
+
+/**
+ * The head branch the check judges, read from the variables GitHub Actions sets
+ * on a pull request.
+ *
+ * Outside GitHub Actions no branch is the version-cutting skill's run before it
+ * creates one, so the check judges without it. Inside, no branch means the
+ * check is not looking at a pull request it can judge, and it says so rather
+ * than let a changed number through unjudged.
+ */
+export function headBranch(
+  env: Readonly<Record<string, string | undefined>>,
+): { branch: string | undefined } | { unknown: string } {
+  const branch = env.GITHUB_HEAD_REF;
+  if (branch !== undefined && branch !== "") return { branch };
+  if (env.GITHUB_ACTIONS === "true") {
+    return {
+      unknown: "The check could not tell the head branch: GitHub Actions set no `GITHUB_HEAD_REF`.",
+    };
+  }
+  return { branch: undefined };
 }
 
 /**

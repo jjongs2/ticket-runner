@@ -31,3 +31,18 @@ Three other ways were turned down:
 - **Redeploying the latest tag on every push.** It heals a failed deploy by itself, at the price of a build and a deploy for every merge.
 
 The cost: a wiki fix waits for a cut, a correction of a released version's page included, and a patch cut for one alone has every Target run `init` and commit what it writes, as every version's release notes ask, and every Run print the newer-version line, for an unchanged package. A failed deploy needs a hand, re-running the cut's failed jobs or dispatching the wiki workflow, because the next push finds the version whole and deploys nothing.
+
+## Amendment: a version is published only from a release PR's branch, and only after the maintainer approves
+
+A push to `main` tagged, published to npm and released any number in `package.json` that had no tag yet, and nothing asked a human between the merge and npm. The check refused a number that was not new and higher, but not a number changed by a pull request that was not a release PR, so a Ticket's branch that raised it, by mistake or because its text asked, would publish a version nobody cut once its pull request merged.
+
+Two guards close that. The `version` check now refuses a changed number unless the pull request's head branch is `version/<number>` for the number it carries, and says so first among its reasons. It reads the branch GitHub Actions sets on a pull request; run locally with none, as the version-cutting skill runs it before it creates the branch, it judges as before, and run in GitHub Actions with none it stops rather than let the number through unjudged. A check is code on the branch it judges, though, and a branch can edit it to switch it off, so the publish itself waits for a human too. The tag workflow's first job reads what the version is missing with read-only permissions, no OIDC token and no environment; the job that tags, publishes and creates the GitHub Release runs only when something is missing, in the GitHub environment `npm`, and so waits for that environment's reviewer. npm's trusted publisher names that environment, so no other job can publish, and the environment allows `main` alone. The job that cuts still reads for itself what is missing, so re-running a failed cut heals the version as before, after a new approval. A push that cuts nothing asks nobody.
+
+The cost: every cut takes one more act from the maintainer after the merge, the cut waits until they give it, and the run holds the workflow's concurrency group while it waits. Re-running a failed cut asks again, while a manual dispatch of the wiki workflow does not. The environment, its reviewer and npm's trusted-publisher setting live in repository and npm settings, outside the repository, so nothing here checks them.
+
+Risks left, by decision:
+
+- **A fork's branch name is trusted.** The check reads the head branch's name and not the repository it comes from, so a fork's `version/<number>` passes it; the maintainer's merge is the guard there.
+- **A branch that removes the environment can still push a tag.** Once merged, the workflow it changed tags without asking anyone. npm refuses that run a publish, since its job names no environment the trusted publisher accepts, but only a tag ruleset stops the tag.
+- **The pipeline's credential can approve a deployment.** A credential with the rights to approve could approve the cut it caused.
+- **A failed lookup asks for an approval that turns out to cut nothing.** The first job reads a lookup that failed as missing, as the cut always has, so a network blip can ask the maintainer to approve a job whose own reading then finds the version whole.
