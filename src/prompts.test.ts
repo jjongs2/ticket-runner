@@ -26,6 +26,13 @@ const SELF_HOSTED = true;
 const NO_CHECKS: string[] = [];
 const CHECKS = ["npm test", "npm run typecheck"];
 
+/** The recorder a code Stage is told to run the Checks through. */
+const RECORDER = {
+  path: "/home/me/acme/.ticket-runner/runs/run-1/2/implement.record-checks",
+  bashTimeoutMs: 1_860_000,
+  checkTimeoutMinutes: 15,
+};
+
 const CONFLICT = "CONFLICT (content): Merge conflict in src/cli.ts";
 
 /** What each Stage given the criteria is told of a checkbox the list leaves out. */
@@ -883,11 +890,6 @@ describe("the Checks, which the pipeline runs on no branch", () => {
 });
 
 describe("the Check recorder and the Check record", () => {
-  const RECORDER = {
-    path: "/home/me/acme/.ticket-runner/runs/run-1/2/implement.record-checks",
-    bashTimeoutMs: 1_860_000,
-    checkTimeoutMinutes: 15,
-  };
   const RECORD = {
     stage: "implement" as const,
     tree: "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
@@ -1413,11 +1415,6 @@ describe("the language a Stage writes in", () => {
 });
 
 describe("where a Stage finds the contributing guide", () => {
-  const RECORDER = {
-    path: "/home/me/acme/.ticket-runner/runs/run-1/2/implement.record-checks",
-    bashTimeoutMs: 1_860_000,
-    checkTimeoutMinutes: 15,
-  };
   const criteria = listCriteria(["- [ ] it works"]);
   const kinds = ["uncommitted-work", "unmet-criteria", "failed-ci", "unresolved-conflict"] as const;
   const ANSWERS = { title: "feat: add a flag", body: "## Summary", problem: "None.", solution: "One." };

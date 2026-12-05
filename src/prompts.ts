@@ -171,7 +171,7 @@ const fixTitleGuidance = (base: string) =>
  * never opened one (#334). GitHub finds a `CONTRIBUTING.md` in `.github/`, at
  * the root or in `docs/`, in that order, and a guide may keep its rules on
  * pages it links. One hop, and only for the rule being looked up, bounds the
- * reading; a URL outside the repository, a wiki's included, is text the Stage
+ * reading; a URL outside the repository, a wiki included, is text the Stage
  * cannot trust as this repository's and may not reach.
  *
  * Carried once, as its own bullet, by every prompt that names the guide.
@@ -382,8 +382,8 @@ const verifyInstructions = (checks: readonly string[], ci: CiJudgement) => `You 
 - When a criterion ${NEEDS_A_HUMAN}, mark it \`unmet\` and say in its evidence that a human decision is needed, naming what it collides with. A workaround that sidesteps the collision does not meet it.
 - ${BRANCH_DEFECT}, is reported in the verdict's \`defects\`, beside the criteria and not as a Note, when you show it with the evidence an \`unmet\` criterion needs, unless the Ticket leaves it out of scope or a documented decision accepts it. It fails the verdict as an \`unmet\` criterion does, and its evidence follows the same rule.
 - An \`unmet\` criterion's evidence states the failure: where it sits, what you ran or read, what you expected, what came back, and the counterexample. It proposes no fix and no direction for one, and neither does what you say about whether a human decision is needed. It may quote a limit the Ticket, a documented decision or another criterion sets, naming where it comes from. A fix written there is what the fix Stage behind you would implement in place of finding the cause. This holds for a criterion's evidence only: a Note's \`next\` still carries the fix.
-- End by emitting the verdict: one entry per listed criterion, by its number, with its status and the evidence you actually gathered, and one entry in \`defects\` per defect of this branch you showed.
 ${CONTRIBUTING_GUIDE_LINE}
+- End by emitting the verdict: one entry per listed criterion, by its number, with its status and the evidence you actually gathered, and one entry in \`defects\` per defect of this branch you showed.
 ${languageLine("your Notes and the verdict's evidence")}`;
 
 /** The Checks as the verify Stage is told about them: run by nobody since the Stage before it, and not its to run. */
