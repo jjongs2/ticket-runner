@@ -607,8 +607,9 @@ async function takeTicket(
   // verify no workflow can run behind may be given. A resumed Ticket has none
   // until a code Stage of this Run runs.
   let checkRecord: LeftRecord | undefined;
-  // The criteria verify grades, numbered once from the Ticket as it was
-  // claimed, so a verify behind a fix answers the same numbers as the first.
+  // The criteria verify grades and the code Stages build, numbered once from
+  // the Ticket as it was claimed, so a verify behind a fix answers the same
+  // numbers as the first.
   const criteria = listCriteria([issue.body, ...issue.comments.map((comment) => comment.body)]);
   // Those of them a comment posted after the last hand-off comment lists.
   const addedSinceHandoff = criteriaAddedSinceHandoff(issue.body, issue.comments);
@@ -685,6 +686,7 @@ async function takeTicket(
         progress,
         { notes, written },
         record,
+        criteria,
       );
       branch = implemented.branch;
       owed = implemented.uncommitted;
@@ -860,6 +862,7 @@ async function takeTicket(
           progress,
           { notes, written },
           record,
+          criteria,
         );
         owed = fixed.uncommitted;
         checkRecord = fixed.checkRecord;
@@ -1753,7 +1756,7 @@ interface Implemented {
   checkRecord?: LeftRecord;
 }
 
-/** The implement Stage. */
+/** The implement Stage, given the criteria verify will grade, as verify is. */
 async function implement(
   pipeline: Pipeline,
   issue: Issue,
@@ -1763,6 +1766,7 @@ async function implement(
   progress: Progress,
   { notes, written }: CodeStageNotes,
   record: ResumeRecord,
+  criteria: readonly ListedCriterion[],
 ): Promise<Implemented> {
   const stage = pipeline.config.stages.implement;
   const result = await runStage(pipeline, "implement", {
@@ -1775,6 +1779,7 @@ async function implement(
       pipeline.config.checks,
       await standingNotesNumber(pipeline),
       recorderFor(pipeline, logDir, "implement"),
+      criteria,
     ),
     cwd: worktree,
     logDir,
@@ -2197,6 +2202,8 @@ async function fix(
   progress: Progress,
   { notes, written }: CodeStageNotes,
   record: ResumeRecord,
+  /** The criteria verify grades, so the fix builds those and no other checkbox. */
+  criteria: readonly ListedCriterion[],
 ): Promise<Fixed> {
   const stage = pipeline.config.stages.fix;
   pipeline.log?.(`#${issue.number} fixing · ${failure.line}`);
@@ -2219,6 +2226,7 @@ async function fix(
       record.answers,
       allowance,
       recorderFor(pipeline, logDir, "fix"),
+      criteria,
     ),
     cwd: worktree,
     logDir,

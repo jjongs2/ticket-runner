@@ -1119,6 +1119,37 @@ describe("the verify Stage", () => {
     expect(prompt).not.toContain("done already");
   });
 
+  it("lists the same criteria for the implement Stage and the fix Stage", async () => {
+    tracker.issue(TICKET).body = "- [ ] it works\n  on every platform\n- [x] done already";
+    tracker.issue(TICKET).comments.push({ id: "77", body: "Brief:\n\n- [ ] it is documented" });
+    runner.queue(
+      "verify",
+      stageResult({
+        result: verdictResult([
+          { text: "it works", status: "unmet", evidence: "red" },
+          { text: "it is documented", status: "met", evidence: "read it" },
+        ]),
+      }),
+    );
+    runner.queue(
+      "verify",
+      stageResult({
+        result: verdictResult([
+          { text: "it works", status: "met", evidence: "green" },
+          { text: "it is documented", status: "met", evidence: "read it" },
+        ]),
+      }),
+    );
+
+    expect(await run()).toMatchObject({ outcome: "merged" });
+
+    for (const prompt of [runner.prompts("implement")[0] ?? "", runner.prompts("fix")[0] ?? ""]) {
+      expect(prompt).toContain("## The Acceptance Criteria, by number");
+      expect(prompt).toContain("1. it works\n   on every platform\n2. it is documented");
+      expect(prompt).not.toContain("done already");
+    }
+  });
+
   it.each([
     ["leaves a listed number out", [{ number: 1, status: "met", evidence: "green" }], "Not answered: 2"],
     [

@@ -27,6 +27,10 @@ const CHECKS = ["npm test", "npm run typecheck"];
 
 const CONFLICT = "CONFLICT (content): Merge conflict in src/cli.ts";
 
+/** What each Stage given the criteria is told of a checkbox the list leaves out. */
+const LEFT_OUT =
+  "A checkbox on the Ticket that this list leaves out is not an Acceptance Criterion, and is neither implemented nor graded.";
+
 const FAILED_CI = {
   kind: "failed-ci" as const,
   summary: "test (ubuntu-latest) failed",
@@ -411,6 +415,13 @@ describe("the criteria verify grades", () => {
     expect(prompt).not.toMatch(/verbatim/i);
   });
 
+  it("says the list is the whole set, not every unticked checkbox", () => {
+    const prompt = verifyPrompt(url, "", OTHER_TARGET, NO_CHECKS, undefined, undefined, { criteria });
+
+    expect(prompt).toContain(LEFT_OUT);
+    expect(prompt).not.toMatch(/each is an unticked checkbox/i);
+  });
+
   it("fences a criterion that carries a fence of its own", () => {
     const fenced = listCriteria(["- [ ] it prints:\n\n  ```\n  ok\n  ```"]);
 
@@ -419,6 +430,79 @@ describe("the criteria verify grades", () => {
     });
 
     expect(prompt).toContain("````\n1. it prints:\n\n   ```\n   ok\n   ```\n````");
+  });
+});
+
+describe("the criteria the code Stages build", () => {
+  const criteria = listCriteria([
+    "- [ ] it works\n  - on Linux\n  - [ ] it is fast",
+    "Brief:\n\n- [ ] it is documented",
+  ]);
+  const listed = "1. it works\n   - on Linux\n2. it is fast\n3. it is documented";
+
+  /** The criteria section of a prompt, from its heading to the fence closing the list. */
+  function sectionIn(prompt: string): string {
+    const start = prompt.indexOf("## The Acceptance Criteria, by number");
+    const end = prompt.indexOf(`${listed}\n\`\`\``);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    return prompt.slice(start, end + `${listed}\n\`\`\``.length);
+  }
+
+  /** The section a code Stage is given, word for word as the verify Stage is given it. */
+  function expectsCriteriaSection(prompt: string): void {
+    const verify = verifyPrompt(url, "", OTHER_TARGET, NO_CHECKS, undefined, undefined, { criteria });
+
+    expect(sectionIn(prompt)).toBe(sectionIn(verify));
+    expect(sectionIn(prompt)).toContain(LEFT_OUT);
+  }
+
+  it("lists them in the implement prompt, in the section the verify prompt uses", () => {
+    expectsCriteriaSection(
+      implementPrompt(url, BASE, "", OTHER_TARGET, CHECKS, 372, undefined, criteria),
+    );
+  });
+
+  it.each([
+    ["failed-ci" as const],
+    ["unmet-criteria" as const],
+    ["uncommitted-work" as const],
+    ["unresolved-conflict" as const],
+  ])("lists them in the fix prompt sent in for %s, in the section the verify prompt uses", (kind) => {
+    expectsCriteriaSection(
+      fixPrompt(
+        url,
+        { ...FAILED_CI, kind },
+        BASE,
+        "",
+        OTHER_TARGET,
+        CHECKS,
+        372,
+        {},
+        undefined,
+        undefined,
+        criteria,
+      ),
+    );
+  });
+
+  it("puts the list before the repo's own extra prompt", () => {
+    for (const prompt of [
+      implementPrompt(url, BASE, "Keep it small.", OTHER_TARGET, NO_CHECKS, undefined, undefined, criteria),
+      fixPrompt(url, FAILED_CI, BASE, "Keep it small.", OTHER_TARGET, NO_CHECKS, undefined, {}, undefined, undefined, criteria),
+    ]) {
+      expect(prompt.indexOf(listed)).toBeLessThan(prompt.indexOf("Keep it small."));
+    }
+  });
+
+  it("leaves the conflict and pr prompts without the list", () => {
+    for (const prompt of [
+      conflictPrompt(url, CONFLICT, BASE, "", OTHER_TARGET, CHECKS),
+      prPrompt(url, BASE, "", OTHER_TARGET, {}, undefined, "1. it works — met"),
+    ]) {
+      expect(prompt).not.toContain("## The Acceptance Criteria, by number");
+      expect(prompt).not.toContain(LEFT_OUT);
+    }
   });
 });
 

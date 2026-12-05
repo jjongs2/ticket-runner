@@ -664,7 +664,12 @@ export interface FixFailure {
   evidence: string;
 }
 
-/** `/mattpocock-skills:implement <url>`, then the corrections, then config. */
+/**
+ * `/mattpocock-skills:implement <url>`, then the corrections, the criteria the
+ * claim listed, then config. The skill reads the Ticket itself and would build
+ * every checkbox on it, whoever wrote it, so it is told which ones are the
+ * criteria.
+ */
 export function implementPrompt(
   issueUrl: string,
   base: string,
@@ -673,10 +678,12 @@ export function implementPrompt(
   checks: readonly string[],
   standingNotes?: number,
   recorder?: CheckRecorder,
+  criteria: readonly ListedCriterion[] = [],
 ): string {
   return sections([
     `/mattpocock-skills:implement ${issueUrl}`,
     implementGuidance(issueUrl, base, checks, recorder),
+    criteriaSection(criteria),
     stageBoundary(selfHosted),
     notesGuidance(standingNotes),
     extraPrompt,
@@ -685,7 +692,7 @@ export function implementPrompt(
 
 /** What the verify Stage is given to grade beside the Ticket's URL. */
 export interface VerifyBrief {
-  /** The Ticket's unticked criteria, numbered, which the verdict answers by number. */
+  /** The criteria the claim listed, numbered, which the verdict answers by number. */
   criteria?: readonly ListedCriterion[];
   /** The Notes this Ticket's implement and fix Stages wrote in this Run. */
   written?: readonly WrittenNote[];
@@ -743,8 +750,9 @@ export function conflictPrompt(
 
 /**
  * A fresh session with no plugin skill but the `pr` skill, given one failure
- * and told to mend it, what paid for it and what a failure after it buys, and
- * the title, body, problem and solution answered so far.
+ * and told to mend it, what paid for it and what a failure after it buys, the
+ * criteria the claim listed, and the title, body, problem and solution
+ * answered so far.
  */
 export function fixPrompt(
   issueUrl: string,
@@ -757,10 +765,12 @@ export function fixPrompt(
   answers: BranchAnswers = {},
   allowance: FixAllowance = BUDGET_SPENT,
   recorder?: CheckRecorder,
+  criteria: readonly ListedCriterion[] = [],
 ): string {
   return sections([
     `Ticket: ${issueUrl}`,
     fixInstructions(base, failure.kind, checks, allowance, recorder),
+    criteriaSection(criteria),
     failureSection(failure, base),
     answersSection(answers),
     stageBoundary(selfHosted),
@@ -849,8 +859,14 @@ function unmetBeforeSection(evidence: string): string {
 }
 
 /**
- * The criteria the verdict answers, by number, each with the lines under its
- * checkbox; fenced, because they are the Ticket's Markdown, quoted.
+ * The criteria the claim listed, by number, each with the lines under its
+ * checkbox; fenced, because they are the Ticket's Markdown, quoted. The same
+ * section reaches the implement, verify and fix Stages, so what one builds is
+ * what the next grades.
+ *
+ * Each is told the list is the whole set. Every Stage reads the Ticket too,
+ * and a checkbox there the claim did not list would otherwise be built by one
+ * Stage and graded by none.
  */
 function criteriaSection(criteria: readonly ListedCriterion[]): string {
   if (criteria.length === 0) return "";
@@ -861,7 +877,7 @@ function criteriaSection(criteria: readonly ListedCriterion[]): string {
   return [
     "## The Acceptance Criteria, by number",
     "",
-    "Each is an unticked checkbox on the Ticket, in the order the body and then its comments write them. A checkbox nested under another is a criterion of its own.",
+    "These are the Ticket's Acceptance Criteria as the pipeline took them when it claimed the Ticket, numbered in the order the body and then its comments write them, and they are the whole set. A checkbox on the Ticket that this list leaves out is not an Acceptance Criterion, and is neither implemented nor graded. A checkbox nested under another is a criterion of its own.",
     "",
     fenced(listed.join("\n")),
   ].join("\n");
