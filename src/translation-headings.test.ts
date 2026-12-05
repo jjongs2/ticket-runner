@@ -21,7 +21,14 @@ interface Heading {
   readonly line: string;
 }
 
-const FRONT_MATTER = "---";
+/** An open fence: the character its marks repeat, and how many it opened with. */
+interface Fence {
+  readonly char: string;
+  readonly length: number;
+}
+
+/** The line that opens front matter on a page's first line and closes it on a later one. */
+const FRONT_MATTER_DELIMITER = "---";
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]|$)/;
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
 
@@ -32,12 +39,12 @@ const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
 function headings(text: string): Heading[] {
   const lines = text.split(/\r?\n/);
   let start = 0;
-  if (lines[0] === FRONT_MATTER) {
-    const close = lines.indexOf(FRONT_MATTER, 1);
+  if (lines[0] === FRONT_MATTER_DELIMITER) {
+    const close = lines.indexOf(FRONT_MATTER_DELIMITER, 1);
     if (close !== -1) start = close + 1;
   }
   const found: Heading[] = [];
-  let fence: { char: string; length: number } | undefined;
+  let fence: Fence | undefined;
   for (const line of lines.slice(start)) {
     if (fence) {
       if (closesFence(line, fence)) fence = undefined;
@@ -56,7 +63,7 @@ function headings(text: string): Heading[] {
 }
 
 /** A line closes a fence when, after at most three spaces, it holds at least as many of the fence's character and then nothing but spaces. */
-function closesFence(line: string, fence: { char: string; length: number }): boolean {
+function closesFence(line: string, fence: Fence): boolean {
   const match = /^ {0,3}(`+|~+) *$/.exec(line);
   if (!match) return false;
   const marks = match[1]!;
@@ -74,10 +81,14 @@ function headingMismatch(path: string, english: string, korean: string): string 
   const ko = headings(korean);
   for (let index = 0; index < Math.max(en.length, ko.length); index++) {
     if (en[index]?.level === ko[index]?.level) continue;
-    const said = (heading: Heading | undefined) => (heading ? JSON.stringify(heading.line) : "none");
-    return `${path}: headings part at ${index + 1}: English ${said(en[index])}, Korean ${said(ko[index])}`;
+    return `${path}: headings part at ${index + 1}: English ${quoted(en[index])}, Korean ${quoted(ko[index])}`;
   }
   return undefined;
+}
+
+/** A heading line in quotes, or `none` where a page's headings have ended. */
+function quoted(heading: Heading | undefined): string {
+  return heading ? JSON.stringify(heading.line) : "none";
 }
 
 /** Every `.md` file under a directory of the repository, by its path relative to that directory. */
@@ -85,7 +96,6 @@ function pages(dir: string): string[] {
   const path = join(ROOT, dir);
   return readdirSync(path, { recursive: true, encoding: "utf8" })
     .filter((name) => name.endsWith(".md") && statSync(join(path, name)).isFile())
-    .map((name) => name.split("\\").join("/"))
     .sort();
 }
 
