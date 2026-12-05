@@ -312,6 +312,12 @@ Run과 `init`은 파이프라인 자신의 저장소에서 공개된 가장 높�
 - **이유**: Actions 시간 비용이 없고, 앱에서 Run을 조종할 수 있습니다. 모든 Host가 lock을 봐야 합니다. 갱신하지 않으면 만료되는 lease 방식은 채택하지 않았습니다. 살아 있는 Run이 heartbeat 한 번 놓쳤다고 Target을 빼앗기게 되니까요.
 - **비용**: REST만 씁니다. remote에 둔 어떤 것도 ref 삭제에 기대면 안 됩니다. 사라진 Host의 lock은 다음 Run을 같은 세션에서 시작하지 않는 한 사람이 풀어야 합니다.
 
+### [ADR-0009: Acceptance Criteria come from authors with write access](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0009-acceptance-criteria-come-from-authors-with-write-access.md) {#adr-0009}
+
+- **결정**: 체크박스는 Target에 쓰기 권한이 있는 사람이 연 이슈의 본문이나, 그런 사람이 단 코멘트에 있을 때만 셉니다. 쓰기 권한은 GitHub의 collaborator 권한이 `admin`이나 `write`로 답하는 것입니다. Run 자신의 계정은 묻지 않고 믿고, Bot이나 사용자가 없는 작성자는 묻지 않고 믿지 않습니다.
+- **이유**: 공개 Target에는 누구나 코멘트를 달 수 있어서, 모르는 사람의 체크박스가 Run이 merge할 Ticket을 넓힐 수 있습니다. author association은 채택하지 않았습니다. 조직 구성원이나 읽기 권한만 있는 collaborator도 쓰기 권한 없이 그 값을 가지니까요.
+- **비용**: claim과 체크 때 다른 작성자마다 조회가 한 번씩 듭니다. 외부 사람의 산문은 여전히 Stage에 닿고, Bot이나 삭제된 계정이 적은 기준은 maintainer가 다시 올릴 때까지 빠집니다.
+
 ## 파이프라인 자체를 고치려면 {#working-on-the-pipeline-itself}
 
 파이프라인을 고치려면 checkout에서 돌리면 됩니다. `bin/ticket-runner.js`가 `tsx`로 TypeScript를 바로 읽으니 빌드 단계가 없습니다.
@@ -344,4 +350,4 @@ checkout은 번호 옆에 commit도 함께 알려 줍니다([찍히는 번호](#
 - [`scripts/version.ts`](https://github.com/jjongs2/ticket-runner/blob/main/scripts/version.ts), [`.github/workflows/`](https://github.com/jjongs2/ticket-runner/tree/main/.github/workflows), [`.claude/skills/release-pr/`](https://github.com/jjongs2/ticket-runner/blob/main/.claude/skills/release-pr/SKILL.md), [`docs/templates/version-notes.md`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/version-notes.md)
 - [`src/stage-guard.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/stage-guard.ts), [`docs/templates/operator-skill.md`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/operator-skill.md)
 - [`CONTRIBUTING.md`](https://github.com/jjongs2/ticket-runner/blob/main/CONTRIBUTING.md), [`CHANGELOG.md`](https://github.com/jjongs2/ticket-runner/blob/main/CHANGELOG.md)
-- [ADR-0001](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0001-humans-plan-the-pipeline-executes.md)부터 [ADR-0008](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0008-a-cloud-host-is-a-claude-code-cloud-session.md)까지
+- [ADR-0001](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0001-humans-plan-the-pipeline-executes.md)부터 [ADR-0009](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0009-acceptance-criteria-come-from-authors-with-write-access.md)까지

@@ -11,7 +11,7 @@ description: GitHub 이슈가 파이프라인이 가져가는 Ticket이 되는 �
 |---|---|
 | `ready-for-agent` 라벨 | Run이 Ticket을 찾는 방법 |
 | 담당자 없음 | 누군가 지정되어 있으면 이미 claim한 것 |
-| Acceptance Criteria: 본문이나 코멘트의 `- [ ]` 줄 | verify Stage가 하나씩 판정함. branch가 만든 결함도 함께 판정 |
+| Acceptance Criteria: 쓰기 권한이 있는 사람이 본문이나 코멘트에 적은 `- [ ]` 줄 | verify Stage가 하나씩 판정함. branch가 만든 결함도 함께 판정 |
 | 네이티브 `blocked by` 연결로 적은 blocker, 모두 닫힘 | 어떤 Ticket을 어떤 순서로 돌릴지 정함 |
 | 네이티브 sub-issue 없음 | sub-issue가 있는 이슈는 Ticket이 아니라 Spec |
 
@@ -55,6 +55,8 @@ The command must refuse bad input.              ← 아님: 산문
 ```
 
 파이프라인이 체크되지 않은 박스에 본문부터, 이어서 코멘트 순서대로 번호를 매기고, verify Stage는 그 번호로 기준마다 `met`, `unmet`, `unverifiable`, `ci` 중 하나로 판정합니다([Ticket 하나가 merge되기까지](./ticket-to-merge.md#the-verify-stage-and-its-verdict)). 박스 아래 들여 쓴 줄 가운데 박스가 아닌 줄은 그 기준에 딸리므로, 하위 목록이나 코드 블록으로 그 줄의 뜻을 풀어 쓸 수 있습니다. 안쪽에 들여 쓴 박스는 따로 번호를 받는 기준입니다.
+
+체크박스는 Target에 쓰기 권한이 있는 사람이 적은 것만 셉니다. 그 사람이 연 이슈의 본문이나, 그 사람이 단 코멘트에 있어야 합니다. 그 밖의 사람이 적은 것은 Bot의 것을 포함해 기준이 아니어서, 어느 Stage에도 넘기지 않고 번호도 매기지 않으며, merge 때도 고치지 않습니다. 그래서 외부 사람이 연 이슈를 받아들이려면 그 기준을 내 코멘트로 다시 올리면 됩니다. 쓰기 권한이란 GitHub가 작성자에 대해 `admin`이나 `write`로 답하는 것이고, Ticket을 claim할 때와 merge 뒤 기준을 체크할 때 묻습니다. Run 자신의 계정은 묻지 않고 믿습니다([ADR-0009](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0009-acceptance-criteria-come-from-authors-with-write-access.md)).
 
 기준은 세션이 코드를 돌려 보거나 읽어서 확인할 수 있게 쓰세요. 사람의 눈이 필요한 기준(스크린샷, 느낌)은 `unverifiable`로 돌아옵니다. CI나 몇몇 명령이 통과하기만을 요구하는 기준("The checks pass." 같은 것)은 pull request의 워크플로가 그 명령을 돌리면 `ci`로 돌아오고, CI가 통과하면 merge 때 체크됩니다. 그런 워크플로가 없으면 세션이 그 명령을 직접 돌립니다. GitHub가 비활성으로 알리는 경우처럼 pull request에서 돌 수 있는 워크플로가 아예 없으면, 파이프라인이 verify가 시작되기 전에 그렇다고 알려 줍니다. 그러면 그런 기준은 코드 Stage가 마지막 commit 뒤에 Check를 돌리며 남긴 [Check record](https://github.com/jjongs2/ticket-runner/blob/main/GLOSSARY.md)에서 기준이 요구하는 Check가 모두 통과했을 때 `met`으로 돌아오고, 기준이 이름 댄 명령 가운데 record에 없는 것은 세션이 직접 돌립니다([Ticket에서 merge까지](./ticket-to-merge.md#the-verify-stage-and-its-verdict)). "The existing tests pass."처럼 명령을 이름 대지 않는 기준은 세션이 그 뜻으로 판단한 설정된 Check를, 애매하면 모두를 요구하는 것이니, 명령을 이름 대면 범위가 정해집니다.
 
@@ -119,7 +121,7 @@ flowchart TD
 | 이유 | 후보의 상태 | 파이프라인이 하는 일 |
 |---|---|---|
 | `spec` | 네이티브 sub-issue가 있으니 Spec | 건너뛰고 `ready-for-agent`를 뗌. 하위 Ticket은 하나씩 가져감 |
-| `no-criteria` | 본문과 코멘트에 `- [ ]` 줄이 없어 verify가 판정할 게 없음 | 건너뛰고 라벨은 둠. 코멘트로 기준을 더할 수 있으니까. 체크된 박스만 있고 체크되지 않은 박스가 없으면, 경고에 체크된 개수를 적고 아직 끝나지 않은 것의 체크를 풀라고 함 |
+| `no-criteria` | 본문과 코멘트에 쓰기 권한이 있는 사람이 적은 `- [ ]` 줄이 없어 verify가 판정할 게 없음 | 건너뛰고 라벨은 둠. 코멘트로 기준을 더할 수 있으니까. 체크된 박스만 있고 체크되지 않은 박스가 없으면, 경고에 체크된 개수를 적고 아직 끝나지 않은 것의 체크를 풀라고 함 |
 | `body-only-blockers` | `Blocked by` 섹션이 네이티브 연결 없는 이슈를 적음 | 건너뛰고 라벨은 둠. 본문의 줄은 blocker로 읽지 않음 |
 
 건너뛸 때는 무엇을 고치면 되는지 적은 경고 코멘트를 남기되, 같은 이유로는 한 번만 답니다. Run 요약에는 `skipped  #<n> <reason>`으로 남습니다. 이슈를 고치면 다음 Run이 가져갑니다.
@@ -133,7 +135,7 @@ flowchart TD
 
 ## 참고 자료 {#references}
 
-- [`src/guards.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/guards.ts), [`src/frontier.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/frontier.ts), [`src/acceptance-criteria.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/acceptance-criteria.ts), [`src/criteria.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/criteria.ts), [`src/check-record.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/check-record.ts)
+- [`src/guards.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/guards.ts), [`src/frontier.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/frontier.ts), [`src/acceptance-criteria.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/acceptance-criteria.ts), [`src/criteria.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/criteria.ts), [`src/trusted-criteria.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/trusted-criteria.ts), [`src/check-record.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/check-record.ts)
 - [`src/orchestrator.ts` · `passOver`](https://github.com/jjongs2/ticket-runner/blob/main/src/orchestrator.ts), [`src/labels.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/labels.ts), [`src/adapters/gh-tracker.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/gh-tracker.ts)
 - [`docs/agents/pipeline-conventions.md`](https://github.com/jjongs2/ticket-runner/blob/main/docs/agents/pipeline-conventions.md), [`docs/agents/triage-labels.md`](https://github.com/jjongs2/ticket-runner/blob/main/docs/agents/triage-labels.md), [`docs/templates/guard-comment.md`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/guard-comment.md), [`CONTRIBUTING.md`](https://github.com/jjongs2/ticket-runner/blob/main/CONTRIBUTING.md)
-- [ADR-0001](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0001-humans-plan-the-pipeline-executes.md), [ADR-0003](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0003-github-native-relations-only.md)
+- [ADR-0001](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0001-humans-plan-the-pipeline-executes.md), [ADR-0003](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0003-github-native-relations-only.md), [ADR-0009](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0009-acceptance-criteria-come-from-authors-with-write-access.md)
