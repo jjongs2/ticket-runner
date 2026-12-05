@@ -255,18 +255,18 @@ describe("judging the branch a changed number comes from", () => {
 describe("reading the head branch a check runs on", () => {
   it("reads the branch GitHub Actions names for a pull request", () => {
     expect(headBranch({ GITHUB_ACTIONS: "true", GITHUB_HEAD_REF: "version/0.4.0" })).toEqual({
-      branch: "version/0.4.0",
+      headBranch: "version/0.4.0",
     });
   });
 
   it("reads a branch given outside GitHub Actions", () => {
-    expect(headBranch({ GITHUB_HEAD_REF: "agent/1-x" })).toEqual({ branch: "agent/1-x" });
+    expect(headBranch({ GITHUB_HEAD_REF: "agent/1-x" })).toEqual({ headBranch: "agent/1-x" });
   });
 
   it("judges as before where run locally with no branch, unset or empty", () => {
     for (const env of [{}, { GITHUB_HEAD_REF: "" }, { GITHUB_ACTIONS: "false", GITHUB_HEAD_REF: "" }]) {
       const read = headBranch(env);
-      expect(read).toEqual({ branch: undefined });
+      expect(read).toStrictEqual({ headBranch: undefined });
       expect(versionPrRefusals(versionPr({ ...read, changelog: "" }))).toEqual(
         versionPrRefusals(versionPr({ changelog: "" })),
       );

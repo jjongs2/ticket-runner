@@ -58,7 +58,7 @@ function printRefusals(): void {
   if ("unknown" in head) fail(head.unknown);
   const number = thisNumber();
   const refusals = versionPrRefusals({
-    headBranch: head.branch,
+    headBranch: head.headBranch,
     number,
     baseNumber: packageNumber(baseFile("package.json")),
     lockNumber: lockNumber(number),

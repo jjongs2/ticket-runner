@@ -102,15 +102,15 @@ export function versionPrRefusals(pr: VersionPr): string[] {
  */
 export function headBranch(
   env: Readonly<Record<string, string | undefined>>,
-): { branch: string | undefined } | { unknown: string } {
+): { headBranch: string | undefined } | { unknown: string } {
   const branch = env.GITHUB_HEAD_REF;
-  if (branch !== undefined && branch !== "") return { branch };
+  if (branch !== undefined && branch !== "") return { headBranch: branch };
   if (env.GITHUB_ACTIONS === "true") {
     return {
       unknown: "The check could not tell the head branch: GitHub Actions set no `GITHUB_HEAD_REF`.",
     };
   }
-  return { branch: undefined };
+  return { headBranch: undefined };
 }
 
 /**

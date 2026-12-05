@@ -62,6 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          # Every tag, which its own reading of what is missing needs too.
           fetch-depth: 0
       # A version is three things, the tag, the same version on npm and its
       # GitHub Release, so each is read and a push makes whichever is missing,
