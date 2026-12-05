@@ -78,6 +78,19 @@ describe("the conventions document", () => {
   });
 
   /**
+   * The Stage prompts look for a Target's rules in one file and the pages it
+   * links, so a rule kept anywhere else is one no Stage reads.
+   */
+  it("says in its opening where the Stages look for the repository's rules", () => {
+    const [opening = ""] = conventionsDoc("0.4.0").split("\n\n").slice(1);
+
+    expect(opening).toContain(
+      "look for its rules in the first `CONTRIBUTING.md` found in `.github/`, at the root, then in `docs/`, and in the pages in this repository it links",
+    );
+    expect(opening).toContain("a rule the Stages should follow belongs in that file or a page it links");
+  });
+
+  /**
    * A Target whose contributing guide forbids a scope reads the section as
    * fitting it, and the document leaves the vocabulary, and how a Stage titles
    * its branch, to the Target and the prompts (#334).

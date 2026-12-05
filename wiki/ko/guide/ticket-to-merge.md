@@ -100,6 +100,8 @@ slug가 비어 있으면 branch는 아무 말 없이 `agent/<n>`로 남습니다
 | `body` | Target의 기여 가이드나 `.github/PULL_REQUEST_TEMPLATE.md`가 `Closes` 줄 밖에 정한 형식. 둘 다 정하지 않았으면 `/mattpocock-skills:pr`를 실행해 씀 |
 | `problem`, `solution` | 기여 가이드가 commit 본문에 정한 형식. 정하지 않았으면 바뀌기 전 상태와 그 영향, 그리고 변경이 하는 일과 그 이유를 각각 두 문장 이내로, Ticket을 열지 않아도 읽히게 |
 
+기여 가이드는 Stage가 `.github/`, 루트, `docs/` 순서로 찾아 처음 나오는 `CONTRIBUTING.md`입니다. Stage는 표가 기여 가이드에 맡긴 것을 쓰기 전에 이 파일을 엽니다. 기여 가이드의 링크는 같은 저장소 안의 파일로 가는 것만, 찾는 규칙에 대해 기여 가이드가 그 파일을 가리킬 때만, 한 번만 따라가고 링크된 파일에서 더 나아가지 않습니다. 위키를 포함해 저장소 밖의 URL은 따라가지 않습니다. 그런 파일이 없는 Target에는 기여 가이드가 없고, 각 답변은 표가 그 경우에 정한 형식을 따릅니다.
+
 `body`, `problem`, `solution` 어느 것에도 제목, 이슈 참조 앞의 closing keyword, 스크린샷, 로컬 경로는 넣지 않습니다. 답하는 Stage는 모두 Note, 판정의 근거, 이 답변들을 Target의 기여 가이드가 이슈와 commit에 정한 언어로 쓰고, 정한 언어가 없으면 Ticket이 쓰인 언어로 씁니다. 기준의 문구는 Ticket에 적힌 그대로 둡니다. 진행 상황 표처럼 파이프라인이 직접 쓰는 줄은 영어 그대로입니다.
 
 **Stage가 과금되는 곳.** Stage는 Host의 `ANTHROPIC_API_KEY`를 환경에서 뺀 채 Claude 로그인으로 돌아갑니다. Run을 [`--api-key`](./running.md#api-key)로 시작했으면 그 키로 돌아갑니다. 세션의 `apiKeySource`가 다른 곳을 말하면 Run의 로그와 요약이 그 Stage를 짚습니다.

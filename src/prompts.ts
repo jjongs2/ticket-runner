@@ -166,6 +166,20 @@ const fixTitleGuidance = (base: string) =>
   `- The \`title\` answered for this branch so far is below, when there is one. Answer \`title\` as an empty string, which keeps it, unless your fix changes what it says. When it does, or when none is below, answer ${titleAnswer(base)}`;
 
 /**
+ * Where a Stage finds the contributing guide the lines below send it to, and
+ * how far it reads. Told only "this repository's contributing guide", a Stage
+ * never opened one (#334). GitHub finds a `CONTRIBUTING.md` in `.github/`, at
+ * the root or in `docs/`, in that order, and a guide may keep its rules on
+ * pages it links. One hop, and only for the rule being looked up, bounds the
+ * reading; a URL outside the repository, a wiki included, is text the Stage
+ * cannot trust as this repository's and may not reach.
+ *
+ * Carried once, as its own bullet, by every prompt that names the guide.
+ */
+export const CONTRIBUTING_GUIDE_LINE =
+  "- This repository's contributing guide is the first `CONTRIBUTING.md` found in `.github/`, at the root, then in `docs/`, together with the files in this checkout it links. Open it before you write anything this prompt ties to it. Follow a link only where the guide points there for the rule you are looking up, and only one hop, never on from a linked file. Never follow a URL outside this repository, a wiki included. A repository with no such file has no contributing guide.";
+
+/**
  * Where the pull request body's shape comes from. A Target's own rules come
  * first: a Stage reads its instructions anyway, so ignoring them would leave it
  * two conflicting orders. The `pr` skill is named by its full name, because a
@@ -228,6 +242,7 @@ const implementGuidance = (
 ) => `This session is unattended. Follow this guidance as well as the skill's own:
 
 - Make an initial commit before running \`/mattpocock-skills:code-review\`, so the reviewed diff is not empty.
+${CONTRIBUTING_GUIDE_LINE}
 ${titleGuidance(base)}
 ${BRANCH_GUIDANCE}
 ${PROSE_GUIDANCE}
@@ -367,6 +382,7 @@ const verifyInstructions = (checks: readonly string[], ci: CiJudgement) => `You 
 - When a criterion ${NEEDS_A_HUMAN}, mark it \`unmet\` and say in its evidence that a human decision is needed, naming what it collides with. A workaround that sidesteps the collision does not meet it.
 - ${BRANCH_DEFECT}, is reported in the verdict's \`defects\`, beside the criteria and not as a Note, when you show it with the evidence an \`unmet\` criterion needs, unless the Ticket leaves it out of scope or a documented decision accepts it. It fails the verdict as an \`unmet\` criterion does, and its evidence follows the same rule.
 - An \`unmet\` criterion's evidence states the failure: where it sits, what you ran or read, what you expected, what came back, and the counterexample. It proposes no fix and no direction for one, and neither does what you say about whether a human decision is needed. It may quote a limit the Ticket, a documented decision or another criterion sets, naming where it comes from. A fix written there is what the fix Stage behind you would implement in place of finding the cause. This holds for a criterion's evidence only: a Note's \`next\` still carries the fix.
+${CONTRIBUTING_GUIDE_LINE}
 - End by emitting the verdict: one entry per listed criterion, by its number, with its status and the evidence you actually gathered, and one entry in \`defects\` per defect of this branch you showed.
 ${languageLine("your Notes and the verdict's evidence")}`;
 
@@ -505,6 +521,7 @@ const fixInstructions = (
 - Where the failure is an unmet Acceptance Criterion or a defect this branch made, add the regression test that would have caught it and commit it with the fix.${kind === "unmet-criteria" ? `${unmetCauseLines(base)}${HUMAN_DECISION_LINE}` : ""}
 - Stay inside this Ticket's Acceptance Criteria and the defects this branch introduced. Anything else you find belongs to another Ticket, not to this session; record it as a Note rather than mending it.${codeChecksLine(checks, false, recorder)}
 ${FINISH_GUIDANCE}
+${CONTRIBUTING_GUIDE_LINE}
 - Write commit subjects ${SUBJECT_RULE}. The pipeline re-runs the verify Stage as soon as you finish.
 ${fixTitleGuidance(base)}
 ${FIX_PROSE_GUIDANCE}
@@ -593,6 +610,7 @@ const prInstructions = (
 
 - ${sinceLine(base, since)}
 - Start from the answers below: they carry what the earlier Stages saw, the evidence included. Keep whatever they say that still holds, and change what the new commits make untrue or leave unsaid.
+${CONTRIBUTING_GUIDE_LINE}
 - The \`title\` answered so far is below, when there is one. Answer \`title\` as an empty string, which keeps it, unless the branch as it stands no longer fits it. When it does not, or when none is below, answer ${titleAnswer(base)}
 - Answer a \`body\`, a \`problem\` and a \`solution\`, each written for the whole branch. The \`body\` is the pull request's body below the \`Closes #<n>\` line the pipeline writes: write it ${BODY_SHAPE}. The \`problem\` and the \`solution\` open the squash commit's body, so \`git log\` says why without the Ticket: write them ${PROSE_SHAPE}. Answer as an empty string each one that still holds as it is, which keeps it. ${PROSE_LIMITS}
 ${languageLine("your `title`, `body`, `problem` and `solution`")}

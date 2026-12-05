@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { listCriteria } from "./acceptance-criteria.js";
 import { CONVENTIONS_PATH } from "./conventions.js";
 import {
+  CONTRIBUTING_GUIDE_LINE,
   SELF_HOSTING_GUIDANCE,
   STAGE_BOUNDARY_GUIDANCE,
   conflictPrompt,
@@ -24,6 +25,13 @@ const SELF_HOSTED = true;
 /** A Target whose config names no Check commands, and one whose does. */
 const NO_CHECKS: string[] = [];
 const CHECKS = ["npm test", "npm run typecheck"];
+
+/** The recorder a code Stage is told to run the Checks through. */
+const RECORDER = {
+  path: "/home/me/acme/.ticket-runner/runs/run-1/2/implement.record-checks",
+  bashTimeoutMs: 1_860_000,
+  checkTimeoutMinutes: 15,
+};
 
 const CONFLICT = "CONFLICT (content): Merge conflict in src/cli.ts";
 
@@ -882,11 +890,6 @@ describe("the Checks, which the pipeline runs on no branch", () => {
 });
 
 describe("the Check recorder and the Check record", () => {
-  const RECORDER = {
-    path: "/home/me/acme/.ticket-runner/runs/run-1/2/implement.record-checks",
-    bashTimeoutMs: 1_860_000,
-    checkTimeoutMinutes: 15,
-  };
   const RECORD = {
     stage: "implement" as const,
     tree: "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
@@ -1408,6 +1411,111 @@ describe("the language a Stage writes in", () => {
     expect(verifyPrompt(url, "", OTHER_TARGET, NO_CHECKS)).toContain(
       `- Write your Notes and the verdict's evidence ${RULE}`,
     );
+  });
+});
+
+describe("where a Stage finds the contributing guide", () => {
+  const criteria = listCriteria(["- [ ] it works"]);
+  const kinds = ["uncommitted-work", "unmet-criteria", "failed-ci", "unresolved-conflict"] as const;
+  const ANSWERS = { title: "feat: add a flag", body: "## Summary", problem: "None.", solution: "One." };
+
+  /** Each Stage's prompt, under every option that changes which lines it carries. */
+  function everyVariant(): [string, string][] {
+    const built: [string, string][] = [];
+    for (const selfHosted of [OTHER_TARGET, SELF_HOSTED]) {
+      for (const checks of [NO_CHECKS, CHECKS]) {
+        for (const recorder of [undefined, RECORDER]) {
+          for (const listed of [[], criteria]) {
+            built.push([
+              "implement",
+              implementPrompt(url, BASE, "", selfHosted, checks, 372, recorder, listed),
+            ]);
+            for (const kind of kinds) {
+              built.push([
+                `fix (${kind})`,
+                fixPrompt(
+                  url,
+                  { kind, summary: "it failed", evidence: "FAIL" },
+                  BASE,
+                  "",
+                  selfHosted,
+                  checks,
+                  372,
+                  ANSWERS,
+                  undefined,
+                  recorder,
+                  listed,
+                ),
+              ]);
+            }
+          }
+        }
+        for (const ci of [
+          { workflowsCanRun: true as const },
+          { workflowsCanRun: false as const },
+        ]) {
+          built.push([
+            "verify",
+            verifyPrompt(url, "", selfHosted, checks, 372, "- 1. unmet", { criteria, ci }),
+          ]);
+        }
+        built.push(["conflict", conflictPrompt(url, CONFLICT, BASE, "", selfHosted, checks)]);
+      }
+      for (const since of ["4f1e2d3c", undefined]) {
+        built.push(["pr", prPrompt(url, BASE, "", selfHosted, ANSWERS, since, "- 1. it works")]);
+      }
+    }
+    return built;
+  }
+
+  function count(text: string, part: string): number {
+    return text.split(part).length - 1;
+  }
+
+  it("is one bullet naming .github/, the root and docs/ in that order", () => {
+    expect(CONTRIBUTING_GUIDE_LINE.startsWith("- ")).toBe(true);
+    expect(CONTRIBUTING_GUIDE_LINE).not.toContain("\n");
+    const github = CONTRIBUTING_GUIDE_LINE.indexOf("`.github/`");
+    const root = CONTRIBUTING_GUIDE_LINE.indexOf("at the root");
+    const docs = CONTRIBUTING_GUIDE_LINE.indexOf("`docs/`");
+    expect(CONTRIBUTING_GUIDE_LINE).toContain("the first `CONTRIBUTING.md` found in");
+    expect(github).toBeGreaterThan(0);
+    expect(root).toBeGreaterThan(github);
+    expect(docs).toBeGreaterThan(root);
+  });
+
+  it("says which links it follows, how far, and what having no such file means", () => {
+    expect(CONTRIBUTING_GUIDE_LINE).toContain("the files in this checkout it links");
+    expect(CONTRIBUTING_GUIDE_LINE).toMatch(/only where the guide points there for the rule you are looking up/);
+    expect(CONTRIBUTING_GUIDE_LINE).toMatch(/one hop/);
+    expect(CONTRIBUTING_GUIDE_LINE).toMatch(/Never follow a URL outside this repository, a wiki included/);
+    expect(CONTRIBUTING_GUIDE_LINE).toMatch(/A repository with no such file has no contributing guide/);
+    expect(CONTRIBUTING_GUIDE_LINE).toMatch(/Open it before/);
+  });
+
+  it("is carried once, as its own line, by every prompt implement, verify, fix and pr are given", () => {
+    for (const [stage, prompt] of everyVariant()) {
+      if (stage === "conflict") continue;
+      expect(count(prompt, CONTRIBUTING_GUIDE_LINE), stage).toBe(1);
+      expect(prompt.split("\n"), stage).toContain(CONTRIBUTING_GUIDE_LINE);
+    }
+  });
+
+  it("is not given to the conflict Stage, which hears of no contributing guide", () => {
+    for (const [stage, prompt] of everyVariant()) {
+      if (stage !== "conflict") continue;
+      expect(prompt).not.toContain(CONTRIBUTING_GUIDE_LINE);
+      expect(prompt).not.toContain("contributing guide");
+    }
+  });
+
+  it("goes with every Stage prompt that names the contributing guide, and only once", () => {
+    for (const [stage, prompt] of everyVariant()) {
+      expect(count(prompt, CONTRIBUTING_GUIDE_LINE), stage).toBeLessThanOrEqual(1);
+      if (prompt.includes("contributing guide")) {
+        expect(prompt, stage).toContain(CONTRIBUTING_GUIDE_LINE);
+      }
+    }
   });
 });
 
