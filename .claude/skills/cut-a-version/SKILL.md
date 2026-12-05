@@ -63,9 +63,26 @@ git log "$last"..origin/main --format='%h %s' -- package.json
 git show <hash> -- package.json
 ```
 
+Then check what no tool keeps in step, as `docs/process/PROCESS.md` asks of
+every cut: an issue closed as completed that no landed commit closes, and an
+English page changed without its Korean copy.
+
+```bash
+since=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd "$last")
+gh issue list --state closed --limit 1000 --search "closed:>$since reason:completed" \
+  --json number -q '.[].number' |
+  grep -vxFf <(git log "$last"..origin/main --format=%B |
+    grep -oiE '(close[sd]?|fix(e[sd])?|resolve[sd]?) #[0-9]+' | grep -oE '[0-9]+$')
+git diff --stat "$last"..origin/main -- README.md README.ko.md wiki/en wiki/ko
+```
+
+An issue the first command prints, or an English file the second lists
+without its Korean one, is a finding for step 6, not a refusal.
+
 Done when each subject is accounted for: it earns a line of the notes, it
 belongs in a line another subject already earned, or it is a dependency bump
-that earns none.
+that earns none; and the check's findings, or that it found none, are written
+down.
 
 ## 3. Propose the number
 
@@ -154,8 +171,9 @@ npx tsx scripts/version.ts notes
 git diff --stat
 ```
 
-Put four things in front of the maintainer: the number, the table from step 3
-beside it, the notes as the first command prints them, and the diff stat. Then
+Put five things in front of the maintainer: the number, the table from step 3
+beside it, the notes as the first command prints them, the diff stat, and the
+findings of step 2's check. Then
 stop and wait. A correction sends you back to the step it touches — a new
 number to the heading in step 4 and then step 5, a reworded line to step 4
 and then step 5's check — and back here with the result.

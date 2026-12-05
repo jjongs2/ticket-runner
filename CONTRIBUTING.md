@@ -1,6 +1,15 @@
 # Contributing
 
-Conventions for humans and agents working in this repo. Vocabulary is defined in `GLOSSARY.md`; decisions in `docs/adr/`. What the pipeline requires of any Target, this repository included, is in [`docs/agents/pipeline-conventions.md`](docs/agents/pipeline-conventions.md), which `ticket-runner init` writes; this guide adds what is only ours and points at that document for the rest. Anything a config file or `--help` already answers is left out here on purpose.
+Conventions for humans and agents working in this repo. Vocabulary is defined in `GLOSSARY.md`; decisions in `docs/adr/`. What the pipeline requires of any Target, this repository included, is in [`docs/agents/pipeline-conventions.md`](docs/agents/pipeline-conventions.md), which `ticket-runner init` writes; this guide adds what is only ours and points at that document for the rest. Anything a config file or `--help` already answers is left out here on purpose. How work flows from an idea to a version, and why, is in [`docs/process/PROCESS.md`](docs/process/PROCESS.md).
+
+## For outside contributors
+
+- Open an issue from a template; the maintainer triages it and writes its Acceptance Criteria.
+- Pull requests are welcome for a triaged issue, or for a typo or doc fix without one. Title it in the [commit format](#commits) and start the body with `Closes #<n>` when there is an issue.
+- `npm test` and `npm run typecheck` must pass; CI runs both.
+- Report vulnerabilities privately, as [`SECURITY.md`](SECURITY.md) says.
+
+The rest of this guide is for the maintainer and the pipeline's agents.
 
 ## Branches
 
@@ -14,6 +23,7 @@ Conventions for humans and agents working in this repo. Vocabulary is defined in
   - A major is merged once CI is green and its release notes show nothing CI cannot see, such as a runtime behaviour change or a new Node requirement. A major that fails CI is closed: Dependabot drops that version, a later release comes back to be judged again, and an upgrade that needs work becomes a Ticket.
   - A dependency or update never wanted goes into `ignore` in `dependabot.yml`, never an `@dependabot ignore` comment, which keeps the choice outside the repository. An `ignore` entry silences that dependency's security updates too.
 - `human/<n>-<slug>` for attended work on a Ticket, `human/<slug>` for attended work without one. Create it before running `/implement`, which commits to whatever branch is checked out.
+- `claude/<slug>` is attended work a cloud session named itself, and `process-tailoring/<date>` carries a process tailoring (`docs/process/`).
 - Branches are updated by rebasing on `main`. Merge commits do not appear in history.
 - A branch is deleted when its pull request merges. A handed-off Ticket keeps its branch and worktree until a human finishes or abandons it.
 
@@ -29,7 +39,7 @@ Conventions for humans and agents working in this repo. Vocabulary is defined in
 
 - One pull request per Ticket. Attended work too small to be a Ticket — a document, a skill — opens its pull request without one: its body carries no `Closes`. The pull request title becomes the squash commit subject on `main`, so write it in the commit subject format.
 - A pipeline pull request takes its title from the `title` the implement and fix Stages answer for the whole branch, or the pr Stage, which runs only on a Ticket handed back with commits made since its hand-off and revises what they answered: the latest one in the commit format, the one the Ticket's state file recorded when a Run resumes after the Stage that answered it, and the one on a pull request already open is updated to match. With no such title it falls back to the subject of the branch's first commit with a trailing `(#<n>)` removed, and when that subject is not in the commit format either, to the Ticket title. The Ticket title is the one subject on `main` allowed not to be in the format: a branch nothing wrote one conventional line about is not trusted to have one invented for it, and the Ticket title at least says what the work was. A draft pull request the hand-off opens takes the title the Ticket's state file holds, since a human can still merge it, and the Ticket title when the state file holds none; a pull request that was already open when the hand-off came keeps the title it was last given. On a Target that merges by hand (`merge` off), a green Ticket's hand-off leaves its pull request as publishing left it, title included.
-- Body starts with `Closes #<n>` on its own line when there is a Ticket, so the merge closes it. Below that line, the body of every pull request that is not a release PR or Dependabot's is written by invoking `/mattpocock-skills:pr`, a handed-off pull request a human finishes included.
+- Body starts with `Closes #<n>` on its own line when there is a Ticket, so the merge closes it. Below that line, the body of every pull request that is not a release PR, Dependabot's or an outside contributor's is written by invoking `/mattpocock-skills:pr`, a handed-off pull request a human finishes included.
   - A pipeline pull request's body is `Closes #<n>`, a blank line, and the latest body the implement, fix or pr Stage answered for the whole branch, which the Stage writes by invoking that skill because this guide says to; with none, `Closes #<n>` alone. Like the title, the latest body, problem and solution are recorded in the Ticket's state file, and each publish of the pull request rewrites the body from them. `docs/templates/pr-body.md` is the shape.
 - A draft pull request means the Ticket was handed off for a failure; the hand-off comment on the Ticket names the branch, and the worktree when there is one. A Ticket handed off before its worktree was created has neither: nothing was branched, so there is nothing to push and no draft pull request to open. A Ticket handed off at setup because its branch was already checked out somewhere names that worktree but gets no draft pull request either: the work in it is a human's, and no Stage of the Run ran there. Nor does a resumed Ticket handed off at setup because its branch here has parted from the one on the remote: pushing either over the other is the human's call. A green Ticket on a Target that merges by hand is handed off with nothing failed, and its pull request is no draft: it stays ready for review, its body the one the Stage answered.
 - Merge when CI is green: squash, then delete the branch. A pull request with no checks is not mergeable.
