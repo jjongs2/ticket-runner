@@ -18,7 +18,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { CONVENTIONS_PATH, conventionsDoc } from "../src/conventions.js";
-import { versionNotes, versionPrRefusals } from "../src/version-pr.js";
+import { headBranch, versionNotes, versionPrRefusals } from "../src/version-pr.js";
 
 /** The branch a pull request is judged against; the workflow passes it. */
 const BASE_REF = process.env.BASE_REF ?? "main";
@@ -50,11 +50,15 @@ function markConventionsDoc(): void {
 
 /**
  * Every reason this pull request may not merge, one per line, and exit code 1
- * with any — which is how the check fails the pull request.
+ * with any — which is how the check fails the pull request. The head branch is
+ * the one GitHub Actions sets on a pull request, `GITHUB_HEAD_REF`.
  */
 function printRefusals(): void {
+  const head = headBranch(process.env);
+  if ("unknown" in head) fail(head.unknown);
   const number = thisNumber();
   const refusals = versionPrRefusals({
+    headBranch: head.headBranch,
     number,
     baseNumber: packageNumber(baseFile("package.json")),
     lockNumber: lockNumber(number),

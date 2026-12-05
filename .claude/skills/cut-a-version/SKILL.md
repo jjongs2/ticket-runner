@@ -8,10 +8,11 @@ disable-model-invocation: true
 
 A version is cut by merging a **release PR** (ADR-0007): it raises the number in
 `package.json` and the lock file, and adds that version's section to
-`CHANGELOG.md`. The push to `main` does the rest — the tag, a GitHub Release
-whose body is the section, and then the wiki, deployed from the tag. That deploy
-is the only one: what `main` changed under `wiki/` since the last cut reaches the
-site with this version.
+`CHANGELOG.md`. The push to `main` does the rest once the maintainer, after the
+merge, approves that run's deployment to the `npm` environment — the tag, the
+version on npm, a GitHub Release whose body is the section, and then the wiki,
+deployed from the tag. That deploy is the only one: what `main` changed under
+`wiki/` since the last cut reaches the site with this version.
 
 Work in a worktree when a Run may be active, as `CONTRIBUTING.md` asks: one is
 when `git show origin/ticket-runner/lock:lock.json` reads `"held": true` for a
@@ -197,5 +198,7 @@ along. The body is built from the committed changelog as the pull request
 opens: the section as the tag workflow will extract it, so the notes are read
 in the pull request exactly as they will be published.
 
-Done when the pull request is open and its link is handed to the maintainer:
-their review and their merge are what cut the version.
+Done when the pull request is open and its link is handed to the maintainer,
+with word that after merging it they approve the cut's `npm` deployment in the
+Version tag run the merge starts: their review, their merge and that approval
+are what cut the version.

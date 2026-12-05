@@ -2,17 +2,18 @@ name: Version tag
 
 # Cuts the version package.json names when a push to main finds it missing: tags
 # the commit, publishes it to npm, publishes its GitHub Release, and then deploys
-# the wiki built from the tag. A push that finds the version whole cuts nothing
-# and deploys no wiki, whatever it changed under wiki/.
+# the wiki built from the tag. A push that finds the version whole cuts nothing,
+# asks nobody, and deploys no wiki, whatever it changed under wiki/. A push that
+# finds something missing waits for a reviewer of the `npm` environment before
+# it tags, publishes or releases anything: whatever number reached main is what
+# this workflow cuts, and the check that guards the number runs on a branch that
+# could have changed it.
 on:
   push:
     branches: [main]
 
 permissions:
-  contents: write
-  # npm's trusted publishing trades this job's OIDC token for the right to
-  # publish, so no npm token is stored or read anywhere.
-  id-token: write
+  contents: read
 
 # One run at a time: two pushes in quick succession would otherwise both find
 # the tag missing, and the later push's run could tag its own commit instead.
@@ -21,8 +22,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  version-tag:
+  # What this version is missing, read with nothing that could cut it: read-only
+  # access, no OIDC token and no environment, so a push that cuts nothing ends
+  # here without asking anyone for approval.
+  missing:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.missing-tag }}
+      npm: ${{ steps.version.outputs.missing-npm }}
+      release: ${{ steps.version.outputs.missing-release }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Every tag, so a push that cuts no version is recognised as one.
+          fetch-depth: 0
+      - id: version
+        name: What this version is missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/version-missing.sh
+
+  # The cut, which waits for a reviewer of the `npm` environment. It reads what
+  # is missing again rather than trusting the job above, so re-running it after
+  # a failure, which asks for approval again, makes only what is still missing.
+  version-tag:
+    needs: missing
+    if: needs.missing.outputs.tag == 'true' || needs.missing.outputs.npm == 'true' || needs.missing.outputs.release == 'true'
+    environment: npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # npm's trusted publishing trades this job's OIDC token for the right to
+      # publish, so no npm token is stored or read anywhere.
+      id-token: write
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       # `true` only once this run's GitHub Release step has succeeded.
@@ -30,7 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # Every tag, so a push that cuts no version is recognised as one.
+          # Every tag, which its own reading of what is missing needs too.
           fetch-depth: 0
       # A version is three things, the tag, the same version on npm and its
       # GitHub Release, so each is read and a push makes whichever is missing,
@@ -43,38 +75,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         # Each of `tag`, `npm` and `release` under `missing` is `true` or
-        # `false`, and gates its own step below. A lookup that failed reads as
-        # missing rather than as present: the worst a network blip costs is a
-        # red job the next push heals, because `npm publish` refuses a version
-        # npm already has and `gh release create` a GitHub Release that is
-        # already there.
-        run: |
-          set -euo pipefail
-          name="$(node -p "require('./package.json').name")"
-          version="$(node -p "require('./package.json').version")"
-          tag="v$version"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          missing() { echo "missing-$1=$2" >> "$GITHUB_OUTPUT"; }
-          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-            missing tag false
-          else
-            echo "$tag does not exist; this push cuts it."
-            missing tag true
-          fi
-          # `npm view` prints nothing for a version the package does not have,
-          # and fails for a package npm has never heard of.
-          if [ "$(npm view "$name@$version" version 2>/dev/null || true)" = "$version" ]; then
-            missing npm false
-          else
-            echo "npm has no $name@$version; this push publishes it."
-            missing npm true
-          fi
-          if gh release view "$tag" >/dev/null 2>&1; then
-            missing release false
-          else
-            echo "$tag has no GitHub Release; this push publishes it."
-            missing release true
-          fi
+        # `false`, and gates its own step below.
+        run: scripts/version-missing.sh
       - if: steps.version.outputs.missing-npm == 'true' || steps.version.outputs.missing-release == 'true'
         uses: actions/setup-node@v7
         with:
