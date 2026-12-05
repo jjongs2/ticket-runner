@@ -1756,7 +1756,7 @@ interface Implemented {
   checkRecord?: LeftRecord;
 }
 
-/** The implement Stage, given the criteria verify will grade, as verify is. */
+/** The implement Stage. */
 async function implement(
   pipeline: Pipeline,
   issue: Issue,
@@ -1766,6 +1766,7 @@ async function implement(
   progress: Progress,
   { notes, written }: CodeStageNotes,
   record: ResumeRecord,
+  /** The criteria verify grades, so the Stage builds those and no other checkbox. */
   criteria: readonly ListedCriterion[],
 ): Promise<Implemented> {
   const stage = pipeline.config.stages.implement;

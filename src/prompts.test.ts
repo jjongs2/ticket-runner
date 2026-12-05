@@ -486,6 +486,13 @@ describe("the criteria the code Stages build", () => {
     );
   });
 
+  it("has the implement Stage hand its review the list as the whole set, only when there is one", () => {
+    const told = /tell it that the Acceptance Criteria listed below are the whole set it reviews against/i;
+
+    expect(implementPrompt(url, BASE, "", OTHER_TARGET, NO_CHECKS, undefined, undefined, criteria)).toMatch(told);
+    expect(implementPrompt(url, BASE, "", OTHER_TARGET, NO_CHECKS)).not.toMatch(told);
+  });
+
   it("puts the list before the repo's own extra prompt", () => {
     for (const prompt of [
       implementPrompt(url, BASE, "Keep it small.", OTHER_TARGET, NO_CHECKS, undefined, undefined, criteria),

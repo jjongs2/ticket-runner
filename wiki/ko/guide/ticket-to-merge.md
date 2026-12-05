@@ -84,9 +84,9 @@ slug가 비어 있으면 branch는 아무 말 없이 `agent/<n>`로 남습니다
 
 | Stage | 프롬프트 첫머리 | 구조화된 답변 |
 |---|---|---|
-| implement | `/mattpocock-skills:implement <issue URL>` | 선택 항목 `title`, `body`, `problem`, `solution`, [`notes`](#notes), `noCommitReason` |
+| implement | `/mattpocock-skills:implement <issue URL>`, 이어서 번호를 매긴 기준 | 선택 항목 `title`, `body`, `problem`, `solution`, [`notes`](#notes), `noCommitReason` |
 | verify | `Ticket: <issue URL>`과 번호를 매긴 기준, 스킬 없음 | 판정, 선택 항목 `notes` |
-| fix | `Ticket: <issue URL>`, `/mattpocock-skills:pr` 말고는 스킬 없음 | 선택 항목 `title`, `body`, `problem`, `solution`, `notes`, `noCommitReason` |
+| fix | `Ticket: <issue URL>`과 번호를 매긴 기준, `/mattpocock-skills:pr` 말고는 스킬 없음 | 선택 항목 `title`, `body`, `problem`, `solution`, `notes`, `noCommitReason` |
 | conflict | `Ticket: <issue URL>`, 스킬 없음 | 없음 |
 | pr | `Ticket: <issue URL>`, `/mattpocock-skills:pr` 말고는 스킬 없음 | `title`, `body`, `problem`, `solution`. 기록된 것을 유지하려면 각각 빈 문자열 |
 
@@ -121,7 +121,11 @@ Stage마다 디스크에 무엇을 남기는지는 [로그와 transcript](./runn
 
 ## implement Stage {#the-implement-stage}
 
-implement 스킬이 Ticket을 읽고, 만들고, 리뷰합니다. 리뷰에서 나온 수정까지 commit한 뒤 Stage는 branch 전체에 대해 `title`, `body`, `problem`, `solution`을 답하고, `branch` slug도 답합니다([위](#the-worktree-and-branch)). Stage는 push하지 말라는 지시를 받습니다. 세션이 끝나면 파이프라인은 [Note](#notes)를 보내고, 비어 있지 않은 답변을 state file에 기록합니다. 그다음은 이렇습니다.
+implement 스킬이 Ticket을 읽고, 만들고, 리뷰합니다. 리뷰에서 나온 수정까지 commit한 뒤 Stage는 branch 전체에 대해 `title`, `body`, `problem`, `solution`을 답하고, `branch` slug도 답합니다([위](#the-worktree-and-branch)). Stage는 push하지 말라는 지시를 받습니다.
+
+**받는 기준.** 파이프라인은 Ticket을 claim할 때 체크되지 않은 기준에, 본문의 것부터 각 코멘트의 것 순으로 번호를 매기고, 박스 아래 들여 쓴 줄을 함께 붙입니다([작업 계획하기](./planning.md#acceptance-criteria)). implement, verify, fix Stage는 모두 이 목록 하나를 받습니다. 각 Stage는 이 목록이 전부라는 말을 듣습니다. claim 뒤에 더해진 것처럼 목록에 없는 Ticket의 체크박스는 Acceptance Criterion이 아니며, 만들지도 판정하지도 않습니다. 리뷰는 Ticket을 직접 읽으므로, implement Stage는 리뷰에도 이를 알리라는 지시를 받습니다.
+
+세션이 끝나면 파이프라인은 [Note](#notes)를 보내고, 비어 있지 않은 답변을 state file에 기록합니다. 그다음은 이렇습니다.
 
 - 끝까지 가지 못한 Stage는 commit이 있으면 `agent/<n>`로 push해 다른 Host의 Run도 거기서 이어 갈 수 있게 하고, `implement`에서 Hand-off됩니다. 이름은 바꾸지 않습니다.
 - base branch보다 commit이 하나도 늘지 않은 branch도 Hand-off됩니다. 조용히 포기한 에이전트는 판정할 거리를 남기지 않기 때문입니다. Stage가 `noCommitReason`에 이유를 답했다면 hand-off 코멘트가 그 이유를 인용합니다.
@@ -139,7 +143,7 @@ Check record는 설정된 모든 Check의 종료 코드가 0이고, 두 번 읽�
 
 ## verify Stage와 판정 {#the-verify-stage-and-its-verdict}
 
-merge 전에 코드를 리뷰하는 사람이 없고, 코드를 쓴 세션은 그 코드가 제대로 도는지 물어보기에 가장 믿기 어려운 상대입니다. 그래서 플러그인 스킬 없이 새로 띄운 세션이 각 Acceptance Criterion이 충족되지 **않았음**을 증명하려고 합니다. 파이프라인은 Ticket의 체크되지 않은 기준에 번호를 매겨, 박스 아래 들여 쓴 줄과 함께 넘깁니다([작업 계획하기](./planning.md#acceptance-criteria)). 세션은 코드를 돌려 보고, 버릴 테스트를 써도 되지만 commit은 하면 안 됩니다. Check 명령이 설정돼 있으면, 파이프라인은 그 명령을 돌리지 않으니 branch를 판정하려고 돌리지 말고 대상을 좁힌 테스트와 탐색에, Check record를 받았으면 버릴 테스트와 탐색에 턴을 쓰라는 말도 듣습니다. 세션이 시작되기 전에, 파이프라인은 [CI 대기](#ci-wait-and-grace-period)와 같은 방식으로 branch의 워크플로 파일, branch가 바꾸는 경로, GitHub가 비활성으로 알리는 워크플로, Actions가 켜져 있는지를 보고 pull request에서 워크플로가 돌 수 있는지 판단합니다. 돌 수 있는 워크플로가 없으면 verify는 그 사실을 듣고, 프롬프트에서도 판정의 스키마에서도 `ci` 상태를 받지 않으며, 인정되는 [Check record](#the-code-stages-run-the-checks)가 있으면 그 명령, 종료 코드, tree를 받습니다. record를 받으면, record에 남은 Check가 돌리는 테스트는 모두 판정하는 tree에서 통과했다는 말을 듣습니다. 그래서 어느 기준을 위해서든 그 테스트를 그대로 다시 돌리지 않고, 테스트가 무엇을 확인하는지 읽은 뒤 버릴 테스트와 탐색을 대신 씁니다. Check가 빼놓은 suite의 테스트처럼, record에 남은 Check가 돌리는지 알 수 없는 테스트는 돌려도 됩니다. 그러면 명령이 통과하기를 요구하는 기준이 이름 댄 명령 가운데 record에 없는 것은 직접 돌려도 됩니다. 문서로 남은 결정이나 다른 기준을 뒤집지 않고는 충족할 수 없는 기준은 `unmet`으로 두고, 근거에 사람의 결정이 필요하다고 적습니다. `unmet` 기준의 근거에는 실패가 어디에 있는지, 무엇을 돌리거나 읽었는지, 무엇을 기대했고 무엇이 나왔는지, 그리고 반례를 적습니다. 고칠 방법은 제안하지 않습니다. 다만 Ticket, 문서로 남은 결정, 다른 기준이 정한 한계는 출처를 밝혀 인용할 수 있습니다. 임시 파일은 끝난 뒤 버리므로 pull request에 섞이지 않습니다.
+merge 전에 코드를 리뷰하는 사람이 없고, 코드를 쓴 세션은 그 코드가 제대로 도는지 물어보기에 가장 믿기 어려운 상대입니다. 그래서 플러그인 스킬 없이 새로 띄운 세션이 각 Acceptance Criterion이 충족되지 **않았음**을 증명하려고 합니다. 세션은 implement Stage가 받은 것과 같은, 번호를 매긴 [기준](#the-implement-stage)을 받습니다. 세션은 코드를 돌려 보고, 버릴 테스트를 써도 되지만 commit은 하면 안 됩니다. Check 명령이 설정돼 있으면, 파이프라인은 그 명령을 돌리지 않으니 branch를 판정하려고 돌리지 말고 대상을 좁힌 테스트와 탐색에, Check record를 받았으면 버릴 테스트와 탐색에 턴을 쓰라는 말도 듣습니다. 세션이 시작되기 전에, 파이프라인은 [CI 대기](#ci-wait-and-grace-period)와 같은 방식으로 branch의 워크플로 파일, branch가 바꾸는 경로, GitHub가 비활성으로 알리는 워크플로, Actions가 켜져 있는지를 보고 pull request에서 워크플로가 돌 수 있는지 판단합니다. 돌 수 있는 워크플로가 없으면 verify는 그 사실을 듣고, 프롬프트에서도 판정의 스키마에서도 `ci` 상태를 받지 않으며, 인정되는 [Check record](#the-code-stages-run-the-checks)가 있으면 그 명령, 종료 코드, tree를 받습니다. record를 받으면, record에 남은 Check가 돌리는 테스트는 모두 판정하는 tree에서 통과했다는 말을 듣습니다. 그래서 어느 기준을 위해서든 그 테스트를 그대로 다시 돌리지 않고, 테스트가 무엇을 확인하는지 읽은 뒤 버릴 테스트와 탐색을 대신 씁니다. Check가 빼놓은 suite의 테스트처럼, record에 남은 Check가 돌리는지 알 수 없는 테스트는 돌려도 됩니다. 그러면 명령이 통과하기를 요구하는 기준이 이름 댄 명령 가운데 record에 없는 것은 직접 돌려도 됩니다. 문서로 남은 결정이나 다른 기준을 뒤집지 않고는 충족할 수 없는 기준은 `unmet`으로 두고, 근거에 사람의 결정이 필요하다고 적습니다. `unmet` 기준의 근거에는 실패가 어디에 있는지, 무엇을 돌리거나 읽었는지, 무엇을 기대했고 무엇이 나왔는지, 그리고 반례를 적습니다. 고칠 방법은 제안하지 않습니다. 다만 Ticket, 문서로 남은 결정, 다른 기준이 정한 한계는 출처를 밝혀 인용할 수 있습니다. 임시 파일은 끝난 뒤 버리므로 pull request에 섞이지 않습니다.
 
 이 세션은 branch 자체도 판정합니다. branch가 들여온 결함이나 branch가 더한 코드 안의 결함을 `unmet` 기준에 필요한 만큼의 근거로 보이면, Note가 아니라 판정의 `defects`에 적습니다. Ticket이 범위 밖으로 둔 것이거나 문서로 남은 결정이 받아들인 것은 예외입니다. 세션은 이 Run에서 이 Ticket의 implement와 fix Stage가 쓴 Note도 받으므로, 그 가운데 branch의 결함이 있으면 그것도 판정합니다. 그 밖에 찾은 것은 [Note](#notes)로 세션을 나갑니다.
 
@@ -170,7 +174,7 @@ Check와 Target의 CI가 같은 명령을 돌린다는 보장은 없습니다. C
 
 ## fix Stage와 fix 기회 {#the-fix-stage-and-the-fix-budget}
 
-fix 기회는 Ticket당 fix Stage 한 번이고, 그 뒤에도 실패하면 사람에게 넘어갑니다. [Hand-off 뒤 더해진 기준](#criteria-added-after-a-hand-off)이 따로 받는 fix 하나는 예외입니다. fix Stage는 같은 branch에서 `/mattpocock-skills:pr` 말고는 플러그인 스킬 없이 새로 띄운 세션이고, 실패와 그 근거를 받습니다. branch에 대해 마지막으로 답한 `title`, `body`, `problem`, `solution`도 함께 받습니다. 수정으로 내용이 달라지는 답변은 branch 전체에 맞게 고쳐 다시 답하고, 그대로 맞는 답변은 비워 답해 앞의 것을 남깁니다. `unmet` 기준이나 branch의 결함 때문에 불려 왔는데 그중 하나라도 문서로 남은 결정이나 다른 기준을 뒤집어야만 충족되거나 고쳐진다면, 아무것도 commit하지 말고 `noCommitReason`에 이유를 밝히라고 합니다. 그러면 Ticket이 사람에게 넘어갑니다. 그렇지 않다면 근거에 적힌 수정안은 답이 아니라 실마리로만 보고, 원인은 직접 찾습니다. 원인은 근거가 가리키는 자리가 아니라 그 실패가 어기는 약속이나 규칙입니다. branch가 보여 주는 문장, 문서로 남은 동작, 기준 같은 것입니다. 더 좁은 수정에 만족하기 전에 Ticket의 범위 안에서 그 원인을 고칠 방법을 찾고, 그 수정은 base branch에 대한 branch 자신의 변경 가운데 그 약속이 닿는 모든 자리가 약속을 지키게 합니다. 그런 자리는 약속의 문장이나 근거가 가리키는 자리가 아니라 약속이 말하는 대상으로 찾습니다. 근거가 가리키는 자리와 같은 것을 만들거나 저장하거나 보여 주는 자리 하나하나입니다. commit하기 전에는 받은 반례만이 아니라 그 원인에서 만든 입력으로도 수정을 시험하고, 회귀 테스트는 고친 자리를 하나하나 다룹니다. 실패한 CI 같은 다른 일로 불려 온 fix Stage는 이런 말을 듣지 않습니다.
+fix 기회는 Ticket당 fix Stage 한 번이고, 그 뒤에도 실패하면 사람에게 넘어갑니다. [Hand-off 뒤 더해진 기준](#criteria-added-after-a-hand-off)이 따로 받는 fix 하나는 예외입니다. fix Stage는 같은 branch에서 `/mattpocock-skills:pr` 말고는 플러그인 스킬 없이 새로 띄운 세션이고, 실패와 그 근거, 번호를 매긴 [기준](#the-implement-stage)을 받습니다. branch에 대해 마지막으로 답한 `title`, `body`, `problem`, `solution`도 함께 받습니다. 수정으로 내용이 달라지는 답변은 branch 전체에 맞게 고쳐 다시 답하고, 그대로 맞는 답변은 비워 답해 앞의 것을 남깁니다. `unmet` 기준이나 branch의 결함 때문에 불려 왔는데 그중 하나라도 문서로 남은 결정이나 다른 기준을 뒤집어야만 충족되거나 고쳐진다면, 아무것도 commit하지 말고 `noCommitReason`에 이유를 밝히라고 합니다. 그러면 Ticket이 사람에게 넘어갑니다. 그렇지 않다면 근거에 적힌 수정안은 답이 아니라 실마리로만 보고, 원인은 직접 찾습니다. 원인은 근거가 가리키는 자리가 아니라 그 실패가 어기는 약속이나 규칙입니다. branch가 보여 주는 문장, 문서로 남은 동작, 기준 같은 것입니다. 더 좁은 수정에 만족하기 전에 Ticket의 범위 안에서 그 원인을 고칠 방법을 찾고, 그 수정은 base branch에 대한 branch 자신의 변경 가운데 그 약속이 닿는 모든 자리가 약속을 지키게 합니다. 그런 자리는 약속의 문장이나 근거가 가리키는 자리가 아니라 약속이 말하는 대상으로 찾습니다. 근거가 가리키는 자리와 같은 것을 만들거나 저장하거나 보여 주는 자리 하나하나입니다. commit하기 전에는 받은 반례만이 아니라 그 원인에서 만든 입력으로도 수정을 시험하고, 회귀 테스트는 고친 자리를 하나하나 다룹니다. 실패한 CI 같은 다른 일로 불려 온 fix Stage는 이런 말을 듣지 않습니다.
 
 새 세션이 고칠 수 있는 결함만 fix 기회를 씁니다.
 
