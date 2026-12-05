@@ -11,7 +11,7 @@ The pipeline does not plan. Planning stays with humans, and the pipeline only ta
 |---|---|
 | The `ready-for-agent` label | It is how a Run finds the Ticket |
 | No assignee | Anyone assigned has claimed it |
-| Acceptance Criteria: `- [ ]` lines in the body or any comment, by someone with write access | The verify Stage grades them one by one, beside any defect the branch made |
+| Acceptance Criteria: `- [ ]` lines in the body or any comment, [from an author who counts](#acceptance-criteria) | The verify Stage grades them one by one, beside any defect the branch made |
 | Blockers as native `blocked by` links, all closed | They decide which Tickets may run, and in what order |
 | No native sub-issues | An issue with sub-issues is a Spec, not a Ticket |
 
@@ -121,7 +121,7 @@ flowchart TD
 | Reason | What the candidate did | What the pipeline does |
 |---|---|---|
 | `spec` | It has native sub-issues, so it is a Spec | Skips it and removes `ready-for-agent`: its Tickets are picked up one by one |
-| `no-criteria` | No `- [ ]` line by someone with write access in its body or comments, so verify has nothing to grade | Skips it and keeps the label, since a comment can still add criteria. When it has ticked boxes and no unticked one, the warning says how many are ticked and asks to untick those not yet done |
+| `no-criteria` | No `- [ ]` line by someone with write access in its body or comments, so verify has nothing to grade | Skips it and keeps the label, since a comment can still add criteria. The warning asks for criteria the verify Stage can grade, posted in a comment; when the Ticket has ticked boxes and no unticked one, it says instead how many are ticked and asks to untick those not yet done |
 | `body-only-blockers` | Its `Blocked by` section names an issue with no native link | Skips it and keeps the label; the body line is never read as a blocker |
 
 Each skip posts one warning comment saying what to fix, at most once per reason, and appears in the Run summary as `skipped  #<n> <reason>`. Fix the issue and the next Run takes it.

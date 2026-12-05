@@ -4,7 +4,7 @@ Conventions for humans and agents working in this repo. Vocabulary is defined in
 
 ## For outside contributors
 
-- Open an issue from a template; the maintainer triages it and writes its Acceptance Criteria.
+- Open an issue from a template; the maintainer triages it and writes its Acceptance Criteria. Only a checkbox by someone with write access to this repository is an Acceptance Criterion, so a `- [ ]` line in your issue is a suggestion to the maintainer, not a criterion; the maintainer adopts the issue by posting its criteria in a comment.
 - Pull requests are welcome for a triaged issue, or for a typo or doc fix without one. Title it in the [commit format](docs/contributing/git.md#commits) and start the body with `Closes #<n>` when there is an issue.
 - `npm test` and `npm run typecheck` must pass; CI runs both.
 - Report vulnerabilities privately, as [`SECURITY.md`](SECURITY.md) says.
