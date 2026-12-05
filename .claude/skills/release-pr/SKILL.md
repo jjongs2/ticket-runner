@@ -14,16 +14,16 @@ version on npm, a GitHub Release whose body is the section, and then the wiki,
 deployed from the tag. That deploy is the only one: what `main` changed under
 `wiki/` since the last cut reaches the site with this version.
 
-Work in a worktree when a Run may be active, as `CONTRIBUTING.md` asks: one is
-when `git show origin/ticket-runner/lock:lock.json` reads `"held": true` for a
-`workstation` Host named as this machine is. A cloud Host's Run pulls its own
-checkout, not this one.
+Work in a worktree when a Run may be active, as `docs/contributing/git.md`
+asks: one is when `git show origin/ticket-runner/lock:lock.json` reads
+`"held": true` for a `workstation` Host named as this machine is. A cloud
+Host's Run pulls its own checkout, not this one.
 
 ## 1. Check the checkout
 
-The release PR carries only the files `CONTRIBUTING.md` lists under `## Versions`,
-and step 7 commits those and nothing else. List every other tracked
-file the checkout has changed:
+The release PR carries only the files `docs/contributing/versions.md` lists
+under `## Versions`, and step 7 commits those and nothing else. List every
+other tracked file the checkout has changed:
 
 ```bash
 git status --porcelain --untracked-files=no | cut -c4- |

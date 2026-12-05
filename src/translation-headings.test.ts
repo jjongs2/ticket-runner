@@ -5,9 +5,10 @@ import { describe, expect, it } from "vitest";
 /**
  * The README and every wiki page are written in English and carried into
  * Korean in the same pull request, with the same headings in the same order
- * (CONTRIBUTING.md, README and Wiki). This reads each pair's headings and
- * fails where a page has no counterpart or the two languages' heading levels
- * part. It compares levels only, never the text under or in a heading.
+ * (docs/contributing/writing.md, README and Wiki). This reads each pair's
+ * headings and fails where a page has no counterpart or the two languages'
+ * heading levels part. It compares levels only, never the text under or in a
+ * heading.
  *
  * Accepted risks, as no current page has any: setext headings and `<h1>` to
  * `<h6>` tags are not counted, and a `#` line inside an HTML block or comment

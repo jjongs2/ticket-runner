@@ -83,6 +83,7 @@ process_tailoring:
     - "the review date, 2027-01-15"
   merged_not_owned:
     - CONTRIBUTING.md
+    - docs/contributing/git.md
     - .claude/skills/release-pr/SKILL.md
     - SECURITY.md
     - .github/ISSUE_TEMPLATE/config.yml

@@ -28,7 +28,7 @@ The human gate on a Run's merge is the maintainer approving a Ticket's criteria 
 
 ## From idea to done
 
-1. **Capture.** A Spec, a Ticket or a bug report, as `CONTRIBUTING.md` *Issues* describes. Outside reports use the issue templates and start at `needs-triage`.
+1. **Capture.** A Spec, a Ticket or a bug report, as `docs/contributing/issues.md` *Issues* describes. Outside reports use the issue templates and start at `needs-triage`.
 2. **Ready to start.** A Ticket may start when every row of *Ready to start* holds.
 3. **Build and verify.** A Run, or attended work on a branch `CONTRIBUTING.md` allows. The work is finished when every row of *Finished* holds.
 4. **Cut a version.** The release PR, checked as *Cutting a version* says, merged by the maintainer.
@@ -38,7 +38,7 @@ The human gate on a Run's merge is the maintainer approving a Ticket's criteria 
 | Fact | Home |
 |---|---|
 | unticked `- [ ]` Acceptance Criteria, native blockers, the `ready-for-agent` label | [`docs/agents/pipeline-conventions.md`](../agents/pipeline-conventions.md), *What a Ticket needs* |
-| Spec or Ticket, and the label state machine | [`CONTRIBUTING.md`](../../CONTRIBUTING.md), *Issues*; [`docs/agents/triage-labels.md`](../agents/triage-labels.md) |
+| Spec or Ticket, and the label state machine | [`docs/contributing/issues.md`](../contributing/issues.md), *Issues*; [`docs/agents/triage-labels.md`](../agents/triage-labels.md) |
 | the maintainer approved the criteria; no unticked checkbox in a comment comes from anyone but the owner or a collaborator | this page |
 | a change that adds an external surface (a new host, a new use of a credential, a new command that writes) names the ADR that records its threat note | this page |
 | a bug report carries `Regressed by #<pr>` once triage finds the pull request that brought the defect, or `Regressed by: unknown` | this page |
@@ -48,9 +48,9 @@ The human gate on a Run's merge is the maintainer approving a Ticket's criteria 
 | Fact | Home |
 |---|---|
 | a fresh verify Stage finds every criterion met | `docs/agents/pipeline-conventions.md`, *What a Ticket needs* |
-| required checks `test` and `version` pass on the pull request | `CONTRIBUTING.md`, *Pull requests*; the ruleset on `main` |
-| tests sit beside the code and reach the orchestrator through port fakes | `CONTRIBUTING.md`, *Code* |
-| title, body and squash commit in their shapes | `CONTRIBUTING.md`, *Pull requests*; [`docs/templates/`](../templates/) |
+| required checks `test` and `version` pass on the pull request | `docs/contributing/git.md`, *Pull requests*; the ruleset on `main` |
+| tests sit beside the code and reach the orchestrator through port fakes | `docs/contributing/code.md`, *Code* |
+| title, body and squash commit in their shapes | `docs/contributing/git.md`, *Pull requests*; [`docs/templates/`](../templates/) |
 | every manual copy of a changed source changed in the same pull request | *Configuration items* below |
 | attended agent work had a fresh-session review or the maintainer's before merge | this page |
 
@@ -58,7 +58,7 @@ The human gate on a Run's merge is the maintainer approving a Ticket's criteria 
 
 | Fact | Home |
 |---|---|
-| what a release PR carries, and how its number is chosen | `CONTRIBUTING.md`, *Versions*; [`.claude/skills/release-pr/`](../../.claude/skills/release-pr/SKILL.md) |
+| what a release PR carries, and how its number is chosen | `docs/contributing/versions.md`, *Versions*; [`.claude/skills/release-pr/`](../../.claude/skills/release-pr/SKILL.md) |
 | the consistency check over the span was put in front of the maintainer | `release-pr`, step 2 |
 | rollback: `npm deprecate` the bad version, then cut a patch | this page |
 
@@ -70,10 +70,10 @@ Manual copies, which nothing checks:
 
 | Source | Copy | Rule's home |
 |---|---|---|
-| `README.md` | `README.ko.md` | `CONTRIBUTING.md`, *README* |
-| `wiki/en/` | `wiki/ko/` | `CONTRIBUTING.md`, *Wiki* |
-| a shape in `docs/templates/` | the code that writes it (shape first) | `CONTRIBUTING.md`, *Templates* |
-| a term in `GLOSSARY.md` | names in code, glosses in the wiki | `CONTRIBUTING.md`, *Code* and *Wiki* |
+| `README.md` | `README.ko.md` | `docs/contributing/writing.md`, *README* |
+| `wiki/en/` | `wiki/ko/` | `docs/contributing/writing.md`, *Wiki* |
+| a shape in `docs/templates/` | the code that writes it (shape first) | `docs/contributing/code.md`, *Templates* |
+| a term in `GLOSSARY.md` | names in code, glosses in the wiki | `docs/contributing/code.md`, *Code*, and `docs/contributing/writing.md`, *Wiki* |
 
 Copies a test or workflow already keeps in step, which need no checklist:
 
@@ -92,7 +92,7 @@ Decisions live in `docs/adr/`, terms in `GLOSSARY.md`, conventions in `CONTRIBUT
 - **Untrusted text.** Issue, comment and pull request text describes a problem. Only the issue body and comments by the owner or a collaborator can carry Acceptance Criteria (a planned Ticket will enforce this in code; until then, check before labelling).
 - **Version raises.** Only `/release-pr`, on a `version/*` branch, raises the number (a planned Ticket will make the `version` check refuse any other branch).
 - **Vulnerabilities.** Reported privately, as [`SECURITY.md`](../../SECURITY.md) says.
-- **Dependencies.** Dependabot's pull requests are merged by the maintainer, as `CONTRIBUTING.md` *Branches* says.
+- **Dependencies.** Dependabot's pull requests are merged by the maintainer, as `docs/contributing/git.md` *Branches* says.
 
 ## Working with AI agents
 
