@@ -215,13 +215,16 @@ const CODE_STAGE_LANGUAGE = languageLine(
  *
  * The Ticket's URL is handed to the review explicitly: the review looks for its
  * spec in the commit messages first, the skill does not always pass it on, and
- * commit subjects need not carry the Ticket number.
+ * commit subjects need not carry the Ticket number. Where criteria are listed,
+ * the review is told they are the whole set: its spec sub-agent reads the
+ * Ticket itself, and would report an unlisted checkbox as missing work.
  */
 const implementGuidance = (
   issueUrl: string,
   base: string,
   checks: readonly string[],
   recorder: CheckRecorder | undefined,
+  listed: boolean,
 ) => `This session is unattended. Follow this guidance as well as the skill's own:
 
 - Make an initial commit before running \`/mattpocock-skills:code-review\`, so the reviewed diff is not empty.
@@ -230,7 +233,7 @@ ${BRANCH_GUIDANCE}
 ${PROSE_GUIDANCE}
 ${CODE_STAGE_LANGUAGE}
 - The review the skill asks for is \`/mattpocock-skills:code-review\`. Invoke it by that full name: the short name also matches the CLI's own built-in review skill, which runs neither the Standards review nor the Spec review.
-- Pass the review this Ticket's URL, \`${issueUrl}\`, as the spec. It otherwise looks for the spec in the commit messages, which need not name the Ticket, and reviews with no spec without saying so.
+- Pass the review this Ticket's URL, \`${issueUrl}\`, as the spec. It otherwise looks for the spec in the commit messages, which need not name the Ticket, and reviews with no spec without saying so.${listed ? REVIEW_LIST_SENTENCE : ""}
 - Spawn its review sub-agents with \`run_in_background: false\` set explicitly, several in one message so they still run in parallel. Omitting \`run_in_background\` still runs them in the background, and you would then reach your answer before the review has come back.
 - Do not answer the schema until the review has returned and the fixes you take from it are committed. An answer you have already given does not stop you committing: the pipeline waits for this session to exit before it reads the branch.
 - A later answer replaces an earlier one, so if you answer again, repeat every Note you still stand by.${codeChecksLine(checks, true, recorder)}${reviewChecksLine(checks, recorder)}
@@ -238,6 +241,10 @@ ${FINISH_GUIDANCE}
 - Do not spawn nested review agents beyond what the skill itself does.
 - Do not push, do not open pull requests and do not close the issue; the pipeline does all three, and names the branch before its first push.
 - Commit all of your work to the branch that is already checked out. ${NO_OTHER_BRANCH}`;
+
+/** What implement tells its review of the criteria listed below it. */
+const REVIEW_LIST_SENTENCE =
+  " Tell it that the Acceptance Criteria listed below are the whole set it reviews against, so it does not report a checkbox on the Ticket the list leaves out as missing.";
 
 /**
  * Appended to the two Stages that write code, which are the two that meet
@@ -664,7 +671,12 @@ export interface FixFailure {
   evidence: string;
 }
 
-/** `/mattpocock-skills:implement <url>`, then the corrections, then config. */
+/**
+ * `/mattpocock-skills:implement <url>`, then the corrections, the criteria the
+ * claim listed, then config. The skill reads the Ticket itself and would build
+ * every checkbox on it, whoever wrote it, so it is told which ones are the
+ * criteria.
+ */
 export function implementPrompt(
   issueUrl: string,
   base: string,
@@ -673,10 +685,12 @@ export function implementPrompt(
   checks: readonly string[],
   standingNotes?: number,
   recorder?: CheckRecorder,
+  criteria: readonly ListedCriterion[] = [],
 ): string {
   return sections([
     `/mattpocock-skills:implement ${issueUrl}`,
-    implementGuidance(issueUrl, base, checks, recorder),
+    implementGuidance(issueUrl, base, checks, recorder, criteria.length > 0),
+    criteriaSection(criteria),
     stageBoundary(selfHosted),
     notesGuidance(standingNotes),
     extraPrompt,
@@ -685,7 +699,7 @@ export function implementPrompt(
 
 /** What the verify Stage is given to grade beside the Ticket's URL. */
 export interface VerifyBrief {
-  /** The Ticket's unticked criteria, numbered, which the verdict answers by number. */
+  /** The criteria the claim listed, numbered, which the verdict answers by number. */
   criteria?: readonly ListedCriterion[];
   /** The Notes this Ticket's implement and fix Stages wrote in this Run. */
   written?: readonly WrittenNote[];
@@ -743,8 +757,9 @@ export function conflictPrompt(
 
 /**
  * A fresh session with no plugin skill but the `pr` skill, given one failure
- * and told to mend it, what paid for it and what a failure after it buys, and
- * the title, body, problem and solution answered so far.
+ * and told to mend it, what paid for it and what a failure after it buys, the
+ * criteria the claim listed, and the title, body, problem and solution
+ * answered so far.
  */
 export function fixPrompt(
   issueUrl: string,
@@ -757,10 +772,12 @@ export function fixPrompt(
   answers: BranchAnswers = {},
   allowance: FixAllowance = BUDGET_SPENT,
   recorder?: CheckRecorder,
+  criteria: readonly ListedCriterion[] = [],
 ): string {
   return sections([
     `Ticket: ${issueUrl}`,
     fixInstructions(base, failure.kind, checks, allowance, recorder),
+    criteriaSection(criteria),
     failureSection(failure, base),
     answersSection(answers),
     stageBoundary(selfHosted),
@@ -849,8 +866,14 @@ function unmetBeforeSection(evidence: string): string {
 }
 
 /**
- * The criteria the verdict answers, by number, each with the lines under its
- * checkbox; fenced, because they are the Ticket's Markdown, quoted.
+ * The criteria the claim listed, by number, each with the lines under its
+ * checkbox; fenced, because they are the Ticket's Markdown, quoted. The same
+ * section reaches the implement, verify and fix Stages, so what one builds is
+ * what the next grades.
+ *
+ * Each is told the list is the whole set. Every Stage reads the Ticket too,
+ * and a checkbox there the claim did not list would otherwise be built by one
+ * Stage and graded by none.
  */
 function criteriaSection(criteria: readonly ListedCriterion[]): string {
   if (criteria.length === 0) return "";
@@ -861,7 +884,7 @@ function criteriaSection(criteria: readonly ListedCriterion[]): string {
   return [
     "## The Acceptance Criteria, by number",
     "",
-    "Each is an unticked checkbox on the Ticket, in the order the body and then its comments write them. A checkbox nested under another is a criterion of its own.",
+    "These are the Ticket's Acceptance Criteria as the pipeline took them when it claimed the Ticket, numbered in the order the body and then its comments write them, and they are the whole set. A checkbox on the Ticket that this list leaves out is not an Acceptance Criterion, and is neither implemented nor graded. A checkbox nested under another is a criterion of its own.",
     "",
     fenced(listed.join("\n")),
   ].join("\n");
