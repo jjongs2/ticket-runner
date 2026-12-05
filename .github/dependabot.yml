@@ -5,7 +5,7 @@ version: 2
 # only after a week on the registry, by when a compromised one is usually
 # pulled. Minor and patch updates share one pull request per entry, and each
 # major gets its own, to be judged alone. How a Dependabot pull request is
-# handled: CONTRIBUTING.md.
+# handled: docs/contributing/git.md.
 updates:
   - package-ecosystem: npm
     directory: /

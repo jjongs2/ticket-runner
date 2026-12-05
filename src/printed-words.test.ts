@@ -7,7 +7,7 @@ import { INTERPOLATION, stringLiterals } from "./testing/string-literals.js";
 /**
  * What a `ticket-runner` command prints is in plain words, as `--help` is: a
  * glossary term is said in ordinary words or written in lowercase, and never
- * capitalised mid-sentence (CONTRIBUTING.md's Language section). What the
+ * capitalised mid-sentence (docs/contributing/writing.md's Language section). What the
  * pipeline writes on GitHub and what a Stage reads keep the glossary's terms
  * capitalised, so a string that goes only there, in a module that also
  * prints, is on {@link ONLY_GITHUB_OR_A_STAGE}.

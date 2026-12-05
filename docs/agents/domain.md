@@ -42,9 +42,9 @@ Multi-context repo (presence of `GLOSSARY-MAP.md` at the root):
 
 When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a test name), use the term as defined in `GLOSSARY.md`. Don't drift to synonyms its `_Avoid_` lines list.
 
-What a `ticket-runner` command prints is written in plain words instead, as the Language section of [`CONTRIBUTING.md`](../../CONTRIBUTING.md#language) sets out.
+What a `ticket-runner` command prints is written in plain words instead, as the Language section of [`docs/contributing/writing.md`](../contributing/writing.md#language) sets out.
 
-A word `GLOSSARY.md` does not list is an ordinary word. Which words are terms, and who coins one, is set by the Code section of [`CONTRIBUTING.md`](../../CONTRIBUTING.md#code).
+A word `GLOSSARY.md` does not list is an ordinary word. Which words are terms, and who coins one, is set by the Code section of [`docs/contributing/code.md`](../contributing/code.md#code).
 
 ## Flag ADR conflicts
 

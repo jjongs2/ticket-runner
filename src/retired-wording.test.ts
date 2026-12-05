@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
  */
 const ROOT = join(import.meta.dirname, "..");
 
-const SHIPPED = ["src", "docs/templates", "docs/agents", "wiki/en", "wiki/ko", ".claude/skills"];
+const SHIPPED = ["src", "docs/templates", "docs/agents", "docs/contributing", "wiki/en", "wiki/ko", ".claude/skills"];
 const PAGES = ["README.md", "README.ko.md", "GLOSSARY.md", "CONTRIBUTING.md"];
 
 /** The wordings only a Check on the Ticket's branch gave reason to write. */
@@ -46,6 +46,8 @@ describe("what the pipeline ships", () => {
   it("reads some files, so a moved directory cannot make it pass on nothing", () => {
     expect(shipped.some((file) => file.endsWith(join("src", "orchestrator.ts")))).toBe(true);
     expect(shipped.some((file) => file.endsWith(join("ports", "workspace.ts")))).toBe(true);
+    expect(shipped).toContain(join(ROOT, "CONTRIBUTING.md"));
+    expect(shipped).toContain(join(ROOT, "docs", "contributing", "git.md"));
   });
 
   it.each(RETIRED.map((pattern) => [pattern.source, pattern] as const))(
