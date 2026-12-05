@@ -70,17 +70,17 @@ interface RestIssue {
 }
 
 /**
- * Whether something closed in the span: strictly after `cut`, the second the
- * last version's commit was made. One closed in that very second is counted
+ * Whether something closed in the span: strictly after `cutSecond`, the second
+ * since the epoch the last version's commit was made. One closed in that very second is counted
  * before it, since the commit cannot tell which came first.
  */
-function closedAfter(cut: number, closedAt: string | null): boolean {
-  return closedAt !== null && Math.floor(Date.parse(closedAt) / 1000) > cut;
+function closedAfter(cutSecond: number, closedAt: string | null): boolean {
+  return closedAt !== null && Math.floor(Date.parse(closedAt) / 1000) > cutSecond;
 }
 
-/** The issues that closed in the span, `cut` being the last version's second. */
-export function closedInSpan(cut: number, issues: SpanIssue[]): SpanIssue[] {
-  return issues.filter((issue) => closedAfter(cut, issue.closedAt));
+/** The issues that closed in the span, strictly after `cutSecond`. */
+export function closedInSpan(cutSecond: number, issues: SpanIssue[]): SpanIssue[] {
+  return issues.filter((issue) => closedAfter(cutSecond, issue.closedAt));
 }
 
 /**
@@ -151,7 +151,7 @@ export interface Spec {
   tickets: { closedAt: string | null }[];
 }
 
-/** One row of the table step 3 proposes the number beside. */
+/** One row of the table a release PR's number is proposed beside. */
 export interface SpecRow {
   spec: number;
   /** When the Spec closed, or `open`. */
@@ -169,7 +169,7 @@ export interface SpecRow {
  * did, in number order. A Spec closed by hand after its last Ticket has a row
  * with none in the span, because its closing is what makes the version minor.
  */
-export function specRows(cut: number, specs: Spec[]): SpecRow[] {
+export function specRows(cutSecond: number, specs: Spec[]): SpecRow[] {
   const rows: SpecRow[] = [];
   for (const spec of specs) {
     let inSpan = 0;
@@ -177,10 +177,10 @@ export function specRows(cut: number, specs: Spec[]): SpecRow[] {
     let notYet = 0;
     for (const { closedAt } of spec.tickets) {
       if (closedAt === null) notYet++;
-      else if (closedAfter(cut, closedAt)) inSpan++;
+      else if (closedAfter(cutSecond, closedAt)) inSpan++;
       else before++;
     }
-    if (inSpan === 0 && !closedAfter(cut, spec.closedAt)) continue;
+    if (inSpan === 0 && !closedAfter(cutSecond, spec.closedAt)) continue;
     rows.push({ spec: spec.number, closed: spec.closedAt ?? "open", inSpan, before, notYet });
   }
   return rows.sort((a, b) => a.spec - b.spec);

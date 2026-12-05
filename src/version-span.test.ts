@@ -11,11 +11,11 @@ import {
 } from "./version-span.js";
 
 /** The second the last version's commit was made: 2026-12-01T10:00:00Z. */
-const CUT = Date.parse("2026-12-01T10:00:00Z") / 1000;
+const CUT_SECOND = Date.parse("2026-12-01T10:00:00Z") / 1000;
 
 /** An ISO time `seconds` away from the cut, as GitHub writes `closed_at`. */
 function at(seconds: number): string {
-  return new Date((CUT + seconds) * 1000).toISOString().replace(".000Z", "Z");
+  return new Date((CUT_SECOND + seconds) * 1000).toISOString().replace(".000Z", "Z");
 }
 
 /** An issue closed as completed, a Ticket unless it is given sub-issues. */
@@ -85,7 +85,7 @@ describe("the issues closed in the span", () => {
       issue(3, { closedAt: at(1) }),
       issue(4, { closedAt: null }),
     ];
-    expect(closedInSpan(CUT, issues).map(({ number }) => number)).toEqual([3]);
+    expect(closedInSpan(CUT_SECOND, issues).map(({ number }) => number)).toEqual([3]);
   });
 });
 
@@ -184,14 +184,14 @@ describe("the Spec table", () => {
         { closedAt: null },
       ],
     };
-    expect(specRows(CUT, [spec])).toEqual([
+    expect(specRows(CUT_SECOND, [spec])).toEqual([
       { spec: 40, closed: "open", inSpan: 2, before: 2, notYet: 1 },
     ]);
   });
 
   it("has a row for a Spec closed by hand in the span with no Ticket in it", () => {
     const spec = { number: 41, closedAt: at(7200), tickets: [{ closedAt: at(-60) }] };
-    expect(specRows(CUT, [spec])).toEqual([
+    expect(specRows(CUT_SECOND, [spec])).toEqual([
       { spec: 41, closed: at(7200), inSpan: 0, before: 1, notYet: 0 },
     ]);
   });
@@ -201,7 +201,7 @@ describe("the Spec table", () => {
       { number: 42, closedAt: at(0), tickets: [{ closedAt: at(-60) }] },
       { number: 43, closedAt: null, tickets: [{ closedAt: at(0) }, { closedAt: null }] },
     ];
-    expect(specRows(CUT, specs)).toEqual([]);
+    expect(specRows(CUT_SECOND, specs)).toEqual([]);
   });
 
   it("lists the rows by Spec number", () => {
@@ -209,6 +209,6 @@ describe("the Spec table", () => {
       { number: 51, closedAt: at(5), tickets: [] },
       { number: 50, closedAt: at(5), tickets: [] },
     ];
-    expect(specRows(CUT, specs).map(({ spec }) => spec)).toEqual([50, 51]);
+    expect(specRows(CUT_SECOND, specs).map(({ spec }) => spec)).toEqual([50, 51]);
   });
 });

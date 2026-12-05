@@ -115,8 +115,8 @@ function printNotes(): void {
  */
 interface Span {
   tag: string;
-  /** The second the tag's commit was made, which the span starts after. */
-  cut: number;
+  /** The second since the epoch the tag's commit was made, which the span starts after. */
+  cutSecond: number;
   /** The commits that landed since, as git reads a range. */
   range: string;
 }
@@ -126,13 +126,13 @@ function spanSince(tag: string | undefined): Span {
   if (tag === undefined || tag === "") {
     fail("Name the last version's tag: `version.ts span|findings|specs <tag>`.");
   }
-  let cut: number;
+  let cutSecond: number;
   try {
-    cut = Number(git(["log", "-1", "--format=%ct", tag, "--"]));
+    cutSecond = Number(git(["log", "-1", "--format=%ct", tag, "--"]));
   } catch {
     fail(`\`${tag}\` is not a tag here; fetch the tags first.`);
   }
-  return { tag, cut, range: `${tag}..origin/${BASE_REF}` };
+  return { tag, cutSecond, range: `${tag}..origin/${BASE_REF}` };
 }
 
 /**
@@ -141,9 +141,8 @@ function spanSince(tag: string | undefined): Span {
  */
 function printSpan(span: Span): void {
   const subjects = git(["log", "--format=%s", span.range]).split("\n").filter(Boolean);
-  const issues = closedInSpan(span.cut, closedSince(span.cut));
-  console.log(`Since ${span.tag}, cut ${isoSecond(span.cut)}`);
-  console.log("");
+  const issues = closedInSpan(span.cutSecond, closedSince(span.cutSecond));
+  printCut(span);
   console.log(`Commits that landed (${subjects.length}):`);
   for (const subject of subjects) console.log(`- ${subject}`);
   console.log("");
@@ -160,20 +159,13 @@ function printSpan(span: Span): void {
  * finding to put in front of the maintainer, not a refusal.
  */
 function printFindings(span: Span): void {
-  const issues = closedInSpan(span.cut, closedSince(span.cut));
+  const issues = closedInSpan(span.cutSecond, closedSince(span.cutSecond));
   const messages = git(["log", "--format=%B%x00", span.range]).split("\0");
-  const changed = git([
-    "diff",
-    "--name-only",
-    span.range,
-    "--",
-    "README.md",
-    "README.ko.md",
-    "wiki/en",
-    "wiki/ko",
-  ]).split("\n");
+  const pages = ["--", "README.md", "README.ko.md", "wiki/en", "wiki/ko"];
+  const changed = git(["diff", "--name-only", span.range, ...pages]).split("\n");
   const unclosed = issuesNoCommitCloses(issues, messages);
   const untranslated = pagesWithoutKoreanCopy(changed.filter(Boolean));
+  printCut(span);
   console.log("Issues closed as completed that no landed commit closes:");
   for (const issue of unclosed) console.log(`- #${issue.number} ${issue.title}`);
   if (unclosed.length === 0) console.log("- none");
@@ -181,6 +173,16 @@ function printFindings(span: Span): void {
   console.log("English pages changed without their Korean copy:");
   for (const path of untranslated) console.log(`- ${path}`);
   if (untranslated.length === 0) console.log("- none");
+  // How much each page changed, for the copy that changed too little to be a
+  // translation of what its source did, which no list of names can show.
+  const stat = execFileSync("git", ["diff", "--stat", span.range, ...pages], {
+    encoding: "utf8",
+  }).trimEnd();
+  if (stat !== "") {
+    console.log("");
+    console.log("Pages changed, in both languages:");
+    console.log(stat);
+  }
 }
 
 /**
@@ -189,18 +191,15 @@ function printFindings(span: Span): void {
  * span, before it, and not yet.
  */
 function printSpecs(span: Span): void {
-  const specs = specsToRead(closedSince(span.cut)).map((number) => ({
-    number,
-    closedAt: closedAt(restGet(`repos/{owner}/{repo}/issues/${number}`)),
-    tickets: restList(`repos/{owner}/{repo}/issues/${number}/sub_issues`).map((ticket) => ({
-      closedAt: closedAt(ticket),
-    })),
-  }));
-  console.log(`Since ${span.tag}, cut ${isoSecond(span.cut)}`);
-  console.log("");
+  const specs = specsToRead(closedSince(span.cutSecond)).map((number) => {
+    const [spec] = issuesFromRest([restGet(`repos/{owner}/{repo}/issues/${number}`)]);
+    const tickets = issuesFromRest(restList(`repos/{owner}/{repo}/issues/${number}/sub_issues`));
+    return { number, closedAt: spec?.closedAt ?? null, tickets };
+  });
+  printCut(span);
   console.log("| Spec | Closed | Tickets in the span | Before it | Not yet |");
   console.log("|---|---|---|---|---|");
-  for (const row of specRows(span.cut, specs)) {
+  for (const row of specRows(span.cutSecond, specs)) {
     console.log(`| #${row.spec} | ${row.closed} | ${row.inSpan} | ${row.before} | ${row.notYet} |`);
   }
 }
@@ -211,16 +210,16 @@ function printSpecs(span: Span): void {
  * closing after the cut updated it then, and the span is cut from this list by
  * `src/version-span.ts`.
  */
-function closedSince(cut: number): SpanIssue[] {
+function closedSince(cutSecond: number): SpanIssue[] {
   return issuesFromRest(
-    restList("repos/{owner}/{repo}/issues", ["state=closed", `since=${isoSecond(cut)}`]),
+    restList("repos/{owner}/{repo}/issues", ["state=closed", `since=${isoSecond(cutSecond)}`]),
   );
 }
 
-/** When an issue GitHub answered closed, or null while it is open. */
-function closedAt(issue: unknown): string | null {
-  const closed = (issue as { closed_at?: unknown } | null)?.closed_at;
-  return typeof closed === "string" ? closed : null;
+/** The line each command that reads GitHub opens with: which span it read. */
+function printCut(span: Span): void {
+  console.log(`Since ${span.tag}, cut ${isoSecond(span.cutSecond)}`);
+  console.log("");
 }
 
 /** A second since the epoch as GitHub writes a time: `2026-12-01T10:00:00Z`. */
