@@ -94,7 +94,9 @@ export async function markHandoffsTaken({
  *
  * `texts` are the body and then each of `comments`, as
  * {@link import("./trusted-criteria.js").criteriaTexts} reads them, so only
- * trusted criteria are counted, on either side of the hand-off comment.
+ * trusted criteria are counted, on either side of the hand-off comment, and
+ * only a hand-off comment a trusted author posted is one: anyone can post a
+ * comment wearing the marker.
  *
  * A human handing a Ticket back often adds criteria in a decision comment
  * first, and the first verify then grades criteria no Stage has worked on yet.
@@ -108,9 +110,10 @@ export function criteriaAddedSinceHandoff(
   comments: IssueComment[],
   texts: readonly string[],
 ): ReadonlySet<number> {
-  const last = findMarkedComments(comments, HANDOFF_MARKER).at(-1);
+  // The body is the first text, so each comment is one place further on.
+  const trusted = comments.filter((comment, index) => texts[index + 1] === comment.body);
+  const last = findMarkedComments(trusted, HANDOFF_MARKER).at(-1);
   if (last === undefined) return new Set();
-  // The body is the first text, so the hand-off comment is one place further on.
   const handedOffAt = comments.indexOf(last) + 1;
   const before = listCriteria(texts.slice(0, handedOffAt + 1));
   const all = listCriteria(texts);

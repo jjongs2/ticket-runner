@@ -22,7 +22,7 @@ import { type HostKind, hostKind } from "../host.js";
 import { MAX_TAIL_LINES, logTail } from "../log-tail.js";
 import { highestVersion } from "../version-number.js";
 import { OutsideFault, isGitHubFault } from "../outside-fault.js";
-import { unreadableAnswer } from "../failure-message.js";
+import { codeSpan, unreadableAnswer } from "../failure-message.js";
 import type { WorkflowState } from "../workflows.js";
 import { type Execution, type RunProcess, exec, shownCommand, throwOnFailure } from "./exec.js";
 
@@ -437,10 +437,18 @@ export class GhTracker implements Tracker {
    */
   async permission(login: string): Promise<string | undefined> {
     const path = `repos/{owner}/{repo}/collaborators/${encodeURIComponent(login)}/permission`;
-    const result = await this.gh(["api", path, "--jq", ".permission"], { tolerate: /HTTP 404/ });
+    const args = ["api", path, "--jq", ".permission"];
+    const result = await this.gh(args, { tolerate: /HTTP 404/ });
     if (result.exitCode !== 0) return undefined;
     const permission = result.stdout.trim();
-    if (permission === "") throw new Error(`GitHub answered no permission for ${login}`);
+    if (permission === "") {
+      // An answer naming no permission is GitHub's fault, as any answer the
+      // pipeline cannot read is, and never an author read as untrusted.
+      const shown = shownCommand("gh", args);
+      const line = `GitHub answered no permission for ${login}`;
+      const message = `${line}\n${codeSpan(shown)} answered with nothing`;
+      throw new OutsideFault("github", shown, line, message);
+    }
     return permission;
   }
 

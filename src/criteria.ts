@@ -97,7 +97,7 @@ function lineKey(place: number, index: number): string {
  * criteria are in one place, so every comment is offered the same edit.
  *
  * Only a place a trusted author wrote is offered it, its authors asked about
- * again as the claim asked, with the Run's own `login` trusted without asking:
+ * again as the claim asked, with the Run's own `runLogin` trusted without asking:
  * a stranger's text is never edited, and a stranger's comment repeating a
  * criterion's line word for word is no second line for it to read as.
  *
@@ -108,16 +108,16 @@ export async function tickMetCriteria(
   tracker: Tracker,
   ticket: number,
   verdict: Verdict,
-  login: string,
+  runLogin: string,
   log?: (line: string) => void,
 ): Promise<void> {
   const met = verdict.criteria.filter((criterion) => criterion.status === "met");
   if (met.length === 0) return;
 
   const issue = await tracker.getIssue(ticket);
-  const read = await criteriaTexts(tracker, issue, login);
-  const { texts, untickable } = tickCriteria(read, met);
-  const [readBody = "", ...readComments] = read;
+  const trusted = await criteriaTexts(tracker, issue, runLogin);
+  const { texts, untickable } = tickCriteria(trusted, met);
+  const [readBody = "", ...readComments] = trusted;
   const [body = readBody, ...comments] = texts;
   const unwritten: number[] = [];
 

@@ -21,7 +21,6 @@ import { tickMetCriteria } from "./criteria.js";
 import type { BaseBranchChecks, FailingBase } from "./failing-base.js";
 import { type SkipReason, guardReason, isGuardReason, refusal, tickedBoxes } from "./guards.js";
 import { criteriaAddedSinceHandoff, markHandoffsTaken } from "./handoff.js";
-import { criteriaTexts } from "./trusted-criteria.js";
 import type { Landing, LandingTurn } from "./landing.js";
 import { type LiveReport, describeToolCall } from "./live-status.js";
 import type { FailureKind, FailurePoint } from "./lifecycle.js";
@@ -112,6 +111,7 @@ import {
   unmetCriteria,
   verifiedSummary,
 } from "./verdict.js";
+import { criteriaTexts } from "./trusted-criteria.js";
 import { anyWorkflowCanRun } from "./workflows.js";
 
 export type TicketOutcome =

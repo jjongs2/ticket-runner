@@ -197,4 +197,12 @@ describe("the criteria added since the last hand-off", () => {
 
     expect([...criteriaAddedSinceHandoff(comments, texts)]).toEqual([2]);
   });
+
+  it("count from no hand-off comment a stranger posted", () => {
+    const { comments } = ticket(HANDOFF, "- [ ] it logs", HANDOFF, "- [ ] it rotates");
+    // The second hand-off comment is a stranger's, read as empty.
+    const texts = ["- [ ] it works", HANDOFF, "- [ ] it logs", "", "- [ ] it rotates"];
+
+    expect([...criteriaAddedSinceHandoff(comments, texts)].sort()).toEqual([2, 3]);
+  });
 });

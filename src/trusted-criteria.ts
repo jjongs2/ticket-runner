@@ -30,7 +30,7 @@ const WRITE_ACCESS: ReadonlySet<string> = new Set(["admin", "write"]);
  * number, the trusted ones keep the numbers they would have without it, and a
  * caller writing a tick back knows which comment each text is.
  *
- * The Run's own `login` is trusted without asking, whatever kind of account it
+ * The Run's own `runLogin` is trusted without asking, whatever kind of account it
  * is; any other Bot, or a place with no user, is untrusted without asking.
  * Every other distinct login is asked once. A lookup that fails other than
  * with GitHub's 404 throws, as a failed read of the issue would, rather than
@@ -39,13 +39,13 @@ const WRITE_ACCESS: ReadonlySet<string> = new Set(["admin", "write"]);
 export async function criteriaTexts(
   tracker: Tracker,
   issue: Issue,
-  login: string,
+  runLogin: string,
 ): Promise<string[]> {
   const places = [{ author: issue.author, body: issue.body }, ...issue.comments];
   const trusted = await trustedLogins(
     tracker,
     places.map((place) => place.author),
-    login,
+    runLogin,
   );
   return places.map(({ author, body }) =>
     author !== undefined && trusted.has(author.login) ? body : "",
@@ -56,10 +56,10 @@ export async function criteriaTexts(
 async function trustedLogins(
   tracker: Tracker,
   authors: readonly (Author | undefined)[],
-  login: string,
+  runLogin: string,
 ): Promise<ReadonlySet<string>> {
-  const trusted = new Set<string>([login]);
-  const asked = new Set<string>([login]);
+  const trusted = new Set<string>([runLogin]);
+  const asked = new Set<string>([runLogin]);
   for (const author of authors) {
     if (author === undefined || author.bot || asked.has(author.login)) continue;
     asked.add(author.login);

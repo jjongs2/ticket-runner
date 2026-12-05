@@ -375,8 +375,11 @@ describe("reading", () => {
     await expect(permission).rejects.toThrow(/HTTP 401/);
   });
 
-  it("throws an answer that names no permission", async () => {
-    await expect(tracker(ok("\n")).permission("octocat")).rejects.toThrow(/no permission/);
+  it("throws an answer that names no permission as GitHub's fault", async () => {
+    const permission = tracker(ok("\n")).permission("octocat");
+
+    await expect(permission).rejects.toBeInstanceOf(OutsideFault);
+    await expect(permission).rejects.toThrow(/no permission for octocat/);
   });
 
   it("reads a number as an issue off REST's own issue", async () => {
