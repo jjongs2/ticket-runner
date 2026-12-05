@@ -218,7 +218,7 @@ sequenceDiagram
 
 버전은 `main`이 `v<x.y.z>` tag로 달고, npm에 올리고, GitHub Release로 공개하는 번호입니다. 설치된 사본이 이 번호를 알려 줍니다. 머신에는 `main`이 아니라 버전을 설치하니, `0.5.2`라고 말하는 두 머신은 같은 코드를 돌립니다. 마지막 버전 뒤에 merge된 commit을 돌리려고 clone을 전역으로 설치했을 때만 예외로, 이 사본은 [개발 checkout](#the-stamp)처럼 번호 옆에 그 commit을 알려 줍니다([ADR-0007](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0007-a-version-is-cut-by-a-human-and-installs-follow-tags.md)).
 
-버전은 사람이 릴리스 PR을 merge해서 끊고, 그 pull request의 초안은 [`/release-pr`](https://github.com/jjongs2/ticket-runner/blob/main/.claude/skills/release-pr/SKILL.md)이 만듭니다. 단계와 거기 붙는 검사는 [`docs/contributing/versions.md`](https://github.com/jjongs2/ticket-runner/blob/main/docs/contributing/versions.md#versions)에 있습니다. 이 pull request가 번호를 올리고 릴리스 노트를 싣습니다. 스킬을 돌리는 agent가 `CONTRIBUTING.md`의 규칙대로 번호를 제안하고 노트 초안을 쓰지만, 결정은 사람의 리뷰와 merge입니다. 언제 버전을 끊을지는 Planning의 결정이고, 무엇이 merge됐는지를 보고 짐작할 일이 아니기 때문입니다.
+버전은 사람이 릴리스 PR을 merge해서 끊고, 그 pull request의 초안은 [`/release-pr`](https://github.com/jjongs2/ticket-runner/blob/main/.claude/skills/release-pr/SKILL.md)이 만듭니다. 단계와 거기 붙는 검사는 [`docs/contributing/versions.md`](https://github.com/jjongs2/ticket-runner/blob/main/docs/contributing/versions.md#versions)에 있습니다. 이 pull request가 번호를 올리고 릴리스 노트를 싣습니다. 스킬을 돌리는 agent가 `docs/contributing/versions.md`의 규칙대로 번호를 제안하고 노트 초안을 쓰지만, 결정은 사람의 리뷰와 merge입니다. 언제 버전을 끊을지는 Planning의 결정이고, 무엇이 merge됐는지를 보고 짐작할 일이 아니기 때문입니다.
 
 릴리스 노트에는 지난 버전 이후 무엇이 바뀌었는지를 pull request별로 늘어놓지 않고 읽는 사람에게 맞게 묶어 적고, 업그레이드한 뒤 Target이나 그 사람이 해야 할 일을 적습니다. 노트는 `CHANGELOG.md`에 버전마다 섹션 하나로 남고, 그 버전의 GitHub Release 본문으로 공개됩니다.
 
