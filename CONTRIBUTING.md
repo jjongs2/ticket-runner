@@ -33,7 +33,7 @@ The rest of this guide is for the maintainer and the pipeline's agents.
 - Types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `ci`.
 - Scopes: `cli`, `orchestrator`, `config`, `tracker`, `agent-runner`, `workspace`, and `deps` and `deps-dev`, which Dependabot writes. Omit the scope when a change spans several.
 - Commit early and often on the branch; the pull request squashes, so branch history is scratch. Commit work in progress instead of stashing: `refs/stash` is shared across worktrees.
-- Keep any `Co-Authored-By` trailers the tooling adds.
+- Keep any `Co-Authored-By` trailers the tooling adds, but no session link: no `Claude-Session:` trailer and no claude.ai session URL, in a commit message or a pull request body.
 
 ## Pull requests
 

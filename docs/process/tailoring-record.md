@@ -173,32 +173,9 @@ Autonomy at comfort: agents act on reversible local work; the matrix's default f
 
 The issue templates carry no checkboxes, so an outside report never looks like Acceptance Criteria, and they start at `needs-triage`. No pull request template: pull request bodies are written by the pr skill in the shape of `docs/templates/pr-body.md`, and a second template would be a second home.
 
-## Adversarial review
-
-Before writing, a separate review session tried to break the proposal. It changed these decisions:
-
-- the consistency check moved from Spec close to every release PR (no Spec has closed since 2026-09-30);
-- "human-written criteria" became "criteria from a human or an agent the human asked", matching `/to-tickets`, the Operator skill and ADR-0001; independence is stated as "a fresh session grades human-approved criteria";
-- the untrusted-criteria and version-raise paths were found and turned into planned Tickets;
-- the agent rules now defer to Stage prompts, keep push and pull request rights to attended sessions, exempt test-enforced copies and use no Note for a skipped step;
-- Ready, Done and the configuration item list became pointer tables, so no fact gets a second home;
-- lead time was dropped, and the rework rate became the regression share, the fixes marked `Regressed by #` at triage.
-
-A second review, of the pull request as written, changed these:
-
-- the agent rules let an approved Acceptance Criterion approve a dependency, workflow or ADR change, so a Stage does not hand off a Ticket that asks for one;
-- raising the version is left to `/cut-a-version` on `version/*`, matching that skill, and branches are named by `CONTRIBUTING.md` *Branches*, which now lists `claude/<slug>` and `process-tailoring/<date>`;
-- `CONTRIBUTING.md` exempts an outside contributor's pull request body from the pr skill;
-- the `allowScripts` row was removed: the two entries follow their own lock files and are no copy of each other;
-- the claim about the release check was narrowed to what it checks, and the hand-off rate now counts the pipeline's hand-off comments beside the issues closed;
-- the counterfactual and the triggers use one window and one indicator name;
-- the count of issues closed since October was corrected from 28 to 71.
-
-At the maintainer's request after that review, the check added to `cut-a-version` was cut to two commands, the hand-off rate moved to the monthly retrospective (so the window is two months), and the issue templates and the section for outside contributors were shortened.
-
 ## Affected parties
 
-Consulted: the maintainer, who ran the skill. Every other affected party (future outside contributors) is reached through the review of the pull request that carries this record. Open questions for the trial review: whether the release consistency check finds anything in practice; whether the hand-off rate is worth recording; whether outside contributions arrive.
+Consulted: the maintainer, who ran the skill. Two adversarial reviews in separate sessions tested the proposal and then the pull request; their findings are folded into the decisions above. Every other affected party (future outside contributors) is reached through the review of the pull request that carries this record. Open questions for the trial review: whether the release consistency check finds anything in practice; whether the hand-off rate is worth recording; whether outside contributions arrive.
 
 ## Re-tailoring triggers
 
