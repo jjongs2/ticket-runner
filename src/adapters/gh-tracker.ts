@@ -1,4 +1,5 @@
 import type {
+  Author,
   Authentication,
   Candidate,
   CiOutcome,
@@ -97,12 +98,23 @@ interface RawIssue {
   /** Present on pull requests only; GitHub lists them as issues too. */
   pull_request?: unknown;
   sub_issues_summary?: { total?: number };
+  /** Who opened it; `null` where GitHub reports no user. */
+  user?: RawUser | null;
 }
 
 /** One entry of an issue's REST comment list. */
 interface RawComment {
   id?: number;
   body: string | null;
+  /** Who posted it; `null` where GitHub reports no user. */
+  user?: RawUser | null;
+}
+
+/** An account as REST reports one, in the fields an {@link Author} needs. */
+interface RawUser {
+  login?: string;
+  /** `User`, `Organization` or `Bot`. */
+  type?: string;
 }
 
 /** One issue GitHub records as blocking another, and whether it still does. */
@@ -402,14 +414,34 @@ export class GhTracker implements Tracker {
       number: raw.number,
       title: raw.title,
       url: raw.html_url,
+      ...authorOf(raw.user),
       body: raw.body ?? "",
       closed: raw.state === "closed",
       labels: raw.labels.map((label) => label.name),
       assignees: (raw.assignees ?? []).map((assignee) => assignee.login),
-      comments: comments.map((comment) => ({ ...withCommentId(comment), body: comment.body ?? "" })),
+      comments: comments.map((comment) => ({
+        ...withCommentId(comment),
+        ...authorOf(comment.user),
+        body: comment.body ?? "",
+      })),
       subIssues: subIssues(raw),
       blockedBy: blockers.map((blocker) => blocker.number),
     };
+  }
+
+  /**
+   * `GET /repos/{owner}/{repo}/collaborators/{login}/permission`, whose
+   * `permission` field folds `maintain` into `write` and `triage` into `read`.
+   * GitHub answers a 404 for a login it knows nothing it will say about, which
+   * is the one failure taken as an answer.
+   */
+  async permission(login: string): Promise<string | undefined> {
+    const path = `repos/{owner}/{repo}/collaborators/${encodeURIComponent(login)}/permission`;
+    const result = await this.gh(["api", path, "--jq", ".permission"], { tolerate: /HTTP 404/ });
+    if (result.exitCode !== 0) return undefined;
+    const permission = result.stdout.trim();
+    if (permission === "") throw new Error(`GitHub answered no permission for ${login}`);
+    return permission;
   }
 
   /**
@@ -1075,6 +1107,12 @@ const MAX_LOG_JOBS = 3;
  */
 function withCommentId(comment: RawComment): { id?: string } {
   return typeof comment.id === "number" ? { id: String(comment.id) } : {};
+}
+
+/** Who REST says wrote a body or a comment, or nothing where it reports no user. */
+function authorOf(user: RawUser | null | undefined): { author?: Author } {
+  if (typeof user?.login !== "string") return {};
+  return { author: { login: user.login, bot: user.type === "Bot" } };
 }
 
 /**

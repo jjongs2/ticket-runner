@@ -11,8 +11,9 @@ import type { Issue } from "./ports/tracker.js";
  * pass it over and say why.
  *
  * Nothing here talks to GitHub: the guards read the issue the
- * {@link import("./ports/tracker.js").Tracker} already reported, so what counts
- * as a usable Ticket is readable in one place.
+ * {@link import("./ports/tracker.js").Tracker} already reported, and the texts
+ * whose authors were already asked about, so what counts as a usable Ticket is
+ * readable in one place.
  */
 
 /** Why a candidate was passed over instead of claimed. */
@@ -42,13 +43,11 @@ export function isGuardReason(reason: SkipReason): reason is GuardReason {
 }
 
 /**
- * The first reason this issue may not be claimed, or `undefined` to take it.
- *
- * Order matters: an issue nobody offered the pipeline is never commented on,
- * and a Spec is named a Spec rather than whatever else is unlike a Ticket
- * about it.
+ * Why this issue is nobody's to take, or `undefined` when it is offered to the
+ * pipeline. Asked first, and of the issue alone: an issue nobody offered the
+ * pipeline is never commented on, nor are its authors asked about.
  */
-export function skipReason(
+export function refusal(
   issue: Issue,
   readyForAgent: string,
   /**
@@ -57,19 +56,32 @@ export function skipReason(
    * claim as somebody else's work, and a stranded Ticket wears it itself — the
    * assignee is this very user and `ready-for-agent` came off when the claim was
    * made — so it passes them and is resumed rather than refused. The Planning
-   * guards below still grade it: they are about the issue, not about who has it.
+   * guards still grade it: they are about the issue, not about who has it.
    *
    * Required rather than defaulted, so no caller can forget to answer it and
    * quietly have a stranded Ticket refused as somebody else's.
    */
   stranded: boolean,
-): SkipReason | undefined {
-  if (!stranded) {
-    if (issue.assignees.length > 0) return "claimed";
-    if (!issue.labels.includes(readyForAgent)) return "not-ready";
-  }
+): Refusal | undefined {
+  if (stranded) return undefined;
+  if (issue.assignees.length > 0) return "claimed";
+  if (!issue.labels.includes(readyForAgent)) return "not-ready";
+  return undefined;
+}
+
+/**
+ * The first Planning defect that keeps an offered issue from being claimed, or
+ * `undefined` to take it.
+ *
+ * `texts` are the places the issue writes its criteria as
+ * {@link import("./trusted-criteria.js").criteriaTexts} reads them, an
+ * untrusted author's read as empty, so a checkbox only a stranger wrote leaves
+ * the Ticket with nothing to grade. Order matters: a Spec is named a Spec
+ * rather than whatever else is unlike a Ticket about it.
+ */
+export function guardReason(issue: Issue, texts: readonly string[]): GuardReason | undefined {
   if (issue.subIssues > 0) return "spec";
-  if (!hasCriteria(issue)) return "no-criteria";
+  if (!texts.some((text) => CRITERION_LINE.test(text))) return "no-criteria";
   if (bodyOnlyBlockers(issue).length > 0) return "body-only-blockers";
   return undefined;
 }
@@ -77,26 +89,18 @@ export function skipReason(
 /** {@link UNCHECKED_BOX}, asking only whether one line of a text is a criterion. */
 const CRITERION_LINE = new RegExp(UNCHECKED_BOX, "m");
 
-/** Triage posts its brief as a comment, so criteria are not always in the body. */
-function hasCriteria(issue: Issue): boolean {
-  return texts(issue).some((text) => CRITERION_LINE.test(text));
-}
-
 /** {@link TICKED_BOX}, over every line of a text, whichever case its `x` is in. */
 const TICKED_LINE = new RegExp(TICKED_BOX, "gmi");
 
 /**
- * How many ticked checkboxes the Ticket carries, which is what the
- * `no-criteria` guard says of one that has no unticked box: written with every
- * box already ticked, it reads as having no criteria at all unless told so.
+ * How many ticked checkboxes `texts` carry, which is what the `no-criteria`
+ * guard says of a Ticket that has no unticked box: written with every box
+ * already ticked, it reads as having no criteria at all unless told so. The
+ * texts are read as {@link guardReason} reads them, so a stranger's ticked box
+ * is not counted.
  */
-export function tickedBoxes(issue: Issue): number {
-  return texts(issue).reduce((count, text) => count + [...text.matchAll(TICKED_LINE)].length, 0);
-}
-
-/** Every place a Ticket writes its criteria: its body, then its comments. */
-function texts(issue: Issue): string[] {
-  return [issue.body, ...issue.comments.map((comment) => comment.body)];
+export function tickedBoxes(texts: readonly string[]): number {
+  return texts.reduce((count, text) => count + [...text.matchAll(TICKED_LINE)].length, 0);
 }
 
 /**

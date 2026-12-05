@@ -19,8 +19,9 @@ import {
 } from "./credential.js";
 import { tickMetCriteria } from "./criteria.js";
 import type { BaseBranchChecks, FailingBase } from "./failing-base.js";
-import { type SkipReason, isGuardReason, skipReason, tickedBoxes } from "./guards.js";
+import { type SkipReason, guardReason, isGuardReason, refusal, tickedBoxes } from "./guards.js";
 import { criteriaAddedSinceHandoff, markHandoffsTaken } from "./handoff.js";
+import { criteriaTexts } from "./trusted-criteria.js";
 import type { Landing, LandingTurn } from "./landing.js";
 import { type LiveReport, describeToolCall } from "./live-status.js";
 import type { FailureKind, FailurePoint } from "./lifecycle.js";
@@ -506,8 +507,14 @@ async function takeTicket(
   // came back — and the refusals must not read it as somebody else's.
   const recorded = await workspace.readState(ticket);
   const stranded = recorded !== undefined && holdsClaim(issue, user, config.labels.inProgress);
-  const skip = skipReason(issue, config.labels.readyForAgent, stranded);
-  if (skip !== undefined) return await passOver(pipeline, issue, skip);
+  const refused = refusal(issue, config.labels.readyForAgent, stranded);
+  if (refused !== undefined) return await passOver(pipeline, issue, refused, []);
+  // Where the Ticket writes its criteria, a place no trusted author wrote read
+  // as empty: the guards, the criteria every Stage is given and the fix for
+  // those added since a hand-off are all read from these, and nothing else.
+  const texts = await criteriaTexts(tracker, issue, user);
+  const guard = guardReason(issue, texts);
+  if (guard !== undefined) return await passOver(pipeline, issue, guard, texts);
 
   const worktree = worktreePath(repoRoot, ticket);
   // Whether the work that state names is still there, on this Host or the
@@ -610,9 +617,9 @@ async function takeTicket(
   // The criteria verify grades and the code Stages build, numbered once from
   // the Ticket as it was claimed, so a verify behind a fix answers the same
   // numbers as the first.
-  const criteria = listCriteria([issue.body, ...issue.comments.map((comment) => comment.body)]);
+  const criteria = listCriteria(texts);
   // Those of them a comment posted after the last hand-off comment lists.
-  const addedSinceHandoff = criteriaAddedSinceHandoff(issue.body, issue.comments);
+  const addedSinceHandoff = criteriaAddedSinceHandoff(issue.comments, texts);
 
   // Declared out here because ticking the Acceptance Criteria it proved happens
   // after the merge, where a failure may no longer hand the Ticket off.
@@ -952,7 +959,7 @@ async function takeTicket(
     log(`#${ticket} merged, but clearing its state file failed: ${(error as Error).message}`);
   }
   try {
-    await tickMetCriteria(tracker, ticket, verdict, log);
+    await tickMetCriteria(tracker, ticket, verdict, user, log);
   } catch (error) {
     log(`#${ticket} merged, but ticking its criteria failed: ${(error as Error).message}`);
   }
@@ -1394,12 +1401,14 @@ async function passOver(
   pipeline: Pipeline,
   issue: Issue,
   reason: SkipReason,
+  /** Where the issue writes its criteria, as the guards read them; empty for a refusal. */
+  texts: readonly string[],
 ): Promise<TicketOutcome> {
   const { tracker, config } = pipeline;
 
   if (isGuardReason(reason)) {
     if (!hasGuardWarning(issue.comments, reason)) {
-      await tracker.comment(issue.number, guardComment(reason, tickedBoxes(issue)));
+      await tracker.comment(issue.number, guardComment(reason, tickedBoxes(texts)));
     }
     // A Spec is not a Ticket and no edit will make it one; the other two are
     // fixable in place, so their candidates keep the label and stay visible.

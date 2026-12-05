@@ -19,6 +19,7 @@ import type {
   ToolCall,
 } from "../ports/agent-runner.js";
 import type {
+  Author,
   Authentication,
   Candidate,
   CiOutcome,
@@ -62,6 +63,21 @@ export interface FakePullRequest extends CreatePullRequest {
   /** What the merge composed, once it has happened. */
   squashCommit?: SquashCommit;
 }
+
+/**
+ * Who wrote a body or a comment, as a test seeds it: an `author` left out is
+ * the Run's own login, as a comment the pipeline or its operator posted, and
+ * `withoutUser` is GitHub reporting no user at all.
+ */
+interface Seeded {
+  withoutUser?: true;
+}
+
+/** A comment as a test seeds it, its author read as {@link Seeded} says. */
+export type FakeComment = IssueComment & Seeded;
+
+/** An issue as a test seeds it, its body's author read as {@link Seeded} says. */
+export type FakeIssue = Issue & Seeded & { comments: FakeComment[] };
 
 export class FakeTracker implements Tracker {
   user = "pipeline-user";
@@ -109,7 +125,15 @@ export class FakeTracker implements Tracker {
    */
   labelsArriving = new Set<string>();
   createdLabels: LabelSpec[] = [];
-  issues = new Map<number, Issue>();
+  issues = new Map<number, FakeIssue>();
+  /**
+   * The `permission` GitHub answers for each login, as {@link permission}
+   * reports it: a login not here answers GitHub's 404, and one set to an
+   * `Error` fails its lookup with it.
+   */
+  permissions = new Map<string, string | Error>();
+  /** Every login whose permission was asked, in order. */
+  permissionLookups: string[] = [];
   comments: { issue: number; body: string }[] = [];
   /** Every issue the pipeline opened itself, in order, as it asked for it. */
   createdIssues: CreateIssue[] = [];
@@ -143,8 +167,8 @@ export class FakeTracker implements Tracker {
   /** Where {@link waitForCi} parks, once a test has asked it to; see {@link holdsCi}. */
   private ciHold: Hold | undefined;
 
-  addIssue(issue: Partial<Issue> & { number: number }): Issue {
-    const full: Issue = {
+  addIssue(issue: Partial<FakeIssue> & { number: number }): FakeIssue {
+    const full: FakeIssue = {
       title: `Ticket ${issue.number}`,
       url: `https://github.com/acme/repo/issues/${issue.number}`,
       body: "- [ ] it works",
@@ -163,7 +187,7 @@ export class FakeTracker implements Tracker {
     return full;
   }
 
-  issue(number: number): Issue {
+  issue(number: number): FakeIssue {
     const issue = this.issues.get(number);
     if (!issue) throw new Error(`no such issue: #${number}`);
     return issue;
@@ -249,7 +273,31 @@ export class FakeTracker implements Tracker {
   }
 
   async getIssue(number: number): Promise<Issue> {
-    return structuredClone({ ...this.issue(number), closed: this.closed.has(number) });
+    const { comments, ...issue } = this.authored(structuredClone(this.issue(number)));
+    return {
+      ...issue,
+      closed: this.closed.has(number),
+      comments: comments.map((comment) => this.authored(comment)),
+    };
+  }
+
+  /** A seeded body or comment with its author as the port reports it. */
+  private authored<T extends { author?: Author } & Seeded>({
+    withoutUser,
+    author,
+    ...rest
+  }: T): Omit<T, keyof Seeded> {
+    const by: Author | undefined =
+      withoutUser === true ? undefined : (author ?? { login: this.user, bot: false });
+    return { ...rest, ...(by === undefined ? {} : { author: by }) } as Omit<T, keyof Seeded>;
+  }
+
+  // Not in `calls`: a read, and one this log of what the Run wrote leaves out.
+  async permission(login: string): Promise<string | undefined> {
+    this.permissionLookups.push(login);
+    const answer = this.permissions.get(login);
+    if (answer instanceof Error) throw answer;
+    return answer;
   }
 
   // Not in `calls`: a read, and one that only decides what a summary row says.
@@ -320,7 +368,11 @@ export class FakeTracker implements Tracker {
     this.comments.push({ issue: number, body });
     // A comment is on the issue from now on, which is what the next getIssue
     // has to see: the pipeline finds its own comments again by marker.
-    const posted: IssueComment = { id: `c${this.nextCommentId++}`, body };
+    const posted: IssueComment = {
+      id: `c${this.nextCommentId++}`,
+      author: { login: this.user, bot: false },
+      body,
+    };
     this.issues.get(number)?.comments.push(posted);
     return { ...posted };
   }

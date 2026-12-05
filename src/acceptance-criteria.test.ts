@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TICKED_BOX, UNCHECKED_BOX, listCriteria } from "./acceptance-criteria.js";
 import { tickCriteria, tickMetCriteria } from "./criteria.js";
-import { skipReason } from "./guards.js";
+import { guardReason } from "./guards.js";
 import type { Issue } from "./ports/tracker.js";
 import { FakeTracker } from "./testing/fakes.js";
 import { noteComment } from "./templates.js";
@@ -27,7 +27,7 @@ function ticket(body: string): Issue {
 
 /** What the `no-criteria` guard makes of a text: the reader the others follow. */
 function guardCountsCriteria(text: string): boolean {
-  return skipReason(ticket(text), READY, false) !== "no-criteria";
+  return guardReason(ticket(text), [text]) !== "no-criteria";
 }
 
 /**
@@ -51,6 +51,7 @@ async function tickedByMerge(text: string): Promise<{ body: string; lines: strin
       })),
       defects: [],
     },
+    tracker.user,
     (line) => lines.push(line),
   );
   return { body: tracker.issue(TICKET).body, lines };

@@ -6,6 +6,8 @@ import { FakeTracker } from "./testing/fakes.js";
 import type { CriterionStatus, Verdict } from "./verdict.js";
 
 const TICKET = 2;
+/** The Run's own login, which the fake reads every unseeded author as. */
+const RUN_LOGIN = "pipeline-user";
 
 /** A verdict giving each criterion listed from `texts` the status its number picks, `met` by default. */
 function verdict(
@@ -181,7 +183,7 @@ describe("ticking what a merge proved", () => {
     const body = "- [ ] it works\n- [ ] the docs say so\n";
     tracker.addIssue({ number: TICKET, body });
 
-    await tickMetCriteria(tracker, TICKET, verdict([body], { 2: "unverifiable" }));
+    await tickMetCriteria(tracker, TICKET, verdict([body], { 2: "unverifiable" }), RUN_LOGIN);
 
     expect(tracker.issue(TICKET).body).toBe("- [x] it works\n- [ ] the docs say so\n");
   });
@@ -191,7 +193,7 @@ describe("ticking what a merge proved", () => {
     const issue = tracker.addIssue({ number: TICKET, body: "no criteria here" });
     issue.comments.push({ id: "77", body: "Brief:\n\n- [ ] it works\n" });
 
-    await tickMetCriteria(tracker, TICKET, verdict(["no criteria here", "Brief:\n\n- [ ] it works\n"]));
+    await tickMetCriteria(tracker, TICKET, verdict(["no criteria here", "Brief:\n\n- [ ] it works\n"]), RUN_LOGIN);
 
     expect(tracker.updatedComments).toEqual([{ id: "77", body: "Brief:\n\n- [x] it works\n" }]);
     expect(tracker.calls).not.toContain(`updateIssueBody:${TICKET}`);
@@ -206,6 +208,7 @@ describe("ticking what a merge proved", () => {
       tracker,
       TICKET,
       verdict(["- [ ] it works\n- [ ] it said this when verify got it\n"]),
+      RUN_LOGIN,
       (line) => lines.push(line),
     );
 
@@ -221,7 +224,9 @@ describe("ticking what a merge proved", () => {
     issue.comments.push({ id: "77", body: "- [ ] it works\n" });
     const lines: string[] = [];
 
-    await tickMetCriteria(tracker, TICKET, verdict(["- [ ] it works\n"]), (line) => lines.push(line));
+    await tickMetCriteria(tracker, TICKET, verdict(["- [ ] it works\n"]), RUN_LOGIN, (line) =>
+      lines.push(line),
+    );
 
     expect(tracker.calls).not.toContain(`updateIssueBody:${TICKET}`);
     expect(tracker.updatedComments).toEqual([]);
@@ -240,6 +245,7 @@ describe("ticking what a merge proved", () => {
       tracker,
       TICKET,
       verdict(["no criteria here", "- [ ] it works\n"]),
+      RUN_LOGIN,
       (line) => lines.push(line),
     );
 
@@ -261,7 +267,7 @@ describe("ticking what a merge proved", () => {
       evidence: "green",
     };
 
-    await tickMetCriteria(tracker, TICKET, { criteria: [graded], defects: [] });
+    await tickMetCriteria(tracker, TICKET, { criteria: [graded], defects: [] }, RUN_LOGIN);
 
     expect(tracker.issue(TICKET).body).toBe("- [x] it works\n");
   });

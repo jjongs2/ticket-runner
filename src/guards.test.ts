@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { skipReason } from "./guards.js";
+import { type SkipReason, guardReason, refusal, tickedBoxes } from "./guards.js";
 import type { Issue } from "./ports/tracker.js";
 
 const READY = "ready-for-agent";
@@ -24,11 +24,19 @@ function issue(overrides: IssueOverrides = {}): Issue {
   };
 }
 
-const guard = (overrides: IssueOverrides = {}) => skipReason(issue(overrides), READY, false);
+/** The body and each comment, every author trusted: what the guards read when nobody is a stranger. */
+const allTexts = (read: Issue) => [read.body, ...read.comments.map((comment) => comment.body)];
+
+/** What a Run makes of the issue: the refusals first, then the Planning guards. */
+function skipped(overrides: IssueOverrides, stranded: boolean): SkipReason | undefined {
+  const read = issue(overrides);
+  return refusal(read, READY, stranded) ?? guardReason(read, allTexts(read));
+}
+
+const guard = (overrides: IssueOverrides = {}) => skipped(overrides, false);
 
 /** The same issue, offered as a Ticket this checkout is already holding. */
-const strandedGuard = (overrides: IssueOverrides = {}) =>
-  skipReason(issue(overrides), READY, true);
+const strandedGuard = (overrides: IssueOverrides = {}) => skipped(overrides, true);
 
 describe("a Ticket Planning got right", () => {
   it("passes every guard", () => {
@@ -106,10 +114,23 @@ describe("the criteria guard", () => {
       guard({
         body: "nothing to grade",
         comments: [
-          "<!-- ticket-runner:guard:no-criteria -->\n**Skipped by ticket-runner.** No `- [ ]` acceptance criteria found in the body or comments.",
+          "<!-- ticket-runner:guard:no-criteria -->\n**Skipped by ticket-runner.** No `- [ ]` acceptance criteria by someone with write access found in the body or comments.",
         ],
       }),
     ).toBe("no-criteria");
+  });
+});
+
+describe("the criteria guard, over the texts trusted authors wrote", () => {
+  it("skips a Ticket whose only unticked checkbox a stranger wrote", () => {
+    const read = issue({ body: "Nothing to grade.", comments: ["- [ ] it works"] });
+
+    // The stranger's comment, as the trust step reads it: empty.
+    expect(guardReason(read, ["Nothing to grade.", ""])).toBe("no-criteria");
+  });
+
+  it("counts only the ticked boxes trusted authors wrote", () => {
+    expect(tickedBoxes(["- [x] it worked", "", "- [X] it is documented"])).toBe(2);
   });
 });
 
