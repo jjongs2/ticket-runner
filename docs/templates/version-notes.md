@@ -16,7 +16,7 @@
 
 The release notes: one section of `CHANGELOG.md`, written in the release PR and
 published as the body of that version's GitHub Release (ADR-0007). The skill in
-`.claude/skills/cut-a-version/` writes it; nothing in the pipeline does.
+`.claude/skills/release-pr/` writes it; nothing in the pipeline does.
 
 The `## ` heading is the section's boundary — the check on the release PR looks
 for the number there, and the tag workflow publishes everything under it up to

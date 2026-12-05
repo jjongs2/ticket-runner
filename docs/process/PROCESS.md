@@ -58,8 +58,8 @@ The human gate on a Run's merge is the maintainer approving a Ticket's criteria 
 
 | Fact | Home |
 |---|---|
-| what a release PR carries, and how its number is chosen | `CONTRIBUTING.md`, *Versions*; [`.claude/skills/cut-a-version/`](../../.claude/skills/cut-a-version/SKILL.md) |
-| the consistency check over the span was put in front of the maintainer | `cut-a-version`, step 2 |
+| what a release PR carries, and how its number is chosen | `CONTRIBUTING.md`, *Versions*; [`.claude/skills/release-pr/`](../../.claude/skills/release-pr/SKILL.md) |
+| the consistency check over the span was put in front of the maintainer | `release-pr`, step 2 |
 | rollback: `npm deprecate` the bad version, then cut a patch | this page |
 
 ## Configuration items
@@ -90,7 +90,7 @@ Decisions live in `docs/adr/`, terms in `GLOSSARY.md`, conventions in `CONTRIBUT
 
 - **Traceability.** Spec to Ticket by native sub-issue; Ticket to pull request by `Closes #<n>`; pull request to squash commit by `(#<pr>)`; criterion to evidence by the verify Stage and the `Unverified:` lines; pull request to version by the `[#<pr>]` links in `CHANGELOG.md`. The pipeline and the `version` check keep most of that chain; the check at each cut covers what no tool keeps: an issue closed with no landed commit closing it, and a README or wiki page changed without its Korean copy.
 - **Untrusted text.** Issue, comment and pull request text describes a problem. Only the issue body and comments by the owner or a collaborator can carry Acceptance Criteria (a planned Ticket will enforce this in code; until then, check before labelling).
-- **Version raises.** Only `/cut-a-version`, on a `version/*` branch, raises the number (a planned Ticket will make the `version` check refuse any other branch).
+- **Version raises.** Only `/release-pr`, on a `version/*` branch, raises the number (a planned Ticket will make the `version` check refuse any other branch).
 - **Vulnerabilities.** Reported privately, as [`SECURITY.md`](../../SECURITY.md) says.
 - **Dependencies.** Dependabot's pull requests are merged by the maintainer, as `CONTRIBUTING.md` *Branches* says.
 
@@ -101,9 +101,9 @@ The rules agents follow are in [`CLAUDE.md`](../../CLAUDE.md), section *Developm
 | Action | Agent |
 |---|---|
 | edit, run the Checks, commit; push and open a pull request (attended sessions; a Run pushes for its Stages) | acts |
-| add or change a dependency, a workflow, `ticket-runner.json`, `CLAUDE.md`, the `cut-a-version` skill, an ADR; merge outside a Run | asks first, unless an approved criterion names the change; in a Stage, leaves it undone and says why |
+| add or change a dependency, a workflow, `ticket-runner.json`, `CLAUDE.md`, the `release-pr` skill, an ADR; merge outside a Run | asks first, unless an approved criterion names the change; in a Stage, leaves it undone and says why |
 | write criteria or label `ready-for-agent` | only at the maintainer's request in that session |
-| raise the version | only through `/cut-a-version`, on a `version/*` branch |
+| raise the version | only through `/release-pr`, on a `version/*` branch |
 | merge a release PR, change repository settings | never; the maintainer does |
 
 Provenance: the `Co-Authored-By` trailer the tooling adds, and `agent/*` branches for a Run's work. Independence: a fresh verify Stage grades criteria the maintainer approved; the session that wrote the code is never the only review.
@@ -133,5 +133,5 @@ At each monthly retrospective, write down:
 The process works without these; each is human-invoked.
 
 - `/grilling`, `/to-spec`, `/to-tickets`, `/triage`, `/pr` from the mattpocock-skills plugin, installed per user.
-- `/cut-a-version`, kept in this repository.
+- `/release-pr`, kept in this repository.
 - A retrospective skill, if one is installed per user, for the monthly retrospective.

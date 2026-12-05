@@ -6,7 +6,7 @@
 - The maintainer plans with the mattpocock-skills planning skills; Tickets arrive `ready-for-agent`.
 - Runs implement, verify and squash-merge Tickets once CI is green; failures are handed off as `ready-for-human`.
 - `main` takes pull requests only, with required checks `test` and `version` and 0 approvals.
-- The maintainer cuts a version every one to two weeks with the `cut-a-version` skill.
+- The maintainer cuts a version every one to two weeks with the `release-pr` skill.
 - Conventions live in `CONTRIBUTING.md`, decisions in eight ADRs, terms in `GLOSSARY.md`.
 
 ## What changes
@@ -16,7 +16,7 @@ The maintainer waived the usual limit of three changes in the first trial period
 | # | Change | Why (risk or constraint) | When | Done when |
 |---|---|---|---|---|
 | 1 | Agent rules in `CLAUDE.md`, *Development process* | agent throughput against stability; untrusted text | this pull request | merged |
-| 2 | Consistency and traceability check at every release PR (`cut-a-version` step 2) | A-YAGNI; the maintainer's concern | this pull request | the next cut shows its findings |
+| 2 | Consistency and traceability check at every release PR (`release-pr` step 2) | A-YAGNI; the maintainer's concern | this pull request | the next cut shows its findings |
 | 3 | Issue templates, a section for outside contributors in `CONTRIBUTING.md`, `SECURITY.md` | outside contributions accepted; public repository | this pull request | merged |
 | 4 | Planned Ticket: count Acceptance Criteria only from the issue body and from comments by the owner or collaborators | untrusted criteria to supply chain | first Ticket after this pull request | merged |
 | 5 | Planned Ticket: the `version` check refuses a raised number outside a `version/*` branch | untrusted criteria to supply chain | after 4 | merged |

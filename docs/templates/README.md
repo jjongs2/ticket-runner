@@ -22,11 +22,11 @@ Humans read all of these, so each stays short: one line of status, details folde
 | `remove-report.txt` | `ticket-runner remove` takes the pipeline out of a Target, asks first, or says why it did not (terminal) | none |
 | `stop-report.txt` | `ticket-runner stop` asks a Run to stop, or says why it did not (terminal) | none |
 | `operator-skill.md` | `ticket-runner init` writes it into the Target as `.claude/skills/ticket-runner/SKILL.md` | none (a project skill) |
-| `version-notes.md` | a release PR is opened, by the `cut-a-version` skill | none (a `CHANGELOG.md` section) |
+| `version-notes.md` | a release PR is opened, by the `release-pr` skill | none (a `CHANGELOG.md` section) |
 
 `handoff-comment.md` and `draft-pr-body.md` name where a hand-off kept the Stages' transcripts, in the same words. Where depends on the Target's `keepTranscripts` setting: on the remote, `` `ticket-<n>/<runId>/` on the `ticket-runner/state` branch ``; kept off it on a workstation, `` `.ticket-runner/runs/<runId>/<n>/` on the Host, kept off the remote ``, relative to the checkout so a public comment does not publish the Host's home path; kept off it on a cloud Host, `kept off the remote, on the cloud Host, so they go with its VM`. A hand-off with no transcripts names none.
 
-`version-notes.md` is the one shape nothing in the pipeline writes. A human cuts a version, the `cut-a-version` skill drafts that version's section of `CHANGELOG.md` in this shape, and the tag workflow publishes the section as the body of that version's GitHub Release (ADR-0007). It is kept here because the check on a release PR reads the same shape, and a shape two readers share belongs where every other one does.
+`version-notes.md` is the one shape nothing in the pipeline writes. A human cuts a version, the `release-pr` skill drafts that version's section of `CHANGELOG.md` in this shape, and the tag workflow publishes the section as the body of that version's GitHub Release (ADR-0007). It is kept here because the check on a release PR reads the same shape, and a shape two readers share belongs where every other one does.
 
 `operator-skill.md` is the one shape the pipeline reads from this folder rather than embedding: it is long prose with no field to fill, so the package carries the file itself and `init` copies it into a Target verbatim, frontmatter and all. It is what an Operator, the Claude session a human opens on a cloud Host, follows, and a cloud session carries nothing over but the repository, so it has to be in the Target (ADR-0008). It names no version: the Operator reads the one to install off the conventions document's mark.
 
