@@ -1,10 +1,10 @@
 ---
-name: cut-a-version
-description: Cut a version of ticket-runner by opening the release PR that raises the number and carries the notes.
+name: release-pr
+description: Open the release PR of ticket-runner, which raises the number and carries the notes. It never merges; the maintainer's merge is what cuts the version.
 disable-model-invocation: true
 ---
 
-# Cut a version
+# Open the release PR
 
 A version is cut by merging a **release PR** (ADR-0007): it raises the number in
 `package.json` and the lock file, and adds that version's section to
@@ -41,16 +41,12 @@ Done when it prints nothing.
 ```bash
 git fetch --tags origin main
 last=$(git tag --list 'v*' --sort=-v:refname | head -1)
-git log "$last"..origin/main --format='%s'
-gh issue list --state closed --limit 1000 \
-  --search "closed:>$(git log -1 --format=%cI "$last")" \
-  --json number,title,closedAt,stateReason
+npx tsx scripts/version.ts span "$last"
 ```
 
 Every subject in the span is a pull request that landed. The issues are those
-closed after the last version's commit, to the second: a search by its date
-would also count the ones closed earlier that day, and miss some closed after
-it, since GitHub reads a date in UTC.
+closed after the last version's commit, to the second: one closed earlier that
+day is not among them, and each comes with how it closed.
 
 A dependency bump (`chore(deps): …`, `chore(deps-dev): …`, `ci(deps): …`) that
 leaves the `dependencies` ranges in `package.json` unchanged earns no line:
@@ -69,16 +65,10 @@ every cut: an issue closed as completed that no landed commit closes, and an
 English page changed without its Korean copy.
 
 ```bash
-since=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd "$last")
-gh issue list --state closed --limit 1000 --search "closed:>$since reason:completed" \
-  --json number -q '.[].number' |
-  grep -vxFf <(git log "$last"..origin/main --format=%B |
-    grep -oiE '(close[sd]?|fix(e[sd])?|resolve[sd]?) #[0-9]+' | grep -oE '[0-9]+$')
-git diff --stat "$last"..origin/main -- README.md README.ko.md wiki/en wiki/ko
+npx tsx scripts/version.ts findings "$last"
 ```
 
-An issue the first command prints, or an English file the second lists
-without its Korean one, is a finding for step 6, not a refusal.
+An issue or an English file it names is a finding for step 6, not a refusal.
 
 Done when each subject is accounted for: it earns a line of the notes, it
 belongs in a line another subject already earned, or it is a dependency bump
@@ -99,22 +89,7 @@ Ticket is in the table too, with none in the span.
 
 ```bash
 last=$(git tag --list 'v*' --sort=-v:refname | head -1)
-epoch=$(git log -1 --format=%ct "$last")
-echo "Since $last, cut $(git log -1 --format=%cI "$last")"
-echo
-echo "| Spec | Closed | Tickets in the span | Before it | Not yet |"
-echo "|---|---|---|---|---|"
-gh issue list --state closed --limit 1000 \
-  --search "closed:>$(git log -1 --format=%cI "$last")" \
-  --json number,parent,subIssuesSummary \
-  --jq '.[] | (select(.subIssuesSummary.total > 0) | .number), (.parent.number // empty)' |
-  sort -un | while read -r spec; do
-    closed=$(gh issue view "$spec" --json closedAt -q '.closedAt // "open"')
-    counts=$(gh api "repos/{owner}/{repo}/issues/$spec/sub_issues?per_page=100" --paginate \
-      --jq ".[] | if .closed_at == null then \"open\" elif (.closed_at | fromdateiso8601) > $epoch then \"in\" else \"before\" end" |
-      awk '{ n[$0]++ } END { printf "%d | %d | %d", n["in"], n["before"], n["open"] }')
-    echo "| #$spec | $closed | $counts |"
-  done
+npx tsx scripts/version.ts specs "$last"
 ```
 
 Done when the number is written down beside the table, and the Spec whose

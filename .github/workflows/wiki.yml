@@ -90,7 +90,7 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          # The latest tag, in the order /cut-a-version reads them, read here inside
+          # The latest tag, in the order /release-pr reads them, read here inside
           # the group. A dispatch names no tag and deploys it; it never deploys main.
           latest="$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
           if [ -z "$latest" ]; then
