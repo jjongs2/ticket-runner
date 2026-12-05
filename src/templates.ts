@@ -64,8 +64,9 @@ const GUARD_SENTENCES: Record<GuardReason, string> = {
     "This issue has sub-issues, so it is a Spec, not a Ticket; `ready-for-agent` " +
     "was removed. Its Tickets are picked up individually.",
   "no-criteria":
-    "No `- [ ]` acceptance criteria found in the body or comments. Add criteria " +
-    "the verify Stage can grade, then re-run.",
+    "No `- [ ]` acceptance criteria by someone with write access found in the body or " +
+    "comments. Add criteria " +
+    "the verify Stage can grade in a comment, then re-run.",
   "body-only-blockers":
     "The body lists blockers that have no native `blocked by` edge. Add the edges " +
     "with `gh issue edit <n> --add-blocked-by <m>`, then re-run.",
@@ -127,8 +128,8 @@ function allTickedSentences(ticked: number): string {
 /**
  * The one warning a skipped candidate gets. Two sentences: the reason, the fix.
  *
- * `ticked` is how many ticked checkboxes the Ticket carries, which only the
- * `no-criteria` warning reads.
+ * `ticked` is how many ticked checkboxes someone with write access wrote on
+ * the Ticket, which only the `no-criteria` warning reads.
  */
 export function guardComment(reason: GuardReason, ticked = 0): string {
   const sentences =

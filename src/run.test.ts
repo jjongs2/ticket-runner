@@ -2357,6 +2357,23 @@ describe("a Ticket GitHub or the remote failed on its own side", () => {
     expect(tracker.issue(4).labels).toEqual(["ready-for-agent"]);
   });
 
+  it("ends it over a fault met asking who wrote the criteria, as over one reading the issue", async () => {
+    for (const number of [4, 5]) tracker.addIssue({ number, author: { login: "maintainer", bot: false } });
+    const lookup = "gh api repos/{owner}/{repo}/collaborators/maintainer/permission";
+    tracker.permissions.set(
+      "maintainer",
+      new OutsideFault("github", lookup, "gh: Bad Gateway (HTTP 502)", "x"),
+    );
+
+    const result = await processRun(pipeline());
+
+    expect(result.outcomes).toMatchObject([{ outcome: "released", ticket: 4, cause: "github", stage: "setup" }]);
+    expect(result.stop).toMatchObject({ reason: "github", line: "gh: Bad Gateway (HTTP 502)" });
+    expect(tracker.issue(4).assignees).toEqual([]);
+    expect(tracker.issue(4).labels).toEqual(["ready-for-agent"]);
+    expect(tracker.comments).toEqual([]);
+  });
+
   it("leaves a Ticket whose claim GitHub cut short for the next Run to take up", async () => {
     tracker.addIssue({ number: 4 });
     const assign = tracker.assign.bind(tracker);

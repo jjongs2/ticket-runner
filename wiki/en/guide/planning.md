@@ -11,7 +11,7 @@ The pipeline does not plan. Planning stays with humans, and the pipeline only ta
 |---|---|
 | The `ready-for-agent` label | It is how a Run finds the Ticket |
 | No assignee | Anyone assigned has claimed it |
-| Acceptance Criteria: `- [ ]` lines in the body or any comment | The verify Stage grades them one by one, beside any defect the branch made |
+| Acceptance Criteria: `- [ ]` lines in the body or any comment, by someone with write access | The verify Stage grades them one by one, beside any defect the branch made |
 | Blockers as native `blocked by` links, all closed | They decide which Tickets may run, and in what order |
 | No native sub-issues | An issue with sub-issues is a Spec, not a Ticket |
 
@@ -55,6 +55,8 @@ The command must refuse bad input.              ← not: prose
 ```
 
 The pipeline numbers the unticked boxes, the body's first and then each comment's, and the verify Stage grades each one by its number as `met`, `unmet`, `unverifiable` or `ci` ([From Ticket to merge](./ticket-to-merge.md#the-verify-stage-and-its-verdict)). The indented lines under a box that are not boxes themselves belong to it, so a sub-list or a code block can say what the line means; a nested box is a criterion of its own.
+
+A checkbox counts only where someone with write access to the Target wrote it: in the body of an issue they opened, or in a comment they posted. Anyone else's, a Bot's included, is not a criterion, is listed to no Stage and takes no number, and the merge never edits it. So an issue someone outside opened is adopted by posting its criteria in a comment of your own. Write access is what GitHub answers as `admin` or `write` for the author, asked when the Ticket is claimed and again when the merge ticks its criteria; the Run's own account is trusted without asking ([ADR-0009](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0009-acceptance-criteria-come-from-authors-with-write-access.md)).
 
 Write criteria that a session can check by running or reading code. A criterion that needs a human's eyes (a screenshot, a feel) comes back `unverifiable`. One that asks for nothing but CI or some commands to pass, such as "The checks pass.", comes back `ci` when a workflow on the pull request runs those commands, and the merge ticks it once CI passes; with no such workflow, the session runs them itself. Where no workflow can run on the pull request at all, as when GitHub reports it disabled, the pipeline says so before verify starts: such a criterion then comes back `met` on the [Check record](https://github.com/jjongs2/ticket-runner/blob/main/GLOSSARY.md) a code Stage left when it ran the Checks after its last commit, where every Check it asks for passed, and the session runs any command it names that the record does not hold ([From Ticket to merge](./ticket-to-merge.md#the-verify-stage-and-its-verdict)). A criterion that names no command, such as "The existing tests pass.", asks for the configured Checks the session judges it to mean, and every one when in doubt, so naming the commands bounds it.
 
@@ -119,7 +121,7 @@ flowchart TD
 | Reason | What the candidate did | What the pipeline does |
 |---|---|---|
 | `spec` | It has native sub-issues, so it is a Spec | Skips it and removes `ready-for-agent`: its Tickets are picked up one by one |
-| `no-criteria` | No `- [ ]` line in its body or comments, so verify has nothing to grade | Skips it and keeps the label, since a comment can still add criteria. When it has ticked boxes and no unticked one, the warning says how many are ticked and asks to untick those not yet done |
+| `no-criteria` | No `- [ ]` line by someone with write access in its body or comments, so verify has nothing to grade | Skips it and keeps the label, since a comment can still add criteria. When it has ticked boxes and no unticked one, the warning says how many are ticked and asks to untick those not yet done |
 | `body-only-blockers` | Its `Blocked by` section names an issue with no native link | Skips it and keeps the label; the body line is never read as a blocker |
 
 Each skip posts one warning comment saying what to fix, at most once per reason, and appears in the Run summary as `skipped  #<n> <reason>`. Fix the issue and the next Run takes it.
@@ -133,7 +135,7 @@ Each skip posts one warning comment saying what to fix, at most once per reason,
 
 ## References
 
-- [`src/guards.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/guards.ts), [`src/frontier.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/frontier.ts), [`src/acceptance-criteria.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/acceptance-criteria.ts), [`src/criteria.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/criteria.ts), [`src/check-record.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/check-record.ts)
+- [`src/guards.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/guards.ts), [`src/frontier.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/frontier.ts), [`src/acceptance-criteria.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/acceptance-criteria.ts), [`src/criteria.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/criteria.ts), [`src/trusted-criteria.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/trusted-criteria.ts), [`src/check-record.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/check-record.ts)
 - [`src/orchestrator.ts` · `passOver`](https://github.com/jjongs2/ticket-runner/blob/main/src/orchestrator.ts), [`src/labels.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/labels.ts), [`src/adapters/gh-tracker.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/adapters/gh-tracker.ts)
 - [`docs/agents/pipeline-conventions.md`](https://github.com/jjongs2/ticket-runner/blob/main/docs/agents/pipeline-conventions.md), [`docs/agents/triage-labels.md`](https://github.com/jjongs2/ticket-runner/blob/main/docs/agents/triage-labels.md), [`docs/templates/guard-comment.md`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/guard-comment.md), [`CONTRIBUTING.md`](https://github.com/jjongs2/ticket-runner/blob/main/CONTRIBUTING.md)
-- [ADR-0001](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0001-humans-plan-the-pipeline-executes.md), [ADR-0003](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0003-github-native-relations-only.md)
+- [ADR-0001](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0001-humans-plan-the-pipeline-executes.md), [ADR-0003](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0003-github-native-relations-only.md), [ADR-0009](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0009-acceptance-criteria-come-from-authors-with-write-access.md)

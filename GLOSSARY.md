@@ -19,7 +19,7 @@ A GitHub issue sized for one implement Stage, produced by to-tickets or triage. 
 _Avoid_: task, job, issue (when a Ticket is meant), brief
 
 **Acceptance Criteria**:
-The unticked task list items in a Ticket's body or comments, which the verify Stage grades one by one. A promise written as prose is not one.
+The unticked task list items in the body of a Ticket opened by someone with write access to the Target, or in a comment one posted, which the verify Stage grades one by one. A promise written as prose is not one.
 _Avoid_: requirements, definition of done
 
 ### Running

@@ -21,6 +21,7 @@
 
 import { UNCHECKED_BOX } from "./acceptance-criteria.js";
 import type { Tracker } from "./ports/tracker.js";
+import { criteriaTexts } from "./trusted-criteria.js";
 import type { Verdict } from "./verdict.js";
 
 /** {@link UNCHECKED_BOX}, over every line of a text, capturing the rest of the line. */
@@ -95,6 +96,11 @@ function lineKey(place: number, index: number): string {
  * back whole. Triage posts its brief as a comment, and nothing says all the
  * criteria are in one place, so every comment is offered the same edit.
  *
+ * Only a place a trusted author wrote is offered it, its authors asked about
+ * again as the claim asked, with the Run's own `runLogin` trusted without asking:
+ * a stranger's text is never edited, and a stranger's comment repeating a
+ * criterion's line word for word is no second line for it to read as.
+ *
  * A met criterion left unticked is said out loud rather than passed over in
  * silence: a merged Ticket with an unticked criterion is otherwise a mystery.
  */
@@ -102,26 +108,27 @@ export async function tickMetCriteria(
   tracker: Tracker,
   ticket: number,
   verdict: Verdict,
+  runLogin: string,
   log?: (line: string) => void,
 ): Promise<void> {
   const met = verdict.criteria.filter((criterion) => criterion.status === "met");
   if (met.length === 0) return;
 
   const issue = await tracker.getIssue(ticket);
-  const { texts, untickable } = tickCriteria(
-    [issue.body, ...issue.comments.map((comment) => comment.body)],
-    met,
-  );
-  const [body = issue.body, ...comments] = texts;
+  const trusted = await criteriaTexts(tracker, issue, runLogin);
+  const { texts, untickable } = tickCriteria(trusted, met);
+  const [readBody = "", ...readComments] = trusted;
+  const [body = readBody, ...comments] = texts;
   const unwritten: number[] = [];
 
-  if (body !== issue.body) await tracker.updateIssueBody(ticket, body);
+  if (body !== readBody) await tracker.updateIssueBody(ticket, body);
 
   for (const [place, comment] of issue.comments.entries()) {
-    const edited = comments[place] ?? comment.body;
-    if (edited === comment.body) continue;
+    const before = readComments[place] ?? "";
+    const edited = comments[place] ?? before;
+    if (edited === before) continue;
     if (comment.id === undefined) {
-      unwritten.push(...ticksIn(comment.body, edited, met));
+      unwritten.push(...ticksIn(before, edited, met));
       continue;
     }
     await tracker.updateComment(comment.id, edited);

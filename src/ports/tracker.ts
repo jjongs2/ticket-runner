@@ -7,6 +7,22 @@
 
 import type { WorkflowState } from "../workflows.js";
 
+/**
+ * Who wrote an issue's body or a comment, as GitHub's REST API reports them.
+ *
+ * Asked because a checkbox is an Acceptance Criterion only when someone with
+ * write access to the Target wrote it: on a public Target anyone can comment,
+ * and a stranger's checkbox would otherwise widen a Ticket a Run then merges.
+ */
+export interface Author {
+  login: string;
+  /**
+   * Whether REST reports the account's `type` as `Bot`: an App, Dependabot,
+   * Actions. Never trusted with criteria, so its permission is never asked.
+   */
+  bot: boolean;
+}
+
 export interface LabelSpec {
   name: string;
   color: string;
@@ -30,6 +46,8 @@ export interface IssueComment {
    * whether a comment can be rewritten decides nothing.
    */
   id?: string;
+  /** Who posted it; absent when GitHub reports no user, which trusts nobody. */
+  author?: Author;
   body: string;
 }
 
@@ -37,6 +55,8 @@ export interface Issue {
   number: number;
   title: string;
   url: string;
+  /** Who opened it, and so wrote its body; absent when GitHub reports no user. */
+  author?: Author;
   body: string;
   /**
    * Whether the issue is closed.
@@ -291,6 +311,17 @@ export interface Tracker {
   /** Switch on {@link deletesBranchOnMerge}, and change no other setting. */
   enableDeleteBranchOnMerge(): Promise<void>;
   getIssue(number: number): Promise<Issue>;
+  /**
+   * The `permission` GitHub's collaborator-permission endpoint answers for
+   * `login` on the Target, as it answers it (`admin`, `write`, `read`,
+   * `none`), or nothing where GitHub answers 404: no such user, or none it
+   * will say anything about.
+   *
+   * Only reported here: whether that permission trusts the login with
+   * Acceptance Criteria is decided outside the adapter. Every failure but the
+   * 404 throws, so a lookup that failed never reads as an untrusted author.
+   */
+  permission(login: string): Promise<string | undefined>;
   /**
    * Whether `number` is an issue, a pull request, or nothing the Target has.
    *

@@ -302,6 +302,27 @@ describe("reading", () => {
     expect(issue.comments).toEqual([{ body: "- [ ] it works" }]);
   });
 
+  it("reads who wrote the body and each comment, and whether REST calls them a Bot", async () => {
+    const issue = await tracker(
+      ok(JSON.stringify(restIssue({ user: { login: "maintainer", type: "User" } }))),
+      ok(
+        JSON.stringify([
+          { id: 1, body: "a", user: { login: "dependabot[bot]", type: "Bot" } },
+          { id: 2, body: "b", user: null },
+          { id: 3, body: "c", user: { login: "ghost", type: "User" } },
+        ]),
+      ),
+      ok("[]"),
+    ).getIssue(2);
+
+    expect(issue.author).toEqual({ login: "maintainer", bot: false });
+    expect(issue.comments).toEqual([
+      { id: "1", author: { login: "dependabot[bot]", bot: true }, body: "a" },
+      { id: "2", body: "b" },
+      { id: "3", author: { login: "ghost", bot: false }, body: "c" },
+    ]);
+  });
+
   it("reads a Spec off its sub-issue count", async () => {
     const issue = await tracker(
       ok(JSON.stringify(restIssue({ sub_issues_summary: { total: 3, completed: 0 } }))),
@@ -332,6 +353,33 @@ describe("reading", () => {
     ).getIssue(2);
 
     await expect(issue).rejects.toThrow(/HTTP 404/);
+  });
+
+  it("asks the collaborator-permission endpoint for a login's permission, as it answers it", async () => {
+    expect(await tracker(ok("write\n")).permission("dependabot[bot]")).toBe("write");
+    expect(calls[0]).toEqual([
+      "api",
+      "repos/{owner}/{repo}/collaborators/dependabot%5Bbot%5D/permission",
+      "--jq",
+      ".permission",
+    ]);
+  });
+
+  it("answers nothing for a login GitHub answers with a 404", async () => {
+    expect(await tracker(failedExecution("gh: Not Found (HTTP 404)")).permission("ghost")).toBeUndefined();
+  });
+
+  it("throws any other failure of the lookup rather than reading the login as untrusted", async () => {
+    const permission = tracker(failedExecution("gh: Bad credentials (HTTP 401)")).permission("octocat");
+
+    await expect(permission).rejects.toThrow(/HTTP 401/);
+  });
+
+  it("throws an answer that names no permission as GitHub's fault", async () => {
+    const permission = tracker(ok("\n")).permission("octocat");
+
+    await expect(permission).rejects.toBeInstanceOf(OutsideFault);
+    await expect(permission).rejects.toThrow(/no permission for octocat/);
   });
 
   it("reads a number as an issue off REST's own issue", async () => {

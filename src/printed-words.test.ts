@@ -100,7 +100,7 @@ const ONLY_GITHUB_OR_A_STAGE: readonly (readonly [module: string, opening: strin
   // The guard warning on a Spec.
   ["src/templates.ts", "This issue has sub-issues, so it is a Spec, not a Ticket"],
   ["src/templates.ts", "was removed. Its Tickets are picked up individually."],
-  ["src/templates.ts", "the verify Stage can grade, then re-run."],
+  ["src/templates.ts", "the verify Stage can grade in a comment, then re-run."],
   // Where a hand-off comment and a draft pull request body say the transcripts are.
   ["src/templates.ts", `\`${INTERPOLATION}\` on the Host, kept off the remote`],
   ["src/templates.ts", "kept off the remote, on the cloud Host, so they go with its VM"],

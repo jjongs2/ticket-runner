@@ -864,9 +864,9 @@ describe("guardComment", () => {
     expect(comment).toContain("`ready-for-agent` was removed");
   });
 
-  it("tells a criteria-less Ticket what verify needs", () => {
+  it("tells a criteria-less Ticket what verify needs, and whose checkboxes count", () => {
     expect(guardComment("no-criteria")).toContain(
-      "No `- [ ]` acceptance criteria found in the body or comments.",
+      "No `- [ ]` acceptance criteria by someone with write access found in the body or comments. Add criteria the verify Stage can grade in a comment, then re-run.",
     );
   });
 

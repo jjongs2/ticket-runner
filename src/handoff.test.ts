@@ -161,8 +161,12 @@ describe("a hand-off the Ticket is still carrying", () => {
 });
 
 describe("the criteria added since the last hand-off", () => {
-  const added = (...bodies: string[]) =>
-    [...criteriaAddedSinceHandoff("- [ ] it works", ticket(...bodies).comments)].sort();
+  const added = (...bodies: string[]) => {
+    const { comments } = ticket(...bodies);
+    return [
+      ...criteriaAddedSinceHandoff(comments, ["- [ ] it works", ...comments.map((c) => c.body)]),
+    ].sort();
+  };
 
   it("are those of the comments below the last hand-off comment, numbered after the body's", () => {
     expect(added("- [ ] it logs", HANDOFF, "- [ ] it rotates\n- [ ] it compresses")).toEqual([3, 4]);
@@ -184,5 +188,21 @@ describe("the criteria added since the last hand-off", () => {
 
   it("are none when nothing below the hand-off comment lists a criterion", () => {
     expect(added("- [ ] it logs", HANDOFF, "Looks fine to me.")).toEqual([]);
+  });
+
+  it("count only the texts read as trusted, on either side of the hand-off comment", () => {
+    const { comments } = ticket("- [ ] a stranger's", HANDOFF, "- [ ] another stranger's", "- [ ] it logs");
+    // The strangers' comments, read as empty: they list nothing and move no number.
+    const texts = ["- [ ] it works", "", HANDOFF, "", "- [ ] it logs"];
+
+    expect([...criteriaAddedSinceHandoff(comments, texts)]).toEqual([2]);
+  });
+
+  it("count from no hand-off comment a stranger posted", () => {
+    const { comments } = ticket(HANDOFF, "- [ ] it logs", HANDOFF, "- [ ] it rotates");
+    // The second hand-off comment is a stranger's, read as empty.
+    const texts = ["- [ ] it works", HANDOFF, "- [ ] it logs", "", "- [ ] it rotates"];
+
+    expect([...criteriaAddedSinceHandoff(comments, texts)].sort()).toEqual([2, 3]);
   });
 });

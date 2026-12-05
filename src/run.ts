@@ -1,6 +1,6 @@
 import { claimBranch } from "./branch.js";
 import { selectFrontier } from "./frontier.js";
-import { type Refusal, isGuardReason, skipReason } from "./guards.js";
+import { type Refusal, refusal } from "./guards.js";
 import type { RoutedNote } from "./notes.js";
 import { type Pipeline, type TicketOutcome, faultOutcome, processTicket } from "./orchestrator.js";
 import { type FaultSide, OutsideFault } from "./outside-fault.js";
@@ -470,9 +470,8 @@ async function nobodysToTake(pipeline: Pipeline, ticket: number): Promise<Skippe
   const stranded =
     (await workspace.readState(ticket)) !== undefined &&
     holdsClaim(issue, await tracker.currentUser(), config.labels.inProgress);
-  const reason = skipReason(issue, config.labels.readyForAgent, stranded);
-  if (reason === undefined || isGuardReason(reason)) return undefined;
-  return skipped(reason, issue.title);
+  const reason = refusal(issue, config.labels.readyForAgent, stranded);
+  return reason === undefined ? undefined : skipped(reason, issue.title);
 }
 
 /**

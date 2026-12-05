@@ -312,6 +312,12 @@ The full records are in [`docs/adr/`](https://github.com/jjongs2/ticket-runner/t
 - **Why**: No Actions minutes, and a Run steered from the app. Every Host must see the lock. A lease that expires unless renewed was rejected: a live Run would lose its Target to one missed heartbeat.
 - **Cost**: REST only. Nothing on the remote may depend on deleting a ref. A lock from a vanished Host needs a human to release it, unless the next Run starts from the same session.
 
+### [ADR-0009: Acceptance Criteria come from authors with write access](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0009-acceptance-criteria-come-from-authors-with-write-access.md) {#adr-0009}
+
+- **Decision**: A checkbox counts only in the body of an issue opened by someone with write access to the Target, or in a comment one posted, as GitHub's collaborator permission answers `admin` or `write`. The Run's own account is trusted, and a Bot or a missing user is not, without asking.
+- **Why**: On a public Target anyone can comment, and a stranger's checkbox would widen a Ticket a Run then merges. Author association was turned down: an organization member or a read-only collaborator has one without being able to write.
+- **Cost**: One lookup per other author at the claim and at the tick. An outsider's prose still reaches the Stages, and criteria a Bot or a deleted account wrote are dropped until a maintainer posts them again.
+
 ## Working on the pipeline itself
 
 To change the pipeline, run it from a checkout. `bin/ticket-runner.js` loads the TypeScript through `tsx`, so there is no build step:
@@ -344,4 +350,4 @@ This repository is a Target of its own pipeline. Its conventions are in [`CONTRI
 - [`scripts/version.ts`](https://github.com/jjongs2/ticket-runner/blob/main/scripts/version.ts), [`.github/workflows/`](https://github.com/jjongs2/ticket-runner/tree/main/.github/workflows), [`.claude/skills/release-pr/`](https://github.com/jjongs2/ticket-runner/blob/main/.claude/skills/release-pr/SKILL.md), [`docs/templates/version-notes.md`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/version-notes.md)
 - [`src/stage-guard.ts`](https://github.com/jjongs2/ticket-runner/blob/main/src/stage-guard.ts), [`docs/templates/operator-skill.md`](https://github.com/jjongs2/ticket-runner/blob/main/docs/templates/operator-skill.md)
 - [`CONTRIBUTING.md`](https://github.com/jjongs2/ticket-runner/blob/main/CONTRIBUTING.md), [`CHANGELOG.md`](https://github.com/jjongs2/ticket-runner/blob/main/CHANGELOG.md)
-- [ADR-0001](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0001-humans-plan-the-pipeline-executes.md) to [ADR-0008](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0008-a-cloud-host-is-a-claude-code-cloud-session.md)
+- [ADR-0001](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0001-humans-plan-the-pipeline-executes.md) to [ADR-0009](https://github.com/jjongs2/ticket-runner/blob/main/docs/adr/0009-acceptance-criteria-come-from-authors-with-write-access.md)
