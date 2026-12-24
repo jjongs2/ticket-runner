@@ -2,37 +2,58 @@
 
 The `autopilot` skill of the `workforce` plugin reads this file beside its own common rules. Only what is particular to this repository is here. Only a human merges a change to this file.
 
-The documents here are in English, as [Language](../docs/contributing/writing.md#language) says. The label names, the markers a comment starts with (`시작:`, `막힘:`, `고르기:` and the like) and the headings the plugin looks up stay in Korean, because the plugin matches them as written.
+Everything here and on GitHub is in English, as [Language](../docs/contributing/writing.md#language) says. The plugin's rules are in Korean, so where they use a name on the left, use the one on the right. This table wins over the plugin, and it is the only place the Korean names appear.
 
-- **Product Owner의 계정**: `jjongs2`
-- **시작한 날과 맡긴 것**: prepared 2026-12-24. Choosing the work, and merging into the `autopilot` branch. Merging into `main`, cutting a version and publishing are not delegated.
+| In the plugin | Here |
+|---|---|
+| Product Owner | the maintainer, `jjongs2` |
+| label `할 일` | `autopilot-ready` |
+| label `먼저` | `autopilot-first` |
+| label `진행 중` | `autopilot-in-progress` |
+| label `막힘` | `autopilot-blocked` |
+| label `제안` | `autopilot-proposed` |
+| label `기록` | `autopilot-log` |
+| comment `시작:` | `Started:` |
+| comment `기다림:` | `Waiting:` |
+| comment `막힘:` | `Blocked:` |
+| comment `고르기: <time>, 고른 것 <n>개` | `Selection: <time>, <n> chosen` |
+| comment `불편:`, `불편(반복):` | `Friction:`, `Friction (again):` |
+| comment or issue title `회고:` | `Retrospective:` |
+| section `진행 세션이 더 볼 것` | [For the dispatcher](#for-the-dispatcher) |
+| section `병합한 뒤 확인할 것` | [After a merge](#after-a-merge) |
+
+When counting comments, count both forms.
+
+## What is delegated
+
+Prepared 2026-12-24. Delegated: choosing the work, and merging into the `autopilot` branch. Merging into `main`, cutting a version and publishing are not.
 
 ## The `autopilot` branch
 
-All work lands on `autopilot`, never on `main`. Work reaches `main` only when the Product Owner merges a pull request from `autopilot`.
+All work lands on `autopilot`, never on `main`. Work reaches `main` only when the maintainer merges a pull request from `autopilot`.
 
-- These rules, `selection.md` and `brief.md` are read from `main`. Everywhere else the common rules say 기본 브랜치 (default branch), read `autopilot`: cut a work branch from it, merge it into the work branch before pushing, compare with it, and open the pull request with `autopilot` as its base.
-- One exception: where they forbid a push to 기본 브랜치, that is still `main`. The Product Owner delegates `autopilot` to the sessions, for the push described next and nothing else.
+- These rules, `selection.md` and `brief.md` are read from `main`. Everywhere else the common rules say the default branch, read `autopilot`: cut a work branch from it, merge it into the work branch before pushing, compare with it, and open the pull request with `autopilot` as its base.
+- One exception: where they forbid a push to the default branch, that is still `main`. The maintainer delegates `autopilot` to the sessions, for the push described next and nothing else.
 - Never push to `main`, and never open a work pull request against it.
 - Before starting an issue, bring `autopilot` up to date. This is the only push a session makes to `autopilot` itself, and it is never a force-push.
   - The branch is not on the remote: create it with `git push origin origin/main:refs/heads/autopilot`. GitHub deletes it each time its pull request into `main` merges.
-  - `main` has commits `autopilot` lacks: merge `origin/main` into it, run everything under [시험](#시험) with `BASE_REF=main` in place of `BASE_REF=autopilot`, since a version cut on `main` changes the number, and push. On a conflict that is not plain, a failing test or a refused push, hand the issue over as `막힘`.
+  - `main` has commits `autopilot` lacks: merge `origin/main` into it, run everything under [Tests](#tests) with `BASE_REF=main` in place of `BASE_REF=autopilot`, since a version cut on `main` changes the number, and push. On a conflict that is not plain, a failing test or a refused push, hand the issue over as `autopilot-blocked`.
 - When the branch is deleted, GitHub moves an open work pull request's base to `main`. Create the branch again, then set the base back with `gh api -X PATCH repos/jjongs2/ticket-runner/pulls/<number> -f base=autopilot`.
 
-### A pull request the Product Owner merged
+### A pull request the maintainer merged
 
 GitHub closes an issue only from `main`, and the merge workflow closes only what it merged itself. So:
 
-- Before choosing an issue, look at each open `할 일` issue, `막힘` ones included, for a pull request already merged into `autopilot`. Close the issue and take off `진행 중` and `막힘`.
-- A `막힘:` comment that asks the Product Owner to merge a pull request also asks them to close the issue after it.
+- Before choosing an issue, look at each open `autopilot-ready` issue, `autopilot-blocked` ones included, for a pull request already merged into `autopilot`. Close the issue and take off `autopilot-in-progress` and `autopilot-blocked`.
+- A `Blocked:` comment that asks the maintainer to merge a pull request also asks them to close the issue after it.
 
 ### Taking `autopilot` to `main`
 
-Only when the Product Owner asks for it, and only while no work pull request is open except drafts, which wait for an answer and get their base back as above.
+Only when the maintainer asks for it, and only while no work pull request is open except drafts, which wait for an answer and get their base back as above.
 
 - First bring `autopilot` up to date with `main`, as above. Otherwise a version cut since fails the `version` check.
-- Open a pull request from `autopilot` into `main`, titled in the commit format. The body has a `Closes #<n>` line for each issue it carries, then what changes, what was checked and what was not.
-- The Product Owner squash-merges it. This repository leaves the squash message blank, so give them the `Closes` lines and the `Co-Authored-By` trailers to paste into it: the release check reads the commit.
+- Open a pull request from `autopilot` into `main`, titled in the commit format. The body has a `Closes #<n>` line for each issue it carries, then the sections [Conventions](#conventions) names.
+- The maintainer squash-merges it. This repository leaves the squash message blank, so give them the `Closes` lines and the `Co-Authored-By` trailers to paste into it: the release check reads the commit.
 - What the merge workflow merges into `autopilot` while that pull request is open starts no CI on it. Turn it into a draft and back to run CI again.
 - An issue closes when its work reaches `autopilot`, so a release PR drafted before that work reaches `main` lists it as closed without a commit. Take `autopilot` to `main` before cutting a version, or leave those issues out of the notes.
 
@@ -41,16 +62,16 @@ Only when the Product Owner asks for it, and only while no work pull request is 
 The autopilot works in place of a Run while it is on.
 
 - Do not start, stop or release a Run, and do not run `ticket-runner init`, `run` or `remove` against any GitHub repository.
-- Do not touch the `ticket-runner/lock`, `ticket-runner/state`, `agent/*`, `version/*` and `dependabot/*` branches, and do not add `ready-for-agent` or `in-progress` to an issue. `할 일` is the autopilot's label, and a Run does not look for it.
-- An issue carries either `할 일` or `ready-for-agent`, never both. One with both is `막힘`. Only the Product Owner, or a session they ask, hands a Ticket over by swapping the one for the other.
+- Do not touch the `ticket-runner/lock`, `ticket-runner/state`, `agent/*`, `version/*` and `dependabot/*` branches, and do not add `ready-for-agent` or `in-progress` to an issue. `autopilot-ready` is the autopilot's label, and a Run does not look for it.
+- An issue carries either `autopilot-ready` or `ready-for-agent`, never both. One with both is `autopilot-blocked`. Only the maintainer, or a session they ask, hands a Ticket over by swapping the one for the other.
 
 ## Whose words count
 
-Runs and planning skills write under the Product Owner's account, often without the Claude footer. Besides the footer, treat text as Claude's own, not as the Product Owner's word, when it has a `<!-- ticket-runner:` or `<!-- agent-pipeline:` marker, or says it was generated by AI.
+Runs and planning skills write under the maintainer's account, often without the Claude footer. Besides the footer, treat text as Claude's own, not as the maintainer's word, when it has a `<!-- ticket-runner:` or `<!-- agent-pipeline:` marker, or says it was generated by AI.
 
-One exception: the Agent Briefs on #416, #417 and #418 were approved as Tickets before the autopilot started. Their Acceptance Criteria and what they leave out of scope stand as the Product Owner's.
+One exception: the Agent Briefs on #416, #417 and #418 were approved as Tickets before the autopilot started. Their Acceptance Criteria and what they leave out of scope stand as the maintainer's.
 
-## 시험
+## Tests
 
 All of these must pass before a push:
 
@@ -76,19 +97,23 @@ Tests reach GitHub and Claude Code through fakes. A real Run against GitHub cann
 `CONTRIBUTING.md` and `CLAUDE.md` hold, except where this file differs:
 
 - A work branch is `<feat|fix|chore|docs>/<n>-<slug>`, as the merge workflow requires, and is updated by merging `autopilot`, not by rebasing.
-- Acceptance Criteria and `할 일` may come from a session, under [`selection.md`](selection.md).
+- Acceptance Criteria and `autopilot-ready` may come from a session, under [`selection.md`](selection.md).
 - Issues, comments, commits and pull requests are in English, short and in plain words. Say the result first.
 - A commit keeps its `Co-Authored-By` trailer and carries no session link, and neither does a pull request body.
 - Where the `/mattpocock-skills:pr` skill is not installed, write the body by hand in the shape earlier pull requests have (#413 is a short one): `Closes #<n>`, then `## Summary` with a diff sketch where it helps, `## Evidence` with **Before** and **After** and what was not checked, and `## Merge Danger` with **Door** and **Blast Radius**.
 - Change a manual copy with its source: `README.ko.md`, `wiki/ko/`, and the rest that `docs/process/PROCESS.md` lists.
 
-## 배포
+## Deployment
 
-Merging into `autopilot` deploys and publishes nothing. npm and the wiki change only when the Product Owner cuts a version from `main`. Never change the version number.
+Merging into `autopilot` deploys and publishes nothing. npm and the wiki change only when the maintainer cuts a version from `main`. Never change the version number.
 
-**병합한 뒤 확인할 것**: none. No workflow runs on `autopilot` itself, and a pull request merges only when it holds the latest `autopilot`, so what CI tested is what landed.
+### After a merge
 
-## 전체 과정으로 할 것
+Nothing to check. No workflow runs on `autopilot` itself, and a pull request merges only when it holds the latest `autopilot`, so what CI tested is what landed.
+
+## What needs the full process
+
+Besides what the common rules list:
 
 - the Run lock, a Ticket's state and resuming
 - rebasing, merging and deleting branches or worktrees in a Target
@@ -97,15 +122,15 @@ Merging into `autopilot` deploys and publishes nothing. npm and the wiki change 
 
 Every other change to code gets `code-reviewer` once.
 
-## 지킬 것
+## What to keep
 
-- The merge workflow leaves these to the Product Owner, besides the files the common rules list: `ticket-runner.json`, every `package.json` and `package-lock.json`, and a new file in `docs/adr/`. Say so in a `막힘:` comment and leave the pull request open as a draft.
-- Do not skip, delete or loosen a test to pass. Removing one is its own issue, which the Product Owner decides (#415).
+- The merge workflow leaves these to the maintainer, besides the files the common rules list: `ticket-runner.json`, every `package.json` and `package-lock.json`, and a new file in `docs/adr/`. Say so in a `Blocked:` comment and leave the pull request open as a draft.
+- Do not skip, delete or loosen a test to pass. Removing one is its own issue, which the maintainer decides (#415).
 - A `CHANGELOG.md` section is written only in a release PR.
 
-## 진행 세션이 더 볼 것
+## For the dispatcher
 
-- 작업 세션에 push를 맡긴 다른 브랜치: `autopilot`, only as [The `autopilot` branch](#the-autopilot-branch) says.
+- Work sessions may also push to `autopilot`, only as [The `autopilot` branch](#the-autopilot-branch) says.
 - Do not open a session while a Run holds the repository: `lock.json` on the `ticket-runner/lock` branch says `"held": true`.
 - Do not open a session while a pull request from `autopilot` into `main` is open.
-- Tell the Product Owner, once until the next merge into `main`, when `autopilot` holds five or more commits `main` lacks, counted with `git rev-list --count --first-parent --no-merges origin/main..origin/autopilot`: small batches are easier to review.
+- Tell the maintainer, once until the next merge into `main`, when `autopilot` holds five or more commits `main` lacks, counted with `git rev-list --count --first-parent --no-merges origin/main..origin/autopilot`: small batches are easier to review.

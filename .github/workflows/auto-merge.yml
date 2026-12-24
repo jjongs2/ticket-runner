@@ -1,6 +1,6 @@
 # Merges into the `autopilot` branch, with nobody watching, a pull request whose branch
-# name carries the number of an open `할 일` issue, once its checks pass. It never merges
-# into main. The rules it serves are in .workforce/autopilot.md.
+# name carries the number of an open `autopilot-ready` issue, once its checks pass. It
+# never merges into main. The rules it serves are in .workforce/autopilot.md.
 #
 # It runs only while the repository variable AUTO_MERGE is `true`, which a human sets and
 # unsets under Settings > Secrets and variables > Actions > Variables.
@@ -61,8 +61,8 @@ jobs:
               <<< "$pr" > /dev/null || { echo "it is a draft, closed, not into $DEFAULT, or not the owner's from this repository"; return; }
             issue=$(gh api "$api/issues/$issue") || return 1
             jq -e '.state == "open" and (has("pull_request") | not)
-              and ([.labels[].name] | index("할 일") != null and index("막힘") == null)' \
-              <<< "$issue" > /dev/null || { echo 'its issue is not an open 할 일, or is 막힘'; return; }
+              and ([.labels[].name] | index("autopilot-ready") != null and index("autopilot-blocked") == null)' \
+              <<< "$issue" > /dev/null || { echo 'its issue is not open and autopilot-ready, or is autopilot-blocked'; return; }
             # Only a branch that holds the latest base lands as what was tested.
             behind=$(gh api "$api/compare/$DEFAULT...$sha" --jq .behind_by) || return 1
             [ "$behind" = 0 ] || { echo "it is behind $DEFAULT, which must be merged into it and pushed"; return; }
