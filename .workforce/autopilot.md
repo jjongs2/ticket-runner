@@ -79,7 +79,7 @@ Tests reach GitHub and Claude Code through fakes. A real Run against GitHub cann
 - Acceptance Criteria and `할 일` may come from a session, under [`selection.md`](selection.md).
 - Issues, comments, commits and pull requests are in English, short and in plain words. Say the result first.
 - A commit keeps its `Co-Authored-By` trailer and carries no session link, and neither does a pull request body.
-- Where the `/mattpocock-skills:pr` skill is not installed, write the body by hand: what was wrong, what changes, what was checked and what was not.
+- Where the `/mattpocock-skills:pr` skill is not installed, write the body by hand in the shape earlier pull requests have (#413 is a short one): `Closes #<n>`, then `## Summary` with a diff sketch where it helps, `## Evidence` with **Before** and **After** and what was not checked, and `## Merge Danger` with **Door** and **Blast Radius**.
 - Change a manual copy with its source: `README.ko.md`, `wiki/ko/`, and the rest that `docs/process/PROCESS.md` lists.
 
 ## 배포
