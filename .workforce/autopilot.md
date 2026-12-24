@@ -77,7 +77,7 @@ Tests reach GitHub and Claude Code through fakes. A real Run against GitHub cann
 
 - A work branch is `<feat|fix|chore|docs>/<n>-<slug>`, as the merge workflow requires, and is updated by merging `autopilot`, not by rebasing.
 - Acceptance Criteria and `할 일` may come from a session, under [`selection.md`](selection.md).
-- Issues, comments, commits and pull requests are in English. The question and the choices of a `막힘:` comment are in Korean, for the Product Owner.
+- Issues, comments, commits and pull requests are in English, short and in plain words. Say the result first.
 - A commit keeps its `Co-Authored-By` trailer and carries no session link, and neither does a pull request body.
 - Where the `/mattpocock-skills:pr` skill is not installed, write the body by hand: what was wrong, what changes, what was checked and what was not.
 - Change a manual copy with its source: `README.ko.md`, `wiki/ko/`, and the rest that `docs/process/PROCESS.md` lists.
