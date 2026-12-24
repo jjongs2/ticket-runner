@@ -9,4 +9,4 @@ The whole `workforce` team reads this before it starts. Only a human merges a ch
 - **예산과 제한**: one maintainer, and a Claude plan shared with other repositories. No paid service.
 - **실행 방법**: Node 22 or newer. `npm ci`, `npm run ticket-runner -- --help`, `npm run typecheck`, `npm test`.
 - **배포와 되돌리는 방법**: merging publishes nothing. The Product Owner cuts a version by merging a release PR into `main`, and rolls back with `npm deprecate` and a patch (`docs/process/PROCESS.md`).
-- **브랜드와 말투**: plain words in what a command prints, glossary terms in the documents, English as the source and Korean copies beside it (`docs/contributing/writing.md`).
+- **브랜드와 말투**: English. Say results briefly, in plain words. How the documents and their Korean copies are written is in `docs/contributing/writing.md`.
