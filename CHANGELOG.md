@@ -4,6 +4,46 @@ One section per Version, newest first, written in the Version PR that cut it and
 published as the body of that Version's GitHub Release (ADR-0007). The shape is
 `docs/templates/version-notes.md`.
 
+## 0.6.9 (2026-12-25)
+
+Only checkboxes by people with write access count as Acceptance Criteria, and a Stage runs the newest Opus unless its Target names a model.
+
+### Stages
+
+- A Stage runs the newest Opus the Host's `claude` knows, Opus 5.6 today, unless its Target names a model ([#428])
+- The implement and fix Stages get the same numbered criteria verify grades ([#405])
+- Stages are told where the contributing guide is and which of its links to read ([#408])
+
+### Runs
+
+- A checkbox is an Acceptance Criterion only when its author has write access ([#410])
+- A merge GitHub calls already in progress is tried again, not handed off ([#390])
+- A Run given issue numbers stops looking for work once each has had a Lane ([#392])
+
+### Terminal
+
+- A failed command's one line says why it failed, not which command ran ([#394])
+- The Run summary is cut to the terminal's width ([#394])
+
+### Versions
+
+- A version reaches npm only from its release PR, once the maintainer approves ([#406])
+
+### After upgrading
+
+1. Where a bot or someone without write access wrote a Ticket's checkboxes, post its criteria in a comment of your own: a Run passes over a Ticket with no others
+2. To stay on one model, name it as the `model` of each Stage in the Target's `ticket-runner.json`, such as `claude-opus-5-5`. An organization with zero data retention needs this, since Opus 5.6 keeps data for 30 days
+3. Run `ticket-runner init` in each Target, then commit and push what it writes: the conventions document now says whose checkboxes count and where Stages look for the contributing guide
+
+[#390]: https://github.com/jjongs2/ticket-runner/pull/390
+[#392]: https://github.com/jjongs2/ticket-runner/pull/392
+[#394]: https://github.com/jjongs2/ticket-runner/pull/394
+[#405]: https://github.com/jjongs2/ticket-runner/pull/405
+[#406]: https://github.com/jjongs2/ticket-runner/pull/406
+[#408]: https://github.com/jjongs2/ticket-runner/pull/408
+[#410]: https://github.com/jjongs2/ticket-runner/pull/410
+[#428]: https://github.com/jjongs2/ticket-runner/pull/428
+
 ## 0.6.8 (2026-11-30)
 
 A Run runs no Check on a Ticket's branch and leaves the merge to the pull request's CI, and in a terminal it shows what each Lane is doing.
