@@ -108,14 +108,14 @@ Stage 하나는 `claude -p` 세션 하나입니다. `stages`는 Stage마다 객�
 
 | 키 | 타입 | 기본값 | 넘기는 방식 |
 |---|---|---|---|
-| `model` | 문자열. `sonnet`처럼 `claude --model`이 받는 값이면 무엇이든 | `"claude-opus-5-5"` | `--model` |
+| `model` | 문자열. `sonnet`처럼 `claude --model`이 받는 값이면 무엇이든 | `"opus"` | `--model` |
 | `effort` | `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"` | `"high"` | `--effort` |
 | `maxMinutes` | 0보다 큰 수 | 위의 Stage별 값 | 세션을 kill하는 wall-clock 한도. Stage의 유일한 한도 |
 | `extraPrompt` | 문자열 | `""` | Stage 프롬프트의 마지막 섹션으로 덧붙임 |
 
 `pr` Stage는 Hand-off 뒤에 어떤 Stage도 설명하지 않은 commit이 생긴 채 되돌아온 Ticket에서만 돕니다([pr Stage](./ticket-to-merge.md#the-pr-stage)). 그 밖의 pull request는 implement와 fix Stage가 글을 씁니다.
 
-모델과 effort는 언제나 넘기므로, 머신에 있는 `claude`의 기본값은 쓰이지 않습니다. 시간을 다 쓴 Stage가 Ticket에 무엇을 치르게 하는지는 [Ticket 하나가 merge되기까지](./ticket-to-merge.md)에 있습니다.
+모델과 effort는 언제나 넘기므로, 머신에 있는 `claude`의 기본값은 쓰이지 않습니다. `opus`는 그 머신의 `claude`가 아는 가장 새로운 Opus를 가리키는 별칭이라, `claude`를 업데이트하면 Stage도 새 Opus로 옮겨 갑니다. 한 모델에 머물려면 `claude-opus-5-6`처럼 이름을 모두 적으세요. 실제로 어떤 모델이 실행됐는지는 transcript의 `init` 이벤트에 있습니다. 시간을 다 쓴 Stage가 Ticket에 무엇을 치르게 하는지는 [Ticket 하나가 merge되기까지](./ticket-to-merge.md)에 있습니다.
 
 ## `permissionMode` {#permissionmode}
 

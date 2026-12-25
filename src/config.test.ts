@@ -26,7 +26,7 @@ describe("loadConfig", () => {
     expect(config.checkTimeoutMinutes).toBe(15);
     expect(config.lanes).toBe(1);
     expect(config.stages.implement).toEqual({
-      model: "claude-opus-5-5",
+      model: "opus",
       effort: "high",
       maxMinutes: 60,
       extraPrompt: "",
@@ -135,7 +135,7 @@ describe("loadConfig", () => {
     const config = loadConfig(root, VERSION);
 
     expect(config.stages.verify).toEqual({
-      model: "claude-opus-5-5",
+      model: "opus",
       effort: "high",
       maxMinutes: 5,
       extraPrompt: "",
@@ -150,7 +150,7 @@ describe("loadConfig", () => {
     });
 
     expect(loadConfig(root, VERSION).stages.conflict).toEqual({
-      model: "claude-opus-5-5",
+      model: "opus",
       effort: "high",
       maxMinutes: 40,
       extraPrompt: "",

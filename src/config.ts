@@ -10,8 +10,12 @@ import {
 
 export const CONFIG_FILENAME = "ticket-runner.json";
 
-/** The default model for every Stage: Opus 5.5, what a bare `claude -p` picks. */
-const DEFAULT_MODEL = "claude-opus-5-5";
+/**
+ * The default model for every Stage: the newest Opus the Host's `claude` knows,
+ * so a new Opus needs no change here. The alias hides which one ran from the
+ * command line; the `init` event that opens the transcript names it.
+ */
+const DEFAULT_MODEL = "opus";
 
 /**
  * The default effort for every Stage: `high`, the level Opus 5 ran at before
