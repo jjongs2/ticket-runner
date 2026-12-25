@@ -108,7 +108,7 @@ Stage 하나는 `claude -p` 세션 하나입니다. `stages`는 Stage마다 객�
 
 | 키 | 타입 | 기본값 | 넘기는 방식 |
 |---|---|---|---|
-| `model` | 문자열. `sonnet`처럼 `claude --model`이 받는 값이면 무엇이든 | `"claude-opus-5-5"` | `--model` |
+| `model` | 문자열. `sonnet`처럼 `claude --model`이 받는 값이면 무엇이든 | `"claude-opus-5-6"` | `--model` |
 | `effort` | `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"` | `"high"` | `--effort` |
 | `maxMinutes` | 0보다 큰 수 | 위의 Stage별 값 | 세션을 kill하는 wall-clock 한도. Stage의 유일한 한도 |
 | `extraPrompt` | 문자열 | `""` | Stage 프롬프트의 마지막 섹션으로 덧붙임 |

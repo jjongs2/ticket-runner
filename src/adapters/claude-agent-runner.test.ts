@@ -67,7 +67,7 @@ function request(overrides: Partial<StageRequest> = {}): StageRequest {
     stage: "implement",
     prompt: "/mattpocock-skills:implement https://example.com/issues/2",
     cwd: "/repo/.worktrees/ticket-2",
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "high",
     maxMinutes: 60,
     permissionMode: "auto",
@@ -185,7 +185,7 @@ describe("the command line", () => {
     expect(args).toContain("--print");
     expect(args.join(" ")).toContain("--permission-prompts none");
     expect(args.join(" ")).toContain("--permission-mode auto");
-    expect(args.join(" ")).toContain("--model claude-opus-5-5");
+    expect(args.join(" ")).toContain("--model claude-opus-5-6");
     expect(args.join(" ")).toContain("--effort high");
   });
 
@@ -1275,7 +1275,7 @@ describe("the main session's context", () => {
   const assistant = (
     usage: { input: number; creation: number; read: number },
     parent: string | null = null,
-    model = "claude-opus-5-5",
+    model = "claude-opus-5-6",
   ) => ({
     type: "assistant",
     message: {

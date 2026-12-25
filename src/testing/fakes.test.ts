@@ -8,7 +8,7 @@ function request(stage: StageName): StageRequest {
     stage,
     prompt: `the ${stage} prompt`,
     cwd: "/repo/.worktrees/ticket-2",
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "high",
     maxMinutes: 5,
     permissionMode: "auto",

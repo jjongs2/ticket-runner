@@ -10,8 +10,8 @@ import {
 
 export const CONFIG_FILENAME = "ticket-runner.json";
 
-/** The default model for every Stage: Opus 5.5, what a bare `claude -p` picks. */
-const DEFAULT_MODEL = "claude-opus-5-5";
+/** The default model for every Stage: Opus 5.6, what a bare `claude -p` picks. */
+const DEFAULT_MODEL = "claude-opus-5-6";
 
 /**
  * The default effort for every Stage: `high`, the level Opus 5 ran at before

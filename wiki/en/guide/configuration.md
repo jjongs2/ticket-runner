@@ -108,7 +108,7 @@ Each Stage is one `claude -p` session. `stages` takes an object per Stage, and e
 
 | Key | Type | Default | Passed as |
 |---|---|---|---|
-| `model` | string, anything `claude --model` takes, such as `sonnet` | `"claude-opus-5-5"` | `--model` |
+| `model` | string, anything `claude --model` takes, such as `sonnet` | `"claude-opus-5-6"` | `--model` |
 | `effort` | `"low"`, `"medium"`, `"high"`, `"xhigh"` or `"max"` | `"high"` | `--effort` |
 | `maxMinutes` | number > 0 | per Stage, above | The wall-clock limit the session is killed at, the Stage's only limit |
 | `extraPrompt` | string | `""` | Appended as the last section of the Stage's prompt |

@@ -46,31 +46,31 @@ function config(overrides: Partial<Config> = {}): Config {
     checksNamed: false,
     stages: {
       implement: {
-        model: "claude-opus-5-5",
+        model: "claude-opus-5-6",
         effort: "high",
         maxMinutes: 60,
         extraPrompt: "",
       },
       verify: {
-        model: "claude-opus-5-5",
+        model: "claude-opus-5-6",
         effort: "high",
         maxMinutes: 20,
         extraPrompt: "",
       },
       fix: {
-        model: "claude-opus-5-5",
+        model: "claude-opus-5-6",
         effort: "high",
         maxMinutes: 40,
         extraPrompt: "",
       },
       conflict: {
-        model: "claude-opus-5-5",
+        model: "claude-opus-5-6",
         effort: "high",
         maxMinutes: 30,
         extraPrompt: "",
       },
       pr: {
-        model: "claude-opus-5-5",
+        model: "claude-opus-5-6",
         effort: "high",
         maxMinutes: 20,
         extraPrompt: "",
@@ -636,7 +636,7 @@ describe("Stage invocation", () => {
 
     expect(runner.requests[0]).toMatchObject({
       stage: "implement",
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       effort: "high",
       maxMinutes: 60,
       permissionMode: "auto",
