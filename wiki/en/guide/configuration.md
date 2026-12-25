@@ -108,14 +108,14 @@ Each Stage is one `claude -p` session. `stages` takes an object per Stage, and e
 
 | Key | Type | Default | Passed as |
 |---|---|---|---|
-| `model` | string, anything `claude --model` takes, such as `sonnet` | `"claude-opus-5-6"` | `--model` |
+| `model` | string, anything `claude --model` takes, such as `sonnet` | `"opus"` | `--model` |
 | `effort` | `"low"`, `"medium"`, `"high"`, `"xhigh"` or `"max"` | `"high"` | `--effort` |
 | `maxMinutes` | number > 0 | per Stage, above | The wall-clock limit the session is killed at, the Stage's only limit |
 | `extraPrompt` | string | `""` | Appended as the last section of the Stage's prompt |
 
 The `pr` Stage runs only on a Ticket handed back with commits made since its Hand-off, which no Stage described ([The pr Stage](./ticket-to-merge.md#the-pr-stage)); the implement and fix Stages write every other pull request's prose.
 
-The model and effort are always passed, so the machine's own `claude` defaults never apply. What a Stage that runs out of time costs the Ticket is on [From Ticket to merge](./ticket-to-merge.md).
+The model and effort are always passed, so the machine's own `claude` defaults never apply. `opus` is an alias for the newest Opus that machine's `claude` knows, so a Stage moves to a new Opus once `claude` is updated. To stay on one model, name it in full, such as `claude-opus-5-6`. The transcript's `init` event says which model ran. What a Stage that runs out of time costs the Ticket is on [From Ticket to merge](./ticket-to-merge.md).
 
 ## `permissionMode`
 

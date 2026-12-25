@@ -10,31 +10,31 @@ function config(overrides: Partial<Config>): Config {
     checksNamed: true,
     stages: {
       implement: {
-        model: "claude-opus-5-6",
+        model: "claude-opus-5-5",
         effort: "high",
         maxMinutes: 60,
         extraPrompt: "",
       },
       verify: {
-        model: "claude-opus-5-6",
+        model: "claude-opus-5-5",
         effort: "high",
         maxMinutes: 20,
         extraPrompt: "",
       },
       fix: {
-        model: "claude-opus-5-6",
+        model: "claude-opus-5-5",
         effort: "high",
         maxMinutes: 40,
         extraPrompt: "",
       },
       conflict: {
-        model: "claude-opus-5-6",
+        model: "claude-opus-5-5",
         effort: "high",
         maxMinutes: 30,
         extraPrompt: "",
       },
       pr: {
-        model: "claude-opus-5-6",
+        model: "claude-opus-5-5",
         effort: "high",
         maxMinutes: 20,
         extraPrompt: "",
