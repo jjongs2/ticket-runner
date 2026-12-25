@@ -15,7 +15,6 @@ This page belongs to the contributing guide, which starts at [`CONTRIBUTING.md`]
   - A dependency or update never wanted goes into `ignore` in `dependabot.yml`, never an `@dependabot ignore` comment, which keeps the choice outside the repository. An `ignore` entry silences that dependency's security updates too.
 - `human/<n>-<slug>` for attended work on a Ticket, `human/<slug>` for attended work without one. Create it before running `/implement`, which commits to whatever branch is checked out.
 - `claude/<slug>` is attended work a cloud session named itself, and `process-tailoring/<date>` carries a process tailoring (`docs/process/`).
-- `autopilot` gathers the work of the `workforce:autopilot` sessions, which merge into it from `<feat|fix|chore|docs>/<n>-<slug>` branches through `.github/workflows/auto-merge.yml`. A human squash-merges it into `main`, as any pull request. Its rules, updating by merge included, are in [`.workforce/autopilot.md`](../../.workforce/autopilot.md).
 - Branches are updated by rebasing on `main`. Merge commits do not appear in history.
 - A branch is deleted when its pull request merges. A handed-off Ticket keeps its branch and worktree until a human finishes or abandons it.
 

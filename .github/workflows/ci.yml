@@ -2,9 +2,6 @@ name: CI
 
 on:
   pull_request:
-    # The default three, and ready_for_review, so a draft made ready is checked again and
-    # the auto-merge workflow looks at it.
-    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
