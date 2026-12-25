@@ -1,4 +1,4 @@
-# ticket-runner conventions <!-- ticket-runner:version 0.6.8 -->
+# ticket-runner conventions <!-- ticket-runner:version 0.6.9 -->
 
 What `ticket-runner` requires of this repository, and nothing else. `ticket-runner init` writes this file and rewrites it whenever those requirements change, so an edit made here does not survive the next `init`. Everything the pipeline leaves to this repository — which commit types and scopes it uses, how it reviews, what it tests — belongs in the repository's own contributing guide. The Stages, the sessions the pipeline runs on this repository's work, look for its rules in the first `CONTRIBUTING.md` found in `.github/`, at the root, then in `docs/`, and in the pages in this repository it links, so a rule the Stages should follow belongs in that file or a page it links.
 
